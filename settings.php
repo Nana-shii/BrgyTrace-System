@@ -1,0 +1,858 @@
+<?php
+require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/certificate_templates.php';
+require_once __DIR__ . '/includes/residents_import.php';
+require_admin();
+
+if (($_GET['download'] ?? '') === 'residents_template') {
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="residents-template.csv"');
+    echo residents_import_template_csv();
+    exit;
+}
+
+$sulopBarangays = [
+    'Balasinon', 'Buguis', 'Carre', 'Clib', 'Harada Butai', 'Katipunan', 'Kiblagon',
+    'Labon', 'Laperas', 'Lapla', 'Litos', 'Luparan', 'McKinley', 'New Cebu',
+    'Osmeña', 'Palili', 'Parame', 'Poblacion', 'Roxas', 'Solongvale', 'Tagolilong',
+    'Tala-o', 'Talas', 'Tanwalang', 'Waterfal',
+];
+$municipalities = [
+    'Bansalan', 'Hagonoy', 'Kiblawan', 'Magsaysay', 'Malalag',
+    'Matanao', 'Padada', 'Santa Cruz', 'Sulop',
+];
+$barangay = [
+    'name' => app_setting($pdo, 'barangay_name', BRGY_NAME),
+    'municipality' => app_setting($pdo, 'barangay_municipality', BRGY_MUNI),
+    'province' => app_setting($pdo, 'barangay_province', BRGY_PROVINCE),
+    'punong_barangay' => app_setting($pdo, 'barangay_punong_barangay', ''),
+];
+$logoFields = [
+    'municipality_logo' => ['setting' => 'barangay_municipality_logo', 'label' => 'Left logo (municipality)', 'name' => 'left logo'],
+    'barangay_seal'     => ['setting' => 'barangay_seal', 'label' => 'Right logo (barangay)', 'name' => 'right logo'],
+    'watermark_seal'    => ['setting' => 'barangay_watermark', 'label' => 'Watermark seal (faint, behind the text)', 'name' => 'watermark seal'],
+];
+$currentLogos = [];
+$logoUrls = [];
+foreach ($logoFields as $field => $logo) {
+    $currentLogos[$field] = app_setting($pdo, $logo['setting'], '');
+    $logoUrls[$field] = '';
+    if (preg_match('/\A[a-f0-9]{32}\.(?:png|jpg|webp)\z/i', $currentLogos[$field])
+        && is_file(__DIR__ . '/assets/uploads/barangay-seals/' . $currentLogos[$field])) {
+        $logoUrls[$field] = 'assets/uploads/barangay-seals/' . $currentLogos[$field];
+    }
+}
+$residentCount = (int)$pdo->query('SELECT COUNT(*) FROM residents')->fetchColumn();
+$importProblems = $_SESSION['resident_import_problems'] ?? [];
+unset($_SESSION['resident_import_problems']);
+$maxFailedLogins = max(3, min(10, (int)app_setting($pdo, 'max_failed_logins', (string)MAX_FAILED_LOGINS)));
+$lockMinutes = max(1, min(60, (int)app_setting($pdo, 'lock_minutes', (string)LOCK_MINUTES)));
+$sessionTimeoutOptions = [5, 10, 15, 30, 60];
+$failedAttemptOptions = [3, 5, 7, 10];
+$lockDurationOptions = [1, 5, 10, 15, 30, 60];
+$sessionTimeoutMinutes = (int)app_setting($pdo, 'session_timeout_minutes', '10');
+if (!in_array($sessionTimeoutMinutes, $sessionTimeoutOptions, true)) { $sessionTimeoutMinutes = 10; }
+if (!in_array($maxFailedLogins, $failedAttemptOptions, true)) { $maxFailedLogins = 5; }
+if (!in_array($lockMinutes, $lockDurationOptions, true)) { $lockMinutes = 5; }
+$backupTime = app_setting($pdo, 'backup_time', '20:00');
+$backupKeep = (int)app_setting($pdo, 'backup_keep_daily', '14');
+if ($backupKeep < 1 || $backupKeep > 90) { $backupKeep = 14; }
+$backupDrive = app_setting($pdo, 'backup_drive_folder', '');
+$backupCloud = app_setting($pdo, 'backup_cloud_account', '');
+$lastBackup = app_setting($pdo, 'backup_last_run', '');
+$cashTicketPrice = max(1, (int)app_setting($pdo, 'cash_ticket_price', '10'));
+$templateName = '';
+$templateCertType = array_key_first(CERT_TYPES);
+$error = '';
+$errorSection = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check();
+    $sectionValue = $_POST['section'] ?? '';
+    $section = is_string($sectionValue) ? $sectionValue : '';
+    $postString = static function (string $key): string {
+        $value = $_POST[$key] ?? '';
+        return is_string($value) ? trim($value) : '';
+    };
+    $settingsToSave = [];
+    $auditDetail = '';
+    $pendingLogos = [];
+    $newLogoPaths = [];
+    $newCertificateTemplate = null;
+    $newCertificateTemplatePath = null;
+    $deleteCertificateTemplate = null;
+    $deleteCertificateTemplatePath = null;
+    $auditAction = 'System settings updated';
+
+    if ($section === 'barangay') {
+        $barangay = [
+            'name' => $postString('barangay_name'),
+            'municipality' => $postString('barangay_municipality'),
+            'province' => $postString('barangay_province'),
+            'punong_barangay' => $postString('barangay_punong_barangay'),
+        ];
+        if (!in_array($barangay['municipality'], $municipalities, true)) {
+            $error = 'Choose a municipality from the list.';
+        } elseif ($barangay['municipality'] !== 'Sulop') {
+            $error = 'Barangay options are currently available for Sulop only. Select Sulop to choose a barangay.';
+        } elseif (!in_array($barangay['name'], $sulopBarangays, true)) {
+            $error = 'Choose a barangay from the Sulop list.';
+        } elseif ($barangay['province'] === '') {
+            $error = 'Province is required.';
+        } elseif ($barangay['punong_barangay'] === '') {
+            $error = 'Punong Barangay is required. Its name is printed on reports.';
+        } elseif (strlen($barangay['name']) > 80 || strlen($barangay['municipality']) > 80 || strlen($barangay['province']) > 80
+            || strlen($barangay['punong_barangay']) > 100) {
+            $error = 'One or more barangay information fields exceed their maximum length.';
+        } else {
+            foreach ($logoFields as $field => $logo) {
+                $upload = $_FILES[$field] ?? null;
+                if ($upload === null) { continue; }
+                if (!is_array($upload)) {
+                    $error = 'The ' . $logo['name'] . ' upload is invalid.';
+                    break;
+                }
+                $uploadError = (int)($upload['error'] ?? UPLOAD_ERR_NO_FILE);
+                if ($uploadError === UPLOAD_ERR_NO_FILE) { continue; }
+                if ($uploadError !== UPLOAD_ERR_OK) {
+                    $error = $uploadError === UPLOAD_ERR_INI_SIZE || $uploadError === UPLOAD_ERR_FORM_SIZE
+                        ? 'The ' . $logo['name'] . ' must be no larger than 2 MB.'
+                        : 'The ' . $logo['name'] . ' could not be uploaded. Please try again.';
+                    break;
+                }
+                $temporaryPath = $upload['tmp_name'] ?? '';
+                $uploadSize = (int)($upload['size'] ?? 0);
+                if ($uploadSize < 1 || $uploadSize > 2 * 1024 * 1024) {
+                    $error = 'The ' . $logo['name'] . ' must be no larger than 2 MB.';
+                    break;
+                }
+                if (!is_string($temporaryPath) || !is_uploaded_file($temporaryPath)) {
+                    $error = 'The ' . $logo['name'] . ' upload is invalid.';
+                    break;
+                }
+                $finfo = new finfo(FILEINFO_MIME_TYPE);
+                $mime = $finfo->file($temporaryPath);
+                $imageInfo = @getimagesize($temporaryPath);
+                $extensions = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp'];
+                if (!is_string($mime) || !isset($extensions[$mime]) || !$imageInfo || ($imageInfo['mime'] ?? '') !== $mime) {
+                    $error = 'Use a valid PNG, JPEG, or WebP image for the ' . $logo['name'] . '.';
+                    break;
+                }
+                if ($imageInfo[0] > 4000 || $imageInfo[1] > 4000 || $imageInfo[0] * $imageInfo[1] > 16000000) {
+                    $error = 'The ' . $logo['name'] . ' image dimensions must not exceed 4000 by 4000 pixels.';
+                    break;
+                }
+                $pendingLogos[$field] = ['tmp' => $temporaryPath, 'ext' => $extensions[$mime]];
+            }
+            if ($error === '') {
+                $settingsToSave = [
+                    'barangay_name' => $barangay['name'],
+                    'barangay_municipality' => $barangay['municipality'],
+                    'barangay_province' => $barangay['province'],
+                    'barangay_punong_barangay' => $barangay['punong_barangay'],
+                    'barangay_contact' => '',
+                    'barangay_email' => '',
+                ];
+                $auditDetail = 'Barangay information updated';
+            }
+        }
+    } elseif ($section === 'backups') {
+        $backupTime = $postString('backup_time');
+        $keepInput = filter_var($_POST['backup_keep_daily'] ?? '', FILTER_VALIDATE_INT);
+        $backupMain = $postString('backup_main_folder');
+        $backupDrive = $postString('backup_drive_folder');
+        $backupCloud = $postString('backup_cloud_account');
+        if (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $backupTime)) {
+            $error = 'Enter a valid daily backup time.';
+        } elseif ($keepInput === false || $keepInput < 1 || $keepInput > 90) {
+            $error = 'Enter how many days to keep backups (1 to 90).';
+        } elseif (strlen($backupMain) > 200) {
+            $error = 'The main backup folder name is too long.';
+        } elseif ($backupMain !== '' && !is_dir($backupMain) && !@mkdir($backupMain, 0775, true)) {
+            $error = 'The main backup folder could not be created. Choose another folder.';
+        } elseif ($backupMain !== '' && !is_writable($backupMain)) {
+            $error = 'The main backup folder cannot be written to. Choose another folder.';
+        } elseif (strlen($backupDrive) > 200 || strlen($backupCloud) > 100) {
+            $error = 'The drive folder or cloud account is too long.';
+        } elseif ($backupDrive !== '' && !is_dir($backupDrive)) {
+            $error = 'The external drive folder was not found. Plug in the drive and check the folder name.';
+        } else {
+            $backupKeep = (int)$keepInput;
+            $settingsToSave = [
+                'backup_enabled' => '1',
+                'backup_frequency' => 'daily',
+                'backup_time' => $backupTime,
+                'backup_keep_daily' => (string)$backupKeep,
+                'backup_main_folder' => (rtrim($backupMain, '\\/') === rtrim(local_backup_default_directory(), '\\/')) ? '' : $backupMain,
+                'backup_drive_folder' => $backupDrive,
+                'backup_cloud_account' => $backupCloud,
+                'backup_schedule_updated_at' => now(),
+            ];
+            $auditDetail = "Backup settings changed: daily at {$backupTime}, keep {$backupKeep} daily";
+        }
+    } elseif ($section === 'security') {
+        $sessionTimeoutInput = filter_var($_POST['session_timeout_minutes'] ?? '', FILTER_VALIDATE_INT);
+        $attemptsInput = filter_var($_POST['max_failed_logins'] ?? '', FILTER_VALIDATE_INT);
+        $lockInput = filter_var($_POST['lock_minutes'] ?? '', FILTER_VALIDATE_INT);
+        if ($sessionTimeoutInput === false || !in_array($sessionTimeoutInput, $sessionTimeoutOptions, true)) {
+            $error = 'Choose a valid inactivity timeout.';
+        } elseif ($attemptsInput === false || !in_array($attemptsInput, $failedAttemptOptions, true)) {
+            $error = 'Choose a valid failed sign-in limit.';
+        } elseif ($lockInput === false || !in_array($lockInput, $lockDurationOptions, true)) {
+            $error = 'Choose a valid temporary lock duration.';
+        } else {
+            $sessionTimeoutMinutes = $sessionTimeoutInput;
+            $maxFailedLogins = $attemptsInput;
+            $lockMinutes = $lockInput;
+            $settingsToSave = [
+                'session_timeout_minutes' => (string)$sessionTimeoutMinutes,
+                'max_failed_logins' => (string)$maxFailedLogins,
+                'lock_minutes' => (string)$lockMinutes,
+            ];
+            $auditDetail = "Session timeout: {$sessionTimeoutMinutes} minutes; lock after {$maxFailedLogins} failed sign-ins for {$lockMinutes} minutes";
+        }
+    } elseif ($section === 'receipts') {
+        $priceInput = filter_var($postString('cash_ticket_price'), FILTER_VALIDATE_INT);
+        if ($priceInput === false || $priceInput < 1 || $priceInput > 1000) {
+            $error = 'The cash ticket price must be a whole number from 1 to 1000.';
+        } else {
+            $cashTicketPrice = (int)$priceInput;
+            $settingsToSave = ['cash_ticket_price' => (string)$cashTicketPrice];
+            $auditDetail = "Cash ticket price changed to {$cashTicketPrice}";
+        }
+    } elseif ($section === 'residents') {
+        $csvUpload = $_FILES['residents_csv'] ?? null;
+        $csvError = is_array($csvUpload) ? (int)($csvUpload['error'] ?? UPLOAD_ERR_NO_FILE) : UPLOAD_ERR_NO_FILE;
+        $csvTemporaryPath = is_array($csvUpload) ? ($csvUpload['tmp_name'] ?? '') : '';
+        $csvName = is_array($csvUpload) ? (string)($csvUpload['name'] ?? '') : '';
+        if ($csvError === UPLOAD_ERR_NO_FILE) {
+            $error = 'Choose the residents CSV file first.';
+        } elseif ($csvError === UPLOAD_ERR_INI_SIZE || $csvError === UPLOAD_ERR_FORM_SIZE) {
+            $error = 'The CSV file is too large (maximum 5 MB).';
+        } elseif ($csvError !== UPLOAD_ERR_OK || !is_string($csvTemporaryPath) || !is_uploaded_file($csvTemporaryPath)) {
+            $error = 'The CSV file could not be uploaded. Please try again.';
+        } elseif ((int)($csvUpload['size'] ?? 0) > RESIDENT_IMPORT_MAX_BYTES) {
+            $error = 'The CSV file is too large (maximum 5 MB).';
+        } elseif (!preg_match('/\.(?:csv|txt)\z/i', $csvName)) {
+            $error = 'Upload the residents list saved as a .csv file.';
+        } else {
+            $importResult = residents_import_csv($pdo, $csvTemporaryPath, !empty($_POST['update_existing']));
+            if ($importResult['error'] !== '') {
+                $error = $importResult['error'];
+                $importProblems = $importResult['problems'];
+            } else {
+                $summary = 'Residents imported: ' . $importResult['added'] . ' added';
+                if ($importResult['updated'] > 0) { $summary .= ', ' . $importResult['updated'] . ' updated'; }
+                if ($importResult['existing'] > 0) { $summary .= ', ' . $importResult['existing'] . ' already in the list'; }
+                if ($importResult['invalid'] > 0) { $summary .= ', ' . $importResult['invalid'] . ' skipped'; }
+                $summary .= '.';
+                audit($pdo, 'Residents imported', mb_substr($summary, 0, 250));
+                $_SESSION['resident_import_problems'] = $importResult['problems'];
+                flash($summary, $importResult['invalid'] > 0 ? 'warning' : 'success');
+                redirect('settings.php#resident-import');
+            }
+        }
+    } elseif ($section === 'templates') {
+        $templateAction = $postString('template_action');
+        if ($templateAction === 'upload') {
+            $templateName = $postString('template_name');
+            $templateCertType = $postString('template_cert_type');
+            $upload = $_FILES['template_file'] ?? null;
+            if ($templateName === '' || strlen($templateName) > 100) {
+                $error = 'Enter a template name of 1–100 characters.';
+            } elseif (!isset(CERT_TYPES[$templateCertType])) {
+                $error = 'Choose a valid certificate type for this template.';
+            } elseif (!is_array($upload)) {
+                $error = 'Choose a Word .docx template file.';
+            } else {
+                $uploadError = (int)($upload['error'] ?? UPLOAD_ERR_NO_FILE);
+                $temporaryPath = $upload['tmp_name'] ?? '';
+                if ($uploadError !== UPLOAD_ERR_OK) {
+                    $error = $uploadError === UPLOAD_ERR_INI_SIZE || $uploadError === UPLOAD_ERR_FORM_SIZE
+                        ? 'The Word template exceeds the server upload limit.'
+                        : 'Choose a Word .docx template file.';
+                } elseif (!is_string($temporaryPath) || !is_uploaded_file($temporaryPath)) {
+                    $error = 'The Word template upload is invalid.';
+                } elseif (!certificate_template_is_valid_docx($temporaryPath)) {
+                    $error = 'Upload a valid, unencrypted Word .docx file (maximum 10 MB).';
+                } else {
+                    $templateDirectory = certificate_template_directory();
+                    if (!is_dir($templateDirectory) && !mkdir($templateDirectory, 0700, true) && !is_dir($templateDirectory)) {
+                        $error = 'Could not create the private certificate template folder.';
+                    } else {
+                        $templateFileName = bin2hex(random_bytes(16)) . '.docx';
+                        $newCertificateTemplatePath = certificate_template_path($templateFileName);
+                        if (!move_uploaded_file($temporaryPath, $newCertificateTemplatePath)) {
+                            $newCertificateTemplatePath = null;
+                            $error = 'Could not save the Word template. Please try again.';
+                        } elseif (!chmod($newCertificateTemplatePath, 0600)) {
+                            unlink($newCertificateTemplatePath);
+                            $newCertificateTemplatePath = null;
+                            $error = 'Could not secure the uploaded Word template.';
+                        } else {
+                            $newCertificateTemplate = [
+                                'template_name' => $templateName,
+                                'cert_type' => $templateCertType,
+                                'file_name' => $templateFileName,
+                            ];
+                            $auditAction = 'Certificate template added';
+                            $auditDetail = "{$templateName} ({$templateCertType})";
+                        }
+                    }
+                }
+            }
+        } elseif ($templateAction === 'delete') {
+            $templateId = filter_var($_POST['template_id'] ?? '', FILTER_VALIDATE_INT);
+            if ($templateId === false || $templateId < 1) {
+                $error = 'Choose a valid certificate template.';
+            } else {
+                $templateStmt = $pdo->prepare('SELECT id, template_name, file_name FROM certificate_templates WHERE id = ?');
+                $templateStmt->execute([$templateId]);
+                $templateRecord = $templateStmt->fetch();
+                if (!$templateRecord) {
+                    $error = 'The certificate template was not found.';
+                } else {
+                    $usageStmt = $pdo->prepare('SELECT COUNT(*) FROM certificates WHERE template_id = ?');
+                    $usageStmt->execute([$templateId]);
+                    if ((int)$usageStmt->fetchColumn() > 0) {
+                        $error = 'This template is already used by a certificate and cannot be deleted.';
+                    } else {
+                        $deleteCertificateTemplate = $templateRecord;
+                        $deleteCertificateTemplatePath = certificate_template_path((string)$templateRecord['file_name']);
+                        $auditAction = 'Certificate template deleted';
+                        $auditDetail = (string)$templateRecord['template_name'];
+                    }
+                }
+            }
+        } else {
+            $error = 'Choose whether to upload or delete a certificate template.';
+        }
+    } else {
+        $error = 'Choose a valid settings section.';
+    }
+
+    if ($error === '' && $pendingLogos) {
+        $uploadDirectory = __DIR__ . '/assets/uploads/barangay-seals';
+        if (!is_dir($uploadDirectory) && !mkdir($uploadDirectory, 0755, true) && !is_dir($uploadDirectory)) {
+            $error = 'Could not create the barangay logo upload folder.';
+        } else {
+            foreach ($pendingLogos as $field => $pending) {
+                $logoFilename = bin2hex(random_bytes(16)) . '.' . $pending['ext'];
+                $logoPath = $uploadDirectory . DIRECTORY_SEPARATOR . $logoFilename;
+                if (!move_uploaded_file($pending['tmp'], $logoPath)) {
+                    $error = 'Could not save the ' . $logoFields[$field]['name'] . '. Please try again.';
+                    foreach ($newLogoPaths as $movedPath) {
+                        if (is_file($movedPath)) { unlink($movedPath); }
+                    }
+                    $newLogoPaths = [];
+                    break;
+                }
+                $newLogoPaths[$field] = $logoPath;
+                $settingsToSave[$logoFields[$field]['setting']] = $logoFilename;
+            }
+        }
+    }
+
+    if ($error !== '') {
+        $errorSection = $section;
+    } else {
+        try {
+            $pdo->beginTransaction();
+            foreach ($settingsToSave as $key => $value) {
+                save_app_setting($pdo, $key, $value);
+            }
+            if ($newCertificateTemplate !== null) {
+                $templateInsert = $pdo->prepare(
+                    'INSERT INTO certificate_templates (template_name, cert_type, file_name, uploaded_by, created_at) VALUES (?, ?, ?, ?, ?)'
+                );
+                $templateInsert->execute([
+                    $newCertificateTemplate['template_name'],
+                    $newCertificateTemplate['cert_type'],
+                    $newCertificateTemplate['file_name'],
+                    current_user()['id'],
+                    now(),
+                ]);
+            }
+            if ($deleteCertificateTemplate !== null) {
+                $templateDelete = $pdo->prepare('DELETE FROM certificate_templates WHERE id = ?');
+                $templateDelete->execute([(int)$deleteCertificateTemplate['id']]);
+            }
+            audit($pdo, $auditAction, $auditDetail);
+            $pdo->commit();
+        } catch (PDOException $ex) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            foreach ($newLogoPaths as $newLogoPath) {
+                if (is_file($newLogoPath)) { unlink($newLogoPath); }
+            }
+            if ($newCertificateTemplatePath !== null && is_file($newCertificateTemplatePath)) {
+                unlink($newCertificateTemplatePath);
+            }
+            throw $ex;
+        }
+        foreach ($newLogoPaths as $field => $_) {
+            if (preg_match('/\A[a-f0-9]{32}\.(?:png|jpg|webp)\z/i', $currentLogos[$field])) {
+                $oldLogoPath = __DIR__ . '/assets/uploads/barangay-seals/' . $currentLogos[$field];
+                if (is_file($oldLogoPath)) {
+                    unlink($oldLogoPath);
+                }
+            }
+        }
+        if ($deleteCertificateTemplatePath !== null && is_file($deleteCertificateTemplatePath)
+            && !unlink($deleteCertificateTemplatePath)) {
+            throw new RuntimeException('The template record was deleted, but its private file could not be removed.');
+        }
+                  flash($section === 'security'
+            ? 'Security settings saved. The sign-in screen now locks an account after ' . $maxFailedLogins . ' wrong tries for ' . $lockMinutes . ' minutes, and users are signed out after ' . $sessionTimeoutMinutes . ' minutes of inactivity.'
+            : 'Settings saved.');
+        redirect('settings.php' . ($section === 'templates' ? '#certificate-templates' : ''));
+    }
+}
+
+$certificateTemplates = $pdo->query(
+    'SELECT t.id, t.template_name, t.cert_type, t.file_name, t.created_at, COUNT(c.id) AS usage_count
+     FROM certificate_templates t
+     LEFT JOIN certificates c ON c.template_id = t.id
+     GROUP BY t.id, t.template_name, t.cert_type, t.file_name, t.created_at
+     ORDER BY t.cert_type, t.template_name'
+)->fetchAll();
+$templatePlaceholders = certificate_template_placeholders();
+
+$page_title = 'Settings'; $page_sub = 'Admin'; $active = 'settings';
+include __DIR__ . '/includes/layout_top.php';
+$lastBackup = app_setting($pdo, 'backup_last_run', '');
+?>
+<div class="settings-grid">
+   <section class="card-box settings-card settings-card-wide" id="barangay-info">
+    <h2>Barangay information</h2>
+    <p class="small text-secondary">These details appear in the application and on printed certificates and reports.</p>
+    <?php if ($error && $errorSection === 'barangay'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
+    <?php if (trim($barangay['punong_barangay']) === ''): ?>
+      <div class="alert alert-warning py-2 small" role="alert">Enter the Punong Barangay name below. It is required for the &ldquo;Noted by&rdquo; line on printed reports.</div>
+    <?php endif; ?>
+    <form method="post" enctype="multipart/form-data">
+      <?= csrf_field() ?>
+      <input type="hidden" name="section" value="barangay">
+      <div class="settings-form-grid">
+        <div>
+          <label class="form-label" for="barangay_name">Barangay</label>
+          <select class="form-select" id="barangay_name" name="barangay_name" aria-describedby="barangay-list-note" required <?= $barangay['municipality'] === 'Sulop' ? '' : 'disabled' ?>>
+            <option value="">Select a barangay</option>
+            <?php if ($barangay['municipality'] === 'Sulop'): ?>
+              <?php foreach ($sulopBarangays as $name): ?>
+                <option value="<?= e($name) ?>" <?= $barangay['name'] === $name ? 'selected' : '' ?>><?= e($name) ?></option>
+              <?php endforeach; ?>
+            <?php endif; ?>
+          </select>
+          <p class="form-text mb-0" id="barangay-list-note" <?= $barangay['municipality'] === 'Sulop' ? 'hidden' : '' ?>>Barangay options are currently available for Sulop only.</p>
+        </div>
+        <div>
+          <label class="form-label" for="barangay_municipality">Municipality</label>
+          <select class="form-select" id="barangay_municipality" name="barangay_municipality" required>
+            <option value="">Select a municipality</option>
+            <?php foreach ($municipalities as $municipality): ?>
+              <option value="<?= e($municipality) ?>" <?= $barangay['municipality'] === $municipality ? 'selected' : '' ?>><?= e($municipality) ?></option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <div>
+          <label class="form-label" for="barangay_province">Province</label>
+          <input class="form-control" id="barangay_province" name="barangay_province" maxlength="80" value="<?= e($barangay['province']) ?>" required>
+        </div>
+        <div>
+          <label class="form-label" for="barangay_punong_barangay">Punong Barangay <span class="text-danger">*</span></label>
+          <input class="form-control" id="barangay_punong_barangay" name="barangay_punong_barangay" maxlength="100" value="<?= e($barangay['punong_barangay']) ?>" required>
+          <p class="form-text mb-0">Required. This name is printed under &ldquo;Noted by&rdquo; on every report.</p>
+        </div>
+
+      </div>
+
+      <div class="settings-logo-grid">
+        <?php foreach ($logoFields as $field => $logo): ?>
+          <div class="settings-logo-box">
+            <label class="form-label" for="<?= e($field) ?>"><?= e($logo['label']) ?></label>
+            <div class="settings-logo-preview" data-preview-for="<?= e($field) ?>">
+              <?php if ($logoUrls[$field] !== ''): ?>
+                <img src="<?= e($logoUrls[$field]) ?>" alt="Current <?= e($logo['name']) ?>">
+              <?php else: ?>
+                <span>No image yet</span>
+              <?php endif; ?>
+            </div>
+            <input class="form-control" type="file" id="<?= e($field) ?>" name="<?= e($field) ?>" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp">
+            <p class="form-text mb-0">Optional. PNG, JPEG, or WebP; maximum 2 MB.</p>
+          </div>
+        <?php endforeach; ?>
+      </div>
+      <p class="form-text settings-logo-note">The left municipality logo and right barangay logo print on reports. <a href="help.php#barangay-info">More in Help</a></p>
+      <button class="btn btn-teal px-4 mt-2" type="submit">Save information</button>
+    </form>
+    </section>
+     <section class="card-box settings-card" id="backups">
+    <h2>Backup</h2>
+    <p class="small text-secondary">Every day at the time below, the system saves a backup of all records, logos and certificate templates. The Backup page shows the files, lets you download them and restore.</p>
+    <?php if ($error && $errorSection === 'backups'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
+    <?php
+      $driveStatus = app_setting($pdo, 'backup_drive_status', 'Not set up');
+    ?>
+    <form method="post">
+      <?= csrf_field() ?>
+      <input type="hidden" name="section" value="backups">
+      <div class="settings-form-grid">
+        <div>
+          <label class="form-label" for="backup_time">Daily backup time</label>
+          <input class="form-control" type="time" id="backup_time" name="backup_time" value="<?= e($backupTime) ?>" required>
+          <p class="form-text mb-0">Pick a time when the computer is on.</p>
+        </div>
+        <div>
+          <label class="form-label" for="backup_keep_daily">Keep daily backups (days)</label>
+          <input class="form-control" type="number" id="backup_keep_daily" name="backup_keep_daily" min="1" max="90" step="1" value="<?= (int)$backupKeep ?>" required>
+          <p class="form-text mb-0">Older ones are deleted. One per month is always kept.</p>
+        </div>
+        <div class="settings-form-full">
+          <label class="form-label" for="backup_main_folder">Saved on this computer</label>
+          <div class="input-group">
+            <input class="form-control" id="backup_main_folder" name="backup_main_folder" maxlength="200" value="<?= e(local_backup_directory()) ?>">
+            <button class="btn btn-outline-teal" type="button" data-browse="backup_main_folder">Browse</button>
+          </div>
+          <p class="form-text mb-0">Click Browse to pick a folder or make a new one. Backups already made stay in the old folder.</p>
+        </div>
+        <div class="settings-form-full">
+          <label class="form-label" for="backup_drive_folder">Second copy folder (optional)</label>
+          <div class="input-group">
+            <input class="form-control" id="backup_drive_folder" name="backup_drive_folder" maxlength="200" value="<?= e($backupDrive) ?>" placeholder="E:\BrgyTraceBackups">
+            <button class="btn btn-outline-teal" type="button" data-browse="backup_drive_folder">Browse</button>
+          </div>
+          <p class="form-text mb-0">Every backup is also copied here. Use a folder on a USB drive, or a folder inside OneDrive or Google Drive to get a cloud copy.
+            Status: <span class="pill <?= $driveStatus === 'Saved' ? 'pill-green' : ($driveStatus === 'Not set up' ? 'pill-grey' : 'pill-amber') ?>"><?= e($driveStatus) ?></span></p>
+        </div>
+      </div>
+      <button class="btn btn-teal px-4 mt-3" type="submit">Save backup settings</button>
+      <a class="btn btn-outline-teal mt-3" href="backup.php">Open Backup page</a>
+    </form>
+  </section>
+  <section class="card-box settings-card">
+    <h2>Security</h2>
+    <p class="small text-secondary">Set the session timeout and account lock protection.</p>
+    <?php if ($error && $errorSection === 'security'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
+    <form method="post">
+      <?= csrf_field() ?>
+      <input type="hidden" name="section" value="security">
+      <div class="settings-security-grid">
+        <div>
+          <label class="form-label" for="session_timeout_minutes">Sign out after inactivity</label>
+          <select class="form-select" id="session_timeout_minutes" name="session_timeout_minutes" required>
+            <?php foreach ($sessionTimeoutOptions as $minutes): ?>
+              <option value="<?= $minutes ?>" <?= $sessionTimeoutMinutes === $minutes ? 'selected' : '' ?>><?= $minutes ?> minutes</option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <div>
+          <label class="form-label" for="max_failed_logins">Failed sign-in attempts</label>
+          <select class="form-select" id="max_failed_logins" name="max_failed_logins" required>
+            <?php foreach ($failedAttemptOptions as $attempts): ?>
+              <option value="<?= $attempts ?>" <?= $maxFailedLogins === $attempts ? 'selected' : '' ?>>Lock after <?= $attempts ?> tries</option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <div>
+          <label class="form-label" for="lock_minutes">Temporary lock duration</label>
+          <select class="form-select" id="lock_minutes" name="lock_minutes" required>
+            <?php foreach ($lockDurationOptions as $minutes): ?>
+              <option value="<?= $minutes ?>" <?= $lockMinutes === $minutes ? 'selected' : '' ?>><?= $minutes ?> <?= $minutes === 1 ? 'minute' : 'minutes' ?></option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+      </div>
+      <p class="form-text mt-2">Attempts are counted per username over the selected lock window. A successful sign-in clears that username’s failed-attempt count.</p>
+      <button class="btn btn-teal px-4 mt-3" type="submit">Save security settings</button>
+    </form>
+  </section>
+
+  <section class="card-box settings-card" id="receipts">
+    <h2>Receipts</h2>
+<p class="small text-secondary">Set the price of one cash ticket. A ₱100 certificate is <?= (int)floor(100 / $cashTicketPrice) ?> tickets.</p>
+    <?php if ($error && $errorSection === 'receipts'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
+    <form method="post">
+      <?= csrf_field() ?>
+      <input type="hidden" name="section" value="receipts">
+      <div>
+        <label class="form-label" for="cash_ticket_price">Price of one cash ticket (PHP)</label>
+        <input class="form-control" id="cash_ticket_price" name="cash_ticket_price" type="number" min="1" max="1000" step="1" value="<?= (int)$cashTicketPrice ?>" required>
+      </div>
+    <p class="form-text mt-2">Each receipt can be used only once. A resident with a blotter case always gets an OR.</p>
+      <button class="btn btn-teal px-4 mt-3" type="submit">Save receipt settings</button>
+    </form>
+  </section>
+  <section class="card-box settings-card" id="resident-import">
+    <h2>Residents list (CSV)</h2>
+    <p class="small text-secondary">Upload the barangay's Excel residents list saved as CSV. The residents then show on the secretary's Residents and Issue certificate screens.</p>
+    <?php if ($error && $errorSection === 'residents'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
+    <?php if ($importProblems): ?>
+      <div class="alert alert-warning py-2 small settings-import-problems">
+        <strong>Rows that were not imported</strong>
+        <ul class="mb-0 ps-3">
+          <?php foreach ($importProblems as $problem): ?><li><?= e($problem) ?></li><?php endforeach; ?>
+        </ul>
+        <span class="d-block mt-1">Fix these rows in Excel and import the file again. Rows already imported are skipped automatically.</span>
+      </div>
+    <?php endif; ?>
+    <form method="post" enctype="multipart/form-data">
+      <?= csrf_field() ?>
+      <input type="hidden" name="section" value="residents">
+      <label class="form-label" for="residents_csv">Residents CSV file</label>
+      <input class="form-control" type="file" id="residents_csv" name="residents_csv" accept=".csv,text/csv,application/vnd.ms-excel,text/plain" required>
+      <div class="form-check mt-3">
+        <input class="form-check-input" type="checkbox" id="update_existing" name="update_existing" value="1">
+        <label class="form-check-label" for="update_existing">Also update residents already in the list (same name and birthdate)</label>
+      </div>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-teal px-4" type="submit">Import residents</button>
+        <a class="btn btn-outline-teal" href="settings.php?download=residents_template">Download CSV template</a>
+      </div>
+    </form>
+    <ul class="small text-secondary settings-import-notes">
+      <li>Columns: <?= e(implode(', ', residents_import_columns())) ?>.</li>
+      <li>Required: last_name, first_name, birthdate, sex, purok. Birthdate as YYYY-MM-DD (for example 1990-01-31).</li>
+      <li>In Excel: File → Save As → CSV UTF-8 (Comma delimited).</li>
+      <li>Residents in the list now: <strong><?= number_format($residentCount) ?></strong>.</li>
+    </ul>
+  </section>
+    <section class="card-box settings-card settings-card-wide">
+    <h2>Certificate templates</h2>
+    <p class="small text-secondary">Upload as many Word templates as needed and assign each one to a certificate type. Each DOCX file can be up to 10 MB.</p>
+    <?php if ($error && $errorSection === 'templates'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
+    <form method="post" enctype="multipart/form-data" class="certificate-template-upload">
+      <?= csrf_field() ?>
+      <input type="hidden" name="section" value="templates">
+      <input type="hidden" name="template_action" value="upload">
+      <div class="settings-form-grid">
+        <div>
+          <label class="form-label" for="template_name">Template name</label>
+          <input class="form-control" id="template_name" name="template_name" maxlength="100" value="<?= e($templateName) ?>" required>
+        </div>
+        <div>
+          <label class="form-label" for="template_cert_type">Certificate type</label>
+          <select class="form-select" id="template_cert_type" name="template_cert_type" required>
+            <?php foreach (CERT_TYPES as $type => $fee): ?>
+              <option value="<?= e($type) ?>" <?= $templateCertType === $type ? 'selected' : '' ?>><?= e($type) ?></option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <div class="settings-form-full">
+          <label class="form-label" for="template_file">Word template file</label>
+          <div class="template-dropzone" id="template-dropzone">
+            <p>Choose a .docx file or drag it here.</p>
+            <input class="form-control" type="file" id="template_file" name="template_file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required>
+            <span class="form-text" id="template-file-name">No file selected</span>
+          </div>
+        </div>
+      </div>
+      <p class="template-placeholder-help">
+        Add placeholders in Word wherever certificate details should appear. Keep each placeholder together without applying different formatting to part of it:
+        <?php foreach ($templatePlaceholders as $placeholder => $label): ?>
+          <code title="<?= e($label) ?>">{{<?= e($placeholder) ?>}}</code>
+        <?php endforeach; ?>
+      </p>
+      <p class="form-text">Paragraphs, tables, basic text formatting, page breaks, and inline PNG/JPEG/GIF images are supported. Advanced Word layouts may differ, so review the editable certificate before printing.</p>
+      <button class="btn btn-teal px-4 mt-2" type="submit">Upload template</button>
+    </form>
+
+    <div class="certificate-template-list">
+      <h3>Uploaded templates</h3>
+      <?php if (!$certificateTemplates): ?>
+        <p class="small text-secondary mb-0">No templates uploaded yet. Secretaries will use the standard certificate until a template is added.</p>
+      <?php else: ?>
+        <?php foreach ($certificateTemplates as $template): ?>
+          <div class="certificate-template-row">
+            <div class="certificate-template-info">
+              <strong><?= e($template['template_name']) ?></strong>
+              <span><?= e($template['cert_type']) ?> · Added <?= e(date('M j, Y', strtotime($template['created_at']))) ?></span>
+            </div>
+            <?php if ((int)$template['usage_count'] > 0): ?>
+              <span class="small text-secondary">Used by <?= (int)$template['usage_count'] ?> certificate<?= (int)$template['usage_count'] === 1 ? '' : 's' ?></span>
+            <?php else: ?>
+              <form method="post" class="certificate-template-delete" onsubmit="return confirm('Remove this unused template?')">
+                <?= csrf_field() ?>
+                <input type="hidden" name="section" value="templates">
+                <input type="hidden" name="template_action" value="delete">
+                <input type="hidden" name="template_id" value="<?= (int)$template['id'] ?>">
+                <button class="btn btn-sm btn-outline-teal" type="submit">Remove</button>
+              </form>
+            <?php endif; ?>
+          </div>
+        <?php endforeach; ?>
+      <?php endif; ?>
+    </div>
+  </section>
+</div>
+<div id="folder-picker" hidden style="position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:16px;">
+  <div role="dialog" aria-modal="true" aria-labelledby="fp-title" style="background:#fff;border-radius:14px;width:100%;max-width:520px;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.25);">
+    <div style="padding:16px 20px 8px;"><h2 id="fp-title" class="h5 mb-1">Choose a folder</h2>
+      <div id="fp-path" class="small text-secondary" style="word-break:break-all;">This computer</div></div>
+    <div id="fp-list" style="overflow:auto;padding:4px 12px;min-height:200px;flex:1;border-top:1px solid #e5e7eb;border-bottom:1px solid #e5e7eb;"></div>
+    <div id="fp-error" class="small text-danger px-3 pt-2" hidden></div>
+    <div id="fp-new" class="px-3 pt-2" hidden>
+      <div class="input-group input-group-sm">
+        <input class="form-control" id="fp-new-name" maxlength="80" placeholder="New folder name">
+        <button class="btn btn-teal" type="button" id="fp-new-create">Create</button>
+        <button class="btn btn-outline-secondary" type="button" id="fp-new-cancel">Cancel</button>
+      </div>
+    </div>
+    <div class="d-flex gap-2 justify-content-between flex-wrap" style="padding:12px 16px;">
+      <button class="btn btn-outline-teal btn-sm" type="button" id="fp-newbtn">New folder</button>
+      <span class="d-flex gap-2">
+        <button class="btn btn-outline-secondary btn-sm" type="button" id="fp-cancel">Cancel</button>
+        <button class="btn btn-teal btn-sm" type="button" id="fp-select">Select this folder</button>
+      </span>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const picker = document.getElementById('folder-picker');
+  if (!picker) return;
+  const listBox = document.getElementById('fp-list');
+  const pathBox = document.getElementById('fp-path');
+  const errorBox = document.getElementById('fp-error');
+  const newBox = document.getElementById('fp-new');
+  const newName = document.getElementById('fp-new-name');
+  const csrf = <?= json_encode(csrf_token()) ?>;
+  let targetInput = null, current = '', canSelect = false;
+
+  const showError = msg => { errorBox.textContent = msg || ''; errorBox.hidden = !msg; };
+
+  async function load(path) {
+    showError('');
+    try {
+      const res = await fetch('folder_browser.php?path=' + encodeURIComponent(path), { credentials: 'same-origin' });
+      const data = await res.json();
+      if (!res.ok) {
+        if (path !== '') { load(''); return; }
+        showError(data.error || 'Could not open that folder.'); return;
+      }
+      render(data);
+    } catch (e) { showError('Could not reach the system. Try again.'); }
+  }
+
+  function row(label, path, icon) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn btn-link text-start text-decoration-none d-block w-100 py-1';
+    b.textContent = icon + ' ' + label;
+    b.addEventListener('click', () => load(path));
+    return b;
+  }
+
+  function render(data) {
+    current = data.path;
+    canSelect = data.path !== '';
+    pathBox.textContent = data.path === '' ? 'This computer' : data.path;
+    listBox.replaceChildren();
+    if (data.parent !== null) listBox.append(row('Back (up one level)', data.parent, '\u2190'));
+    data.dirs.forEach(d => listBox.append(row(d.name, d.path, '\uD83D\uDCC1')));
+    if (!data.dirs.length) {
+      const p = document.createElement('p');
+      p.className = 'small text-secondary p-2 mb-0';
+      p.textContent = 'No folders here.';
+      listBox.append(p);
+    }
+    document.getElementById('fp-select').disabled = !canSelect;
+    document.getElementById('fp-newbtn').disabled = !canSelect;
+    newBox.hidden = true;
+  }
+
+  function open(input) {
+    targetInput = input;
+    picker.style.display = 'flex';
+    picker.hidden = false;
+    load(input.value.trim());
+  }
+  const close = () => { picker.style.display = 'none'; picker.hidden = true; };
+
+  document.querySelectorAll('[data-browse]').forEach(btn => {
+    btn.addEventListener('click', () => open(document.getElementById(btn.dataset.browse)));
+  });
+  document.getElementById('fp-cancel').addEventListener('click', close);
+  picker.addEventListener('click', e => { if (e.target === picker) close(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && picker.style.display === 'flex') close(); });
+  document.getElementById('fp-select').addEventListener('click', () => {
+    if (!canSelect) return;
+    targetInput.value = current;
+    close();
+  });
+  document.getElementById('fp-newbtn').addEventListener('click', () => { newBox.hidden = false; newName.value = ''; newName.focus(); });
+  document.getElementById('fp-new-cancel').addEventListener('click', () => { newBox.hidden = true; });
+  document.getElementById('fp-new-create').addEventListener('click', async () => {
+    showError('');
+    const body = new URLSearchParams({ csrf, path: current, name: newName.value });
+    try {
+      const res = await fetch('folder_browser.php', { method: 'POST', body, credentials: 'same-origin' });
+      const data = await res.json();
+      if (!res.ok) { showError(data.error || 'Could not create the folder.'); return; }
+      render(data);
+    } catch (e) { showError('Could not reach the system. Try again.'); }
+  });
+})();
+</script>
+<script>
+(() => {
+  const municipalitySelect = document.getElementById('barangay_municipality');
+  const barangaySelect = document.getElementById('barangay_name');
+  const barangayNote = document.getElementById('barangay-list-note');
+  const sulopBarangays = <?= json_encode($sulopBarangays, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+  const savedBarangay = <?= json_encode($barangay['name'], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+
+  function updateBarangayOptions() {
+    const isSulop = municipalitySelect.value === 'Sulop';
+    const selectedBarangay = barangaySelect.value || savedBarangay;
+    barangaySelect.replaceChildren(new Option(isSulop ? 'Select a barangay' : 'Select Sulop to choose a barangay', ''));
+    barangaySelect.disabled = !isSulop;
+    if (isSulop) {
+      sulopBarangays.forEach(name => barangaySelect.add(new Option(name, name)));
+      if (sulopBarangays.includes(selectedBarangay)) {
+        barangaySelect.value = selectedBarangay;
+      }
+    }
+    barangayNote.hidden = isSulop;
+  }
+
+  municipalitySelect.addEventListener('change', updateBarangayOptions);
+  updateBarangayOptions();
+  document.querySelectorAll('.settings-logo-preview').forEach(box => {
+    const input = document.getElementById(box.dataset.previewFor);
+    if (!input) return;
+    input.addEventListener('change', () => {
+      const file = input.files[0];
+      if (!file || !file.type.startsWith('image/')) return;
+      const img = document.createElement('img');
+      img.alt = 'Selected image preview';
+      img.src = URL.createObjectURL(file);
+      box.replaceChildren(img);
+    });
+  });
+  const templateInput = document.getElementById('template_file');
+  const templateDropzone = document.getElementById('template-dropzone');
+  const templateFileName = document.getElementById('template-file-name');
+  if (templateInput && templateDropzone && templateFileName) {
+    const showTemplateFile = () => {
+      templateFileName.textContent = templateInput.files.length ? templateInput.files[0].name : 'No file selected';
+    };
+    templateInput.addEventListener('change', showTemplateFile);
+    templateDropzone.addEventListener('dragover', event => {
+      event.preventDefault();
+      templateDropzone.classList.add('is-dragging');
+    });
+    templateDropzone.addEventListener('dragleave', () => templateDropzone.classList.remove('is-dragging'));
+    templateDropzone.addEventListener('drop', event => {
+      event.preventDefault();
+      templateDropzone.classList.remove('is-dragging');
+      if (event.dataTransfer.files.length) {
+        templateInput.files = event.dataTransfer.files;
+        showTemplateFile();
+      }
+    });
+  }
+})();
+</script>
+<?php include __DIR__ . '/includes/layout_bottom.php'; ?>
