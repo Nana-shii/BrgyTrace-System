@@ -34,7 +34,7 @@ $toTime = date('Y-m-d', strtotime($to . ' +1 day')) . ' 00:00:00';
 
 // ---- Extra filters: certificate type and receipt type ----
 $certTypeFilter = $_GET['cert_type'] ?? '';
-if (!is_string($certTypeFilter) || !isset(CERT_TYPES[$certTypeFilter])) { $certTypeFilter = ''; }
+if (!is_string($certTypeFilter) || !in_array($certTypeFilter, cert_type_names($pdo), true)) { $certTypeFilter = ''; }
 $receiptFilter = $_GET['receipt'] ?? '';
 if (!is_string($receiptFilter) || !in_array($receiptFilter, ['OR', 'Cash ticket'], true)) { $receiptFilter = ''; }
 $hasTypeFilter = $certTypeFilter !== '' || $receiptFilter !== '';
@@ -376,7 +376,7 @@ include __DIR__ . '/includes/layout_top.php';
   <div class="f2"><label class="form-label" for="report-cert-type">Certificate type</label>
     <select class="form-select" id="report-cert-type" name="cert_type">
       <option value="">All types</option>
-      <?php foreach (CERT_TYPES as $type => $fee): ?>
+      <?php foreach (cert_type_names($pdo) as $type): ?>
         <option value="<?= e($type) ?>" <?= $certTypeFilter === $type ? 'selected' : '' ?>><?= e($type) ?></option>
       <?php endforeach; ?>
     </select></div>

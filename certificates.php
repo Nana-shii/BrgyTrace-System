@@ -15,7 +15,7 @@ if ($q !== '') {
     $sql .= ' AND (r.first_name LIKE ? OR r.last_name LIKE ? OR c.receipt_no LIKE ? OR c.control_no LIKE ?)';
     array_push($args, "%$q%", "%$q%", "%$q%", "%$q%");
 }
-if (isset(CERT_TYPES[$type])) { $sql .= ' AND c.cert_type = ?'; $args[] = $type; }
+if (in_array($type, cert_type_names($pdo), true)) { $sql .= ' AND c.cert_type = ?'; $args[] = $type; }
 if (in_array($status, $statuses, true)) { $sql .= ' AND c.status = ?'; $args[] = $status; }
 $st = $pdo->prepare($sql . ' ORDER BY c.id DESC LIMIT 200');
 $st->execute($args);
@@ -28,7 +28,7 @@ include __DIR__ . '/includes/layout_top.php';
   <form class="d-flex gap-2 mb-3 flex-wrap" method="get">
     <input class="form-control" style="flex:1;min-width:200px" name="q" value="<?= e($q) ?>" placeholder="Search by name, receipt number or control number">
     <select class="form-select w-auto" name="type"><option value="">All types</option>
-      <?php foreach (array_keys(CERT_TYPES) as $t): ?><option <?= $type === $t ? 'selected' : '' ?>><?= e($t) ?></option><?php endforeach; ?></select>
+      <?php foreach (cert_type_names($pdo) as $t): ?><option <?= $type === $t ? 'selected' : '' ?>><?= e($t) ?></option><?php endforeach; ?></select>
     <select class="form-select w-auto" name="status"><option value="">All status</option>
       <?php foreach ($statuses as $s): ?><option <?= $status === $s ? 'selected' : '' ?>><?= e($s) ?></option><?php endforeach; ?></select>
     <button class="btn btn-teal px-4">Search</button>

@@ -6,13 +6,25 @@
    Fee table (from the barangay's revenue ordinance, set in Settings)
 ------------------------------------------------------------------- */
 
+/**
+ * Fee table: the built-in types (CERT_TYPE_DEFAULTS) plus the types the administrator added in
+ * Settings. Each row: regular, pending, enabled, conduct, custom (true for a type added in Settings).
+ */
 function cert_fee_table(PDO $pdo): array {
-    $table = CERT_TYPE_DEFAULTS;
-    $saved = json_decode(app_setting($pdo, 'fee_table', ''), true);
+    static $cache = [];
+    $raw = app_setting($pdo, 'fee_table', '');
+    if (isset($cache[$raw])) { return $cache[$raw]; }
+    $table = [];
+    foreach (CERT_TYPE_DEFAULTS as $type => $row) { $table[$type] = $row + ['custom' => false]; }
+    $saved = json_decode($raw, true);
     if (is_array($saved)) {
         foreach ($saved as $type => $row) {
-            if (!isset($table[$type]) || !is_array($row)) {
+            if (!is_array($row) || !is_string($type) || trim($type) === '') {
                 continue;
+            }
+            if (!isset($table[$type])) {
+                if (empty($row['custom'])) { continue; }
+                $table[$type] = ['regular' => 0.0, 'pending' => 0.0, 'enabled' => true, 'conduct' => false, 'custom' => true];
             }
             foreach (['regular', 'pending'] as $k) {
                 if (isset($row[$k]) && is_numeric($row[$k]) && $row[$k] >= 0) {
@@ -26,7 +38,29 @@ function cert_fee_table(PDO $pdo): array {
             }
         }
     }
-    return $table;
+    return $cache[$raw] = $table;
+}
+
+/** Every certificate type name: the fee table plus names found on older certificates and templates. */
+function cert_type_names(PDO $pdo): array {
+    $names = array_keys(cert_fee_table($pdo));
+    foreach ($pdo->query("SELECT DISTINCT cert_type FROM certificates WHERE cert_type <> ''
+                          UNION SELECT DISTINCT cert_type FROM certificate_templates") as $row) {
+        if (!in_array($row['cert_type'], $names, true)) { $names[] = $row['cert_type']; }
+    }
+    return $names;
+}
+
+/** Same name ignoring capital letters and extra spaces, to stop near-duplicate types. */
+function cert_type_key(string $name): string {
+    return mb_strtolower(trim((string)preg_replace('/\s+/u', ' ', $name)));
+}
+
+/** How many certificates and templates use a type (a used type cannot be removed). */
+function cert_type_usage(PDO $pdo, string $type): int {
+    $st = $pdo->prepare('SELECT (SELECT COUNT(*) FROM certificates WHERE cert_type = ?) + (SELECT COUNT(*) FROM certificate_templates WHERE cert_type = ?)');
+    $st->execute([$type, $type]);
+    return (int)$st->fetchColumn();
 }
 
 /** Types that can be chosen when issuing, with their fee rows. */

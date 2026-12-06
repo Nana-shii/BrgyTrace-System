@@ -69,6 +69,7 @@ include __DIR__ . '/includes/layout_top.php';
           <li>The secretary sees the suggested fee and can waive it only by choosing a reason. Every waiver is written to the audit log.</li>
           <li><b>Control-number prefix</b>: certificates are numbered PREFIX-YEAR-000001, -000002, and so on; the example under the box changes as you type. Switch on <b>QR code</b> to print the control number as a QR code.</li>
           <li><b>Price of one cash ticket</b>: the secretary then sees how many tickets a certificate needs.</li>
+          <li><b>+ Add certificate type</b>: for a certificate that is not in the list, type its name, the regular fee and the fee with a pending case (leave it blank if it is the same), then save. It appears at once in the secretary&rsquo;s certificate list and in the template upload list; upload a Word template for it before it is printed. A type you added can be removed with <b>Remove</b> only while no certificate or template uses it; after that, switch off <b>Offered</b> instead. Built-in types can only be switched off. Names must be different from existing ones, ignoring capital letters and spaces.</li>
           <li>Before saving, a popup lists the old and new values. New requests use the new fees; requests already started keep their fee.</li>
         </ul>
       </article>

@@ -65,18 +65,18 @@ $backupCloud = app_setting($pdo, 'backup_cloud_account', '');
 $lastBackup = app_setting($pdo, 'backup_last_run', '');
 $cashTicketPrice = max(1, (int)app_setting($pdo, 'cash_ticket_price', '10'));
 $templateName = '';
-$templateCertType = array_key_first(CERT_TYPES);
+$templateCertType = array_key_first(cert_enabled_types($pdo)) ?? array_key_first(cert_fee_table($pdo));
 $error = '';
 $errorSection = '';
+$postString = static function (string $key): string {
+    $value = $_POST[$key] ?? '';
+    return is_string($value) ? trim($value) : '';
+};
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $sectionValue = $_POST['section'] ?? '';
     $section = is_string($sectionValue) ? $sectionValue : '';
-    $postString = static function (string $key): string {
-        $value = $_POST[$key] ?? '';
-        return is_string($value) ? trim($value) : '';
-    };
     $settingsToSave = [];
     $auditDetail = '';
     $pendingLogos = [];
@@ -256,8 +256,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($section === 'fees') {
         $table = [];
-        foreach (CERT_TYPE_DEFAULTS as $type => $row) {
+        $typeNotes = [];
+        $removeKey = (string)($_POST['remove_type'] ?? '');
+        foreach (cert_fee_table($pdo) as $type => $row) {
             $key = md5($type);
+            if ($removeKey !== '' && $removeKey === $key) {
+                // Only a type the administrator added, and only while no certificate or template uses it.
+                if (empty($row['custom'])) {
+                    $error = $type . ' is a built-in type. Switch off "Offered" instead.';
+                    break;
+                }
+                if (cert_type_usage($pdo, $type) > 0) {
+                    $error = $type . ' is already used by a certificate or template, so it cannot be removed. Switch off "Offered" instead.';
+                    break;
+                }
+                $typeNotes[] = 'removed type ' . $type;
+                continue;
+            }
             $regular = filter_var($_POST['fee_regular'][$key] ?? '', FILTER_VALIDATE_FLOAT);
             $pending = filter_var($_POST['fee_pending'][$key] ?? '', FILTER_VALIDATE_FLOAT);
             if ($regular === false || $pending === false || $regular < 0 || $pending < 0 || $regular > 100000 || $pending > 100000) {
@@ -265,7 +280,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 break;
             }
             $table[$type] = ['regular' => round($regular, 2), 'pending' => round($pending, 2),
-                             'enabled' => !empty($_POST['fee_enabled'][$key]), 'conduct' => !empty($_POST['fee_conduct'][$key])];
+                             'enabled' => !empty($_POST['fee_enabled'][$key]), 'conduct' => !empty($_POST['fee_conduct'][$key]),
+                             'custom' => !empty($row['custom'])];
+        }
+        // A new certificate type added by the administrator
+        $newTypeName = trim((string)preg_replace('/\s+/u', ' ', $postString('new_type_name')));
+        if ($error === '' && $removeKey === '' && $newTypeName !== '') {
+            $newRegular = filter_var($postString('new_type_regular'), FILTER_VALIDATE_FLOAT);
+            $newPendingText = $postString('new_type_pending');
+            $newPending = $newPendingText === '' ? $newRegular : filter_var($newPendingText, FILTER_VALIDATE_FLOAT);
+            $existingKeys = array_map('cert_type_key', cert_type_names($pdo));
+            if (mb_strlen($newTypeName) < 3 || mb_strlen($newTypeName) > 40) {
+                $error = 'The certificate name must be 3 to 40 characters.';
+            } elseif (!preg_match("/\\A[\\p{L}\\p{N} .,'()\\/&-]+\\z/u", $newTypeName)) {
+                $error = 'Use only letters, numbers, spaces and . , \' ( ) / & - in the certificate name.';
+            } elseif (in_array(cert_type_key($newTypeName), $existingKeys, true)) {
+                $error = 'There is already a certificate type named "' . $newTypeName . '".';
+            } elseif ($newRegular === false || $newPending === false || $newRegular < 0 || $newPending < 0 || $newRegular > 100000 || $newPending > 100000) {
+                $error = 'Enter a fee from 0 to 100,000 for the new certificate type.';
+            } else {
+                $table[$newTypeName] = ['regular' => round($newRegular, 2), 'pending' => round($newPending, 2), 'enabled' => true,
+                                        'conduct' => !empty($_POST['new_type_conduct']), 'custom' => true];
+                $typeNotes[] = 'added type ' . $newTypeName . ' ' . round($newRegular, 2) . '/' . round($newPending, 2);
+            }
         }
         $ordinance = $postString('fee_ordinance');
         $prefix = strtoupper((string)preg_replace('/[^A-Za-z0-9]/', '', $postString('control_prefix')));
@@ -289,8 +326,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach ($table as $type => $r) {
                 if ($r['enabled']) { $parts[] = $type . ' ' . $r['regular'] . '/' . $r['pending']; }
             }
-            $auditAction = 'Fee table updated';
-            $auditDetail = mb_substr(($ordinance !== '' ? $ordinance . ' · ' : '') . implode('; ', $parts) . ' · prefix ' . $prefix . ' · cash ticket ' . (int)$ticketInput, 0, 900);
+            $auditAction = $typeNotes ? 'Certificate types changed' : 'Fee table updated';
+            $auditDetail = mb_substr(($typeNotes ? implode('; ', $typeNotes) . ' · ' : '') . ($ordinance !== '' ? $ordinance . ' · ' : '') . implode('; ', $parts) . ' · prefix ' . $prefix . ' · cash ticket ' . (int)$ticketInput, 0, 900);
         }
     } elseif ($section === 'retention') {
         $years = filter_var($_POST['retention_years'] ?? '', FILTER_VALIDATE_INT);
@@ -352,7 +389,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $upload = $_FILES['template_file'] ?? null;
             if ($templateName === '' || strlen($templateName) > 100) {
                 $error = 'Enter a template name of 1–100 characters.';
-            } elseif (!isset(CERT_TYPES[$templateCertType])) {
+            } elseif (!isset(cert_fee_table($pdo)[$templateCertType])) {
                 $error = 'Choose a valid certificate type for this template.';
             } elseif (!is_array($upload)) {
                 $error = 'Choose a Word .docx template file.';
@@ -676,20 +713,41 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
           <th>Regular fee</th>
           <th>Fee if with a pending case<span class="th-sub">resident is a party in an open blotter case</span></th>
           <th class="text-center">About good conduct<span class="th-sub">official decides if a case is pending</span></th>
+          <th></th>
         </tr></thead>
         <tbody>
         <?php foreach (cert_fee_table($pdo) as $type => $row): $k = md5($type); ?>
           <tr>
-            <td class="fw-semibold"><?= e($type) ?></td>
+            <td class="fw-semibold"><?= e($type) ?><?= $row['custom'] ? ' <span class="pill pill-grey">Added</span>' : '' ?></td>
             <td class="text-center"><div class="form-check form-switch d-inline-block m-0"><input class="form-check-input" type="checkbox" role="switch" name="fee_enabled[<?= $k ?>]" value="1" <?= $row['enabled'] ? 'checked' : '' ?> aria-label="<?= e($type) ?> offered"></div></td>
             <td><div class="input-group input-group-sm fee-input"><span class="input-group-text">₱</span><input class="form-control" type="number" min="0" step="0.01" name="fee_regular[<?= $k ?>]" value="<?= e((string)$row['regular']) ?>" aria-label="<?= e($type) ?> regular fee"></div></td>
             <td><div class="input-group input-group-sm fee-input"><span class="input-group-text">₱</span><input class="form-control" type="number" min="0" step="0.01" name="fee_pending[<?= $k ?>]" value="<?= e((string)$row['pending']) ?>" aria-label="<?= e($type) ?> fee with a pending case"></div></td>
             <td class="text-center"><input class="form-check-input" type="checkbox" name="fee_conduct[<?= $k ?>]" value="1" <?= $row['conduct'] ? 'checked' : '' ?> aria-label="<?= e($type) ?> is about good conduct"></td>
+            <td class="text-end">
+              <?php if ($row['custom']): ?>
+                <?php if (cert_type_usage($pdo, $type) === 0): ?>
+                  <button class="btn btn-sm btn-outline-danger" type="submit" name="remove_type" value="<?= $k ?>" data-type-name="<?= e($type) ?>" formnovalidate>Remove</button>
+                <?php else: ?>
+                  <span class="small text-secondary text-nowrap" title="Used by a certificate or template. Switch off Offered instead.">In use</span>
+                <?php endif; ?>
+              <?php endif; ?>
+            </td>
           </tr>
         <?php endforeach; ?>
         </tbody>
+        <tfoot>
+          <tr class="fee-new-row" id="fee-new-row" <?= $error !== '' && $errorSection === 'fees' && $postString('new_type_name') !== '' ? '' : 'hidden' ?>>
+            <td><input class="form-control form-control-sm" id="new_type_name" name="new_type_name" maxlength="40" placeholder="Name, e.g. Certificate of Late Registration" value="<?= e($errorSection === 'fees' ? $postString('new_type_name') : '') ?>" aria-label="New certificate name"></td>
+            <td class="text-center"><span class="small text-secondary">on</span></td>
+            <td><div class="input-group input-group-sm fee-input"><span class="input-group-text">₱</span><input class="form-control" type="number" min="0" step="0.01" name="new_type_regular" placeholder="100" aria-label="New certificate regular fee"></div></td>
+            <td><div class="input-group input-group-sm fee-input"><span class="input-group-text">₱</span><input class="form-control" type="number" min="0" step="0.01" name="new_type_pending" placeholder="same" aria-label="New certificate fee with a pending case"></div></td>
+            <td class="text-center"><input class="form-check-input" type="checkbox" name="new_type_conduct" value="1" aria-label="New certificate is about good conduct"></td>
+            <td class="text-end"><button type="button" class="btn btn-sm btn-outline-teal" id="fee-new-cancel">Cancel</button></td>
+          </tr>
+        </tfoot>
       </table>
       </div>
+      <button type="button" class="btn btn-sm btn-outline-teal" id="fee-new-open">+ Add certificate type</button>
 
       <h3 class="settings-sub">Control number and receipts</h3>
       <div class="settings-form-grid settings-cols-3">
@@ -735,8 +793,8 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
         <div>
           <label class="form-label" for="template_cert_type">For which certificate?</label>
           <select class="form-select" id="template_cert_type" name="template_cert_type" required>
-            <?php foreach (CERT_TYPES as $type => $fee): ?>
-              <option value="<?= e($type) ?>" <?= $templateCertType === $type ? 'selected' : '' ?>><?= e($type) ?></option>
+            <?php foreach (cert_fee_table($pdo) as $type => $feeRow): ?>
+              <option value="<?= e($type) ?>" <?= $templateCertType === $type ? 'selected' : '' ?>><?= e($type) ?><?= $feeRow['enabled'] ? '' : ' (not offered)' ?></option>
             <?php endforeach; ?>
           </select>
         </div>
@@ -962,6 +1020,12 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
     row.querySelectorAll('input').forEach(i => { i.value = ''; });
     rows.appendChild(row); bind(row); row.querySelector('input').focus();
   });
+  const newRow = document.getElementById('fee-new-row'), openNew = document.getElementById('fee-new-open');
+  const showNew = on => { newRow.hidden = !on; openNew.hidden = on;
+    if (on) { newRow.querySelector('input').focus(); } else { newRow.querySelectorAll('input').forEach(i => { i.type === 'checkbox' ? i.checked = false : i.value = ''; }); } };
+  openNew.addEventListener('click', () => showNew(true));
+  document.getElementById('fee-new-cancel').addEventListener('click', () => showNew(false));
+  if (!newRow.hidden) { openNew.hidden = true; }
   const prefix = document.getElementById('control_prefix'), preview = document.getElementById('control-preview');
   prefix.addEventListener('input', () => {
     preview.textContent = (prefix.value.toUpperCase().replace(/[^A-Z0-9]/g, '') || 'PREFIX') + '-<?= date('Y') ?>-000001';
@@ -976,10 +1040,22 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
   const B = window.BrgyConfirmBuilders = window.BrgyConfirmBuilders || {};
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const peso = v => '₱' + Number(v || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  B['fee-table'] = form => {
+  B['fee-table'] = (form, submitter) => {
+    if (submitter && submitter.name === 'remove_type') {
+      return { title: 'Remove this certificate type?', ok: 'Remove', tone: 'danger',
+        html: `<p><strong>${esc(submitter.dataset.typeName)}</strong> will no longer appear in the certificate list.</p><div class="confirm-warn">It has not been used by any certificate or template. Other changes in the fee table are saved at the same time.</div>` };
+    }
     const changes = [];
+    const nn = form.elements.new_type_name;
+    if (nn && nn.value.trim() !== '') {
+      const reg = form.elements.new_type_regular.value, pen = form.elements.new_type_pending.value;
+      if (reg === '') { form.elements.new_type_regular.setCustomValidity('Enter the regular fee.'); form.elements.new_type_regular.reportValidity();
+        form.elements.new_type_regular.addEventListener('input', e => e.target.setCustomValidity(''), { once: true }); return false; }
+      changes.push(['New certificate type', '', '—', nn.value.trim() + ' · ' + peso(reg) + ' / ' + peso(pen === '' ? reg : pen) + ' with a pending case']);
+    }
     form.querySelectorAll('tbody tr').forEach(tr => {
       const type = tr.cells[0].textContent.trim();
+      if (tr.closest('tfoot')) return;
       tr.querySelectorAll('input').forEach(input => {
         const what = input.name.startsWith('fee_regular') ? 'Fee' : input.name.startsWith('fee_pending') ? 'Fee with a pending case'
           : input.name.startsWith('fee_enabled') ? 'Issued' : 'Speaks of conduct';
