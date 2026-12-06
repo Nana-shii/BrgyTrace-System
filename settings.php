@@ -26,6 +26,9 @@ $barangay = [
     'municipality' => app_setting($pdo, 'barangay_municipality', BRGY_MUNI),
     'province' => app_setting($pdo, 'barangay_province', BRGY_PROVINCE),
     'punong_barangay' => app_setting($pdo, 'barangay_punong_barangay', ''),
+    'secretary' => app_setting($pdo, 'barangay_secretary', ''),
+    'treasurer' => app_setting($pdo, 'barangay_treasurer', ''),
+    'signers' => app_setting($pdo, 'signing_officials', ''),
 ];
 $logoFields = [
     'municipality_logo' => ['setting' => 'barangay_municipality_logo', 'label' => 'Left logo (municipality)', 'name' => 'left logo'],
@@ -90,6 +93,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'municipality' => $postString('barangay_municipality'),
             'province' => $postString('barangay_province'),
             'punong_barangay' => $postString('barangay_punong_barangay'),
+            'secretary' => $postString('barangay_secretary'),
+            'treasurer' => $postString('barangay_treasurer'),
+            'signers' => trim(str_replace("\r", '', (string)($_POST['signing_officials'] ?? ''))),
         ];
         if (!in_array($barangay['municipality'], $municipalities, true)) {
             $error = 'Choose a municipality from the list.';
@@ -102,7 +108,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($barangay['punong_barangay'] === '') {
             $error = 'Punong Barangay is required. Its name is printed on reports.';
         } elseif (strlen($barangay['name']) > 80 || strlen($barangay['municipality']) > 80 || strlen($barangay['province']) > 80
-            || strlen($barangay['punong_barangay']) > 100) {
+            || strlen($barangay['punong_barangay']) > 100 || strlen($barangay['secretary']) > 100 || strlen($barangay['treasurer']) > 100
+            || strlen($barangay['signers']) > 2000) {
             $error = 'One or more barangay information fields exceed their maximum length.';
         } else {
             foreach ($logoFields as $field => $logo) {
@@ -150,6 +157,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'barangay_municipality' => $barangay['municipality'],
                     'barangay_province' => $barangay['province'],
                     'barangay_punong_barangay' => $barangay['punong_barangay'],
+                    'barangay_secretary' => $barangay['secretary'],
+                    'barangay_treasurer' => $barangay['treasurer'],
+                    'signing_officials' => $barangay['signers'],
                     'barangay_contact' => '',
                     'barangay_email' => '',
                 ];
@@ -162,7 +172,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $backupMain = $postString('backup_main_folder');
         $backupDrive = $postString('backup_drive_folder');
         $backupCloud = $postString('backup_cloud_account');
-        if (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $backupTime)) {
+        $newPassphrase = (string)($_POST['backup_passphrase'] ?? '');
+        if ($newPassphrase !== '' && strlen($newPassphrase) < 12) {
+            $error = 'The backup passphrase must have at least 12 characters.';
+        } elseif (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $backupTime)) {
             $error = 'Enter a valid daily backup time.';
         } elseif ($keepInput === false || $keepInput < 1 || $keepInput > 90) {
             $error = 'Enter how many days to keep backups (1 to 90).';
@@ -188,7 +201,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'backup_cloud_account' => $backupCloud,
                 'backup_schedule_updated_at' => now(),
             ];
-            $auditDetail = "Backup settings changed: daily at {$backupTime}, keep {$backupKeep} daily";
+            if ($newPassphrase !== '') {
+                $settingsToSave['backup_passphrase'] = $newPassphrase;
+            }
+            $auditDetail = "Backup settings changed: daily at {$backupTime}, keep {$backupKeep} daily" . ($newPassphrase !== '' ? ', backup passphrase changed' : '');
         }
     } elseif ($section === 'security') {
         $sessionTimeoutInput = filter_var($_POST['session_timeout_minutes'] ?? '', FILTER_VALIDATE_INT);
@@ -220,6 +236,58 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $settingsToSave = ['cash_ticket_price' => (string)$cashTicketPrice];
             $auditDetail = "Cash ticket price changed to {$cashTicketPrice}";
         }
+    } elseif ($section === 'fees') {
+        $table = [];
+        foreach (CERT_TYPE_DEFAULTS as $type => $row) {
+            $key = md5($type);
+            $regular = filter_var($_POST['fee_regular'][$key] ?? '', FILTER_VALIDATE_FLOAT);
+            $pending = filter_var($_POST['fee_pending'][$key] ?? '', FILTER_VALIDATE_FLOAT);
+            if ($regular === false || $pending === false || $regular < 0 || $pending < 0 || $regular > 100000 || $pending > 100000) {
+                $error = 'Enter a fee from 0 to 100,000 for ' . $type . '.';
+                break;
+            }
+            $table[$type] = ['regular' => round($regular, 2), 'pending' => round($pending, 2),
+                             'enabled' => !empty($_POST['fee_enabled'][$key]), 'conduct' => !empty($_POST['fee_conduct'][$key])];
+        }
+        $ordinance = $postString('fee_ordinance');
+        $prefix = strtoupper((string)preg_replace('/[^A-Za-z0-9]/', '', $postString('control_prefix')));
+        if ($error === '' && !array_filter($table, static fn($r) => $r['enabled'])) {
+            $error = 'Turn on at least one certificate type.';
+        } elseif ($error === '' && ($prefix === '' || strlen($prefix) > 8 || mb_strlen($ordinance) > 200)) {
+            $error = 'The control-number prefix must be 1 to 8 letters or numbers, and the ordinance at most 200 characters.';
+        } elseif ($error === '') {
+            $settingsToSave = [
+                'fee_table' => json_encode($table),
+                'fee_ordinance' => $ordinance,
+                'control_prefix' => $prefix,
+                'certificate_qr' => !empty($_POST['certificate_qr']) ? '1' : '0',
+            ];
+            $parts = [];
+            foreach ($table as $type => $r) {
+                if ($r['enabled']) { $parts[] = $type . ' ' . $r['regular'] . '/' . $r['pending']; }
+            }
+            $auditAction = 'Fee table updated';
+            $auditDetail = mb_substr(($ordinance !== '' ? $ordinance . ' · ' : '') . implode('; ', $parts) . ' · prefix ' . $prefix, 0, 900);
+        }
+    } elseif ($section === 'retention') {
+        $years = filter_var($_POST['retention_years'] ?? '', FILTER_VALIDATE_INT);
+        if ($years === false || $years < 1 || $years > 50) {
+            $error = 'Enter how many years to keep closed cases (1 to 50).';
+        } else {
+            $settingsToSave = ['blotter_retention_years' => (string)$years];
+            $auditDetail = 'Closed blotter cases are kept ' . $years . ' years';
+            if (!empty($_POST['purge'])) {
+                $openList = "'" . implode("','", BLOTTER_OPEN_STAGES) . "'";
+                $old = $pdo->prepare("SELECT id FROM blotters WHERE stage NOT IN ($openList) AND incident_date < ?");
+                $old->execute([date('Y-m-d', strtotime('-' . $years . ' years'))]);
+                $ids = array_map('intval', $old->fetchAll(PDO::FETCH_COLUMN));
+                if ($ids) {
+                    $pdo->exec('DELETE FROM blotters WHERE id IN (' . implode(',', $ids) . ')');   // parties are removed with the case
+                }
+                $auditAction = 'Closed blotter cases removed';
+                $auditDetail = count($ids) . ' case(s) older than ' . $years . ' years removed: ' . mb_substr(implode(', ', array_map('blotter_case_no', $ids)), 0, 800);
+            }
+        }
     } elseif ($section === 'residents') {
         $csvUpload = $_FILES['residents_csv'] ?? null;
         $csvError = is_array($csvUpload) ? (int)($csvUpload['error'] ?? UPLOAD_ERR_NO_FILE) : UPLOAD_ERR_NO_FILE;
@@ -244,6 +312,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $summary = 'Residents imported: ' . $importResult['added'] . ' added';
                 if ($importResult['updated'] > 0) { $summary .= ', ' . $importResult['updated'] . ' updated'; }
                 if ($importResult['existing'] > 0) { $summary .= ', ' . $importResult['existing'] . ' already in the list'; }
+                if ($importResult['possible'] > 0) { $summary .= ', ' . $importResult['possible'] . ' possible matches for the secretary to review'; }
                 if ($importResult['invalid'] > 0) { $summary .= ', ' . $importResult['invalid'] . ' skipped'; }
                 $summary .= '.';
                 audit($pdo, 'Residents imported', mb_substr($summary, 0, 250));
@@ -300,6 +369,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         }
                     }
                 }
+            }
+        } elseif ($templateAction === 'set_default' || $templateAction === 'toggle_active') {
+            $templateId = (int)filter_var($_POST['template_id'] ?? 0, FILTER_VALIDATE_INT);
+            $tst = $pdo->prepare('SELECT * FROM certificate_templates WHERE id = ?');
+            $tst->execute([$templateId]);
+            $templateRecord = $tst->fetch();
+            if (!$templateRecord) {
+                $error = 'The certificate template was not found.';
+            } elseif ($templateAction === 'set_default') {
+                $pdo->prepare('UPDATE certificate_templates SET is_default = (id = ?) WHERE cert_type = ?')->execute([$templateId, $templateRecord['cert_type']]);
+                $pdo->prepare('UPDATE certificate_templates SET is_active = 1 WHERE id = ?')->execute([$templateId]);
+                $auditAction = 'Default template set';
+                $auditDetail = $templateRecord['template_name'] . ' (' . $templateRecord['cert_type'] . ')';
+            } else {
+                $active = $templateRecord['is_active'] ? 0 : 1;
+                $pdo->prepare('UPDATE certificate_templates SET is_active = ?, is_default = IF(? = 0, 0, is_default) WHERE id = ?')->execute([$active, $active, $templateId]);
+                $auditAction = $active ? 'Template activated' : 'Template deactivated';
+                $auditDetail = $templateRecord['template_name'] . ' (' . $templateRecord['cert_type'] . ')';
             }
         } elseif ($templateAction === 'delete') {
             $templateId = filter_var($_POST['template_id'] ?? '', FILTER_VALIDATE_INT);
@@ -362,13 +449,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 save_app_setting($pdo, $key, $value);
             }
             if ($newCertificateTemplate !== null) {
+                $hasDefault = $pdo->prepare('SELECT COUNT(*) FROM certificate_templates WHERE cert_type = ? AND is_default = 1');
+                $hasDefault->execute([$newCertificateTemplate['cert_type']]);
                 $templateInsert = $pdo->prepare(
-                    'INSERT INTO certificate_templates (template_name, cert_type, file_name, uploaded_by, created_at) VALUES (?, ?, ?, ?, ?)'
+                    'INSERT INTO certificate_templates (template_name, cert_type, file_name, is_active, is_default, uploaded_by, created_at) VALUES (?, ?, ?, 1, ?, ?, ?)'
                 );
                 $templateInsert->execute([
                     $newCertificateTemplate['template_name'],
                     $newCertificateTemplate['cert_type'],
                     $newCertificateTemplate['file_name'],
+                    (int)$hasDefault->fetchColumn() === 0 ? 1 : 0,
                     current_user()['id'],
                     now(),
                 ]);
@@ -406,15 +496,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                   flash($section === 'security'
             ? 'Security settings saved. The sign-in screen now locks an account after ' . $maxFailedLogins . ' wrong tries for ' . $lockMinutes . ' minutes, and users are signed out after ' . $sessionTimeoutMinutes . ' minutes of inactivity.'
             : 'Settings saved.');
-        redirect('settings.php' . ($section === 'templates' ? '#certificate-templates' : ''));
+        redirect('settings.php' . ($section === 'templates' ? '#certificate-templates' : ($section === 'fees' ? '#fees' : '')));
     }
 }
 
 $certificateTemplates = $pdo->query(
-    'SELECT t.id, t.template_name, t.cert_type, t.file_name, t.created_at, COUNT(c.id) AS usage_count
+    'SELECT t.id, t.template_name, t.cert_type, t.file_name, t.created_at, t.is_active, t.is_default, COUNT(c.id) AS usage_count
      FROM certificate_templates t
      LEFT JOIN certificates c ON c.template_id = t.id
-     GROUP BY t.id, t.template_name, t.cert_type, t.file_name, t.created_at
+     GROUP BY t.id, t.template_name, t.cert_type, t.file_name, t.created_at, t.is_active, t.is_default
      ORDER BY t.cert_type, t.template_name'
 )->fetchAll();
 $templatePlaceholders = certificate_template_placeholders();
@@ -464,6 +554,19 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
           <label class="form-label" for="barangay_punong_barangay">Punong Barangay <span class="text-danger">*</span></label>
           <input class="form-control" id="barangay_punong_barangay" name="barangay_punong_barangay" maxlength="100" value="<?= e($barangay['punong_barangay']) ?>" required>
           <p class="form-text mb-0">Required. This name is printed under &ldquo;Noted by&rdquo; on every report.</p>
+        </div>
+        <div>
+          <label class="form-label" for="barangay_secretary">Barangay Secretary</label>
+          <input class="form-control" id="barangay_secretary" name="barangay_secretary" maxlength="100" value="<?= e($barangay['secretary']) ?>">
+        </div>
+        <div>
+          <label class="form-label" for="barangay_treasurer">Barangay Treasurer</label>
+          <input class="form-control" id="barangay_treasurer" name="barangay_treasurer" maxlength="100" value="<?= e($barangay['treasurer']) ?>">
+        </div>
+        <div class="settings-form-full">
+          <label class="form-label" for="signing_officials">Other signing officials (one per line: Name | Position)</label>
+          <textarea class="form-control" id="signing_officials" name="signing_officials" rows="3" maxlength="2000" placeholder="Juan Dela Cruz | Barangay Kagawad (Officer of the Day)"><?= e($barangay['signers']) ?></textarea>
+          <p class="form-text mb-0">The secretary chooses the signer when printing: the Punong Barangay or one of these officials.</p>
         </div>
 
       </div>
@@ -527,6 +630,11 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
             Status: <span class="pill <?= $driveStatus === 'Saved' ? 'pill-green' : ($driveStatus === 'Not set up' ? 'pill-grey' : 'pill-amber') ?>"><?= e($driveStatus) ?></span></p>
         </div>
       </div>
+      <div class="mt-3">
+        <label class="form-label" for="backup_passphrase">Backup passphrase (AES-256 encryption)</label>
+        <input class="form-control" type="password" id="backup_passphrase" name="backup_passphrase" minlength="12" autocomplete="new-password" placeholder="<?= app_setting($pdo, 'backup_passphrase', '') !== '' ? 'Set — leave blank to keep it' : 'Not set — copies to the drive are not made' ?>">
+        <p class="form-text mb-0">Copies on the drive and downloaded backups are encrypted with this passphrase. Write it down and give it to the custodian named in the continuity plan, kept apart from the drive. Without it an encrypted backup cannot be restored. A cloud copy is off by default and may be used only for encrypted copies with the Punong Barangay's written approval.</p>
+      </div>
       <button class="btn btn-teal px-4 mt-3" type="submit">Save backup settings</button>
       <a class="btn btn-outline-teal mt-3" href="backup.php">Open Backup page</a>
     </form>
@@ -569,6 +677,70 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
     </form>
   </section>
 
+  <section class="card-box settings-card settings-card-wide" id="fees">
+    <h2>Fee table and control number</h2>
+    <p class="small text-secondary">Enter the fees from the barangay's revenue ordinance. The secretary sees the suggested fee and can waive it only with a reason. Only the types turned on can be issued.</p>
+    <?php if ($error && $errorSection === 'fees'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
+    <form method="post">
+      <?= csrf_field() ?>
+      <input type="hidden" name="section" value="fees">
+      <label class="form-label" for="fee_ordinance">Revenue ordinance</label>
+      <input class="form-control mb-2" id="fee_ordinance" name="fee_ordinance" maxlength="200" value="<?= e(app_setting($pdo, 'fee_ordinance', '')) ?>" placeholder="Revenue Ordinance No. __, Series of ____">
+      <div class="table-responsive">
+      <table class="table table-sm align-middle">
+        <thead><tr><th>Certificate type</th><th>Issued</th><th>Fee (PHP)</th><th>Fee with a pending case (PHP)</th><th>Speaks of conduct</th></tr></thead>
+        <tbody>
+        <?php foreach (cert_fee_table($pdo) as $type => $row): $k = md5($type); ?>
+          <tr>
+            <td><?= e($type) ?></td>
+            <td><input class="form-check-input" type="checkbox" name="fee_enabled[<?= $k ?>]" value="1" <?= $row['enabled'] ? 'checked' : '' ?>></td>
+            <td><input class="form-control form-control-sm" type="number" min="0" step="0.01" name="fee_regular[<?= $k ?>]" value="<?= e((string)$row['regular']) ?>" style="max-width:120px"></td>
+            <td><input class="form-control form-control-sm" type="number" min="0" step="0.01" name="fee_pending[<?= $k ?>]" value="<?= e((string)$row['pending']) ?>" style="max-width:120px"></td>
+            <td><input class="form-check-input" type="checkbox" name="fee_conduct[<?= $k ?>]" value="1" <?= $row['conduct'] ? 'checked' : '' ?> title="A pending case is flagged for the signing official"></td>
+          </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table>
+      </div>
+      <div class="settings-form-grid">
+        <div>
+          <label class="form-label" for="control_prefix">Control-number prefix</label>
+          <input class="form-control" id="control_prefix" name="control_prefix" maxlength="8" value="<?= e(control_prefix($pdo)) ?>">
+          <p class="form-text mb-0">Certificates are numbered <?= e(control_prefix($pdo)) ?>-<?= date('Y') ?>-000001, -000002, …</p>
+        </div>
+        <div class="d-flex align-items-center">
+          <div class="form-check mt-3">
+            <input class="form-check-input" type="checkbox" id="certificate_qr" name="certificate_qr" value="1" <?= app_setting($pdo, 'certificate_qr', '1') === '1' ? 'checked' : '' ?>>
+            <label class="form-check-label" for="certificate_qr">Print a QR code of the control number on each certificate</label>
+          </div>
+        </div>
+      </div>
+      <button class="btn btn-teal px-4 mt-3" type="submit">Save fee table</button>
+    </form>
+  </section>
+  <section class="card-box settings-card" id="retention">
+    <h2>Blotter retention</h2>
+    <?php
+      $retentionYears = (int)app_setting($pdo, 'blotter_retention_years', '5');
+      $openListSql = "'" . implode("','", BLOTTER_OPEN_STAGES) . "'";
+      $purgeCount = $pdo->prepare("SELECT COUNT(*) FROM blotters WHERE stage NOT IN ($openListSql) AND incident_date < ?");
+      $purgeCount->execute([date('Y-m-d', strtotime('-' . $retentionYears . ' years'))]);
+      $purgeCount = (int)$purgeCount->fetchColumn();
+    ?>
+    <p class="small text-secondary">Settled, dismissed and closed cases are kept for the years set by the barangay's records disposition schedule, then removed. Every removal is written to the audit log.</p>
+    <?php if ($error && $errorSection === 'retention'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
+    <form method="post" onsubmit="return !this.purge || !this.purge.checked || confirm('Remove the closed cases older than the retention period? This cannot be undone except by restoring a backup.')">
+      <?= csrf_field() ?>
+      <input type="hidden" name="section" value="retention">
+      <label class="form-label" for="retention_years">Keep closed cases (years)</label>
+      <input class="form-control" type="number" min="1" max="50" id="retention_years" name="retention_years" value="<?= $retentionYears ?>">
+      <div class="form-check mt-2">
+        <input class="form-check-input" type="checkbox" id="purge" name="purge" value="1" <?= $purgeCount ? '' : 'disabled' ?>>
+        <label class="form-check-label" for="purge">Also remove the <?= $purgeCount ?> closed case<?= $purgeCount === 1 ? '' : 's' ?> older than this now</label>
+      </div>
+      <button class="btn btn-teal px-4 mt-3" type="submit">Save</button>
+    </form>
+  </section>
   <section class="card-box settings-card" id="receipts">
     <h2>Receipts</h2>
 <p class="small text-secondary">Set the price of one cash ticket. A ₱100 certificate is <?= (int)floor(100 / $cashTicketPrice) ?> tickets.</p>
@@ -604,7 +776,7 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
       <input class="form-control" type="file" id="residents_csv" name="residents_csv" accept=".csv,text/csv,application/vnd.ms-excel,text/plain" required>
       <div class="form-check mt-3">
         <input class="form-check-input" type="checkbox" id="update_existing" name="update_existing" value="1">
-        <label class="form-check-label" for="update_existing">Also update residents already in the list (same name and birthdate)</label>
+        <label class="form-check-label" for="update_existing">Apply the match-and-merge rules (fill empty fields; list different values and near-name matches for the secretary to review)</label>
       </div>
       <div class="d-flex flex-wrap gap-2 mt-3">
         <button class="btn btn-teal px-4" type="submit">Import residents</button>
@@ -661,13 +833,21 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
     <div class="certificate-template-list">
       <h3>Uploaded templates</h3>
       <?php if (!$certificateTemplates): ?>
-        <p class="small text-secondary mb-0">No templates uploaded yet. Secretaries will use the standard certificate until a template is added.</p>
+        <p class="small text-secondary mb-0">No templates uploaded yet. A certificate type cannot be printed until it has an active template.</p>
       <?php else: ?>
         <?php foreach ($certificateTemplates as $template): ?>
           <div class="certificate-template-row">
             <div class="certificate-template-info">
               <strong><?= e($template['template_name']) ?></strong>
-              <span><?= e($template['cert_type']) ?> · Added <?= e(date('M j, Y', strtotime($template['created_at']))) ?></span>
+              <span><?= e($template['cert_type']) ?> · Added <?= e(date('M j, Y', strtotime($template['created_at']))) ?>
+                <?= $template['is_default'] ? ' · <span class="pill pill-green">Default</span>' : '' ?>
+                <?= $template['is_active'] ? '' : ' · <span class="pill pill-grey">Inactive</span>' ?></span>
+            </div>
+            <div class="d-flex gap-1">
+              <?php if (!$template['is_default']): ?>
+                <form method="post"><?= csrf_field() ?><input type="hidden" name="section" value="templates"><input type="hidden" name="template_action" value="set_default"><input type="hidden" name="template_id" value="<?= (int)$template['id'] ?>"><button class="btn btn-sm btn-outline-teal">Make default</button></form>
+              <?php endif; ?>
+              <form method="post"><?= csrf_field() ?><input type="hidden" name="section" value="templates"><input type="hidden" name="template_action" value="toggle_active"><input type="hidden" name="template_id" value="<?= (int)$template['id'] ?>"><button class="btn btn-sm btn-outline-teal"><?= $template['is_active'] ? 'Deactivate' : 'Activate' ?></button></form>
             </div>
             <?php if ((int)$template['usage_count'] > 0): ?>
               <span class="small text-secondary">Used by <?= (int)$template['usage_count'] ?> certificate<?= (int)$template['usage_count'] === 1 ? '' : 's' ?></span>

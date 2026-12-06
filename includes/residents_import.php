@@ -32,7 +32,7 @@ function residents_import_header_key(string $header): string {
 }
 
 function residents_import_csv(PDO $pdo, string $path, bool $updateExisting): array {
-    $result = ['error' => '', 'added' => 0, 'updated' => 0, 'existing' => 0, 'invalid' => 0, 'problems' => []];
+    $result = ['error' => '', 'added' => 0, 'updated' => 0, 'existing' => 0, 'possible' => 0, 'invalid' => 0, 'problems' => []];
 
     $content = file_get_contents($path);
     if ($content === false || trim($content) === '') {
@@ -168,46 +168,78 @@ function residents_import_csv(PDO $pdo, string $path, bool $updateExisting): arr
         return $result;
     }
 
+    // Match-and-merge rules for the DILG export (Table 19 of the paper):
+    //  1. same last name, first name and birthdate  -> same person: empty fields are filled, differing fields go to review
+    //  2. same birthdate and a near match of the name -> possible match: the secretary merges or keeps both
+    //  3. no match                                   -> added with source = DILG
+    //  4. residents registered in BrgyTrace that are not in the export stay, and are included in the next export
     $keyOf = static function (string $last, string $first, string $birth): string {
         return mb_strtolower($last . '|' . $first . '|' . $birth);
     };
     $known = [];
-    foreach ($pdo->query('SELECT id, last_name, first_name, birthdate FROM residents') as $existing) {
-        $known[$keyOf((string)$existing['last_name'], (string)$existing['first_name'], (string)$existing['birthdate'])] = (int)$existing['id'];
+    $byBirth = [];
+    foreach ($pdo->query('SELECT * FROM residents') as $existing) {
+        $known[$keyOf((string)$existing['last_name'], (string)$existing['first_name'], (string)$existing['birthdate'])] = $existing;
+        $byBirth[(string)$existing['birthdate']][] = $existing;
     }
+    $fields = ['middle_name', 'suffix', 'sex', 'civil_status', 'purok', 'address', 'contact'];
+    $review = json_decode(app_setting($pdo, 'dilg_review', '[]'), true) ?: [];
 
     $insert = $pdo->prepare(
-        'INSERT INTO residents (last_name, first_name, middle_name, suffix, birthdate, sex, civil_status, purok, address, contact, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        "INSERT INTO residents (last_name, first_name, middle_name, suffix, birthdate, sex, civil_status, purok, address, contact, source, last_synced_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'DILG', ?, ?)"
     );
-    $update = $pdo->prepare(
-        'UPDATE residents SET middle_name = ?, suffix = ?, sex = ?, civil_status = ?, purok = ?, address = ?, contact = ? WHERE id = ?'
-    );
+    $synced = $pdo->prepare('UPDATE residents SET last_synced_at = ? WHERE id = ?');
 
     $pdo->beginTransaction();
     try {
         foreach ($valid as $row) {
             $key = $keyOf($row['last_name'], $row['first_name'], $row['birthdate']);
             if (isset($known[$key])) {
-                if ($updateExisting) {
-                    $update->execute([
-                        $row['middle_name'] ?: null, $row['suffix'] ?: null, $row['sex'], $row['civil_status'],
-                        $row['purok'], $row['address'] ?: null, $row['contact'] ?: null, $known[$key],
-                    ]);
-                    $result['updated']++;
-                } else {
-                    $result['existing']++;
+                $existing = $known[$key];
+                $fill = [];
+                $differs = [];
+                foreach ($fields as $f) {
+                    $old = trim((string)($existing[$f] ?? ''));
+                    $newValue = trim((string)$row[$f]);
+                    if ($newValue === '' || $newValue === $old) { continue; }
+                    if ($old === '') { $fill[$f] = $newValue; } else { $differs[$f] = ['brgytrace' => $old, 'dilg' => $newValue]; }
                 }
+                if ($fill && $updateExisting) {
+                    $sets = implode(', ', array_map(static fn($f) => "$f = ?", array_keys($fill)));
+                    $pdo->prepare("UPDATE residents SET $sets WHERE id = ?")->execute([...array_values($fill), (int)$existing['id']]);
+                }
+                if ($differs && $updateExisting) {
+                    $review[] = ['kind' => 'differs', 'resident_id' => (int)$existing['id'], 'name' => full_name($existing), 'fields' => $differs];
+                }
+                $synced->execute([now(), (int)$existing['id']]);
+                $fill || $differs ? $result['updated']++ : $result['existing']++;
+                continue;
+            }
+            $near = null;
+            foreach ($byBirth[$row['birthdate']] ?? [] as $candidate) {
+                if (function_exists('name_may_match') && name_may_match($candidate, trim($row['first_name'] . ' ' . $row['middle_name'] . ' ' . $row['last_name']))) {
+                    $near = $candidate;
+                    break;
+                }
+            }
+            if ($near && $updateExisting) {
+                $review[] = ['kind' => 'possible', 'resident_id' => (int)$near['id'], 'name' => full_name($near), 'row' => $row];
+                $result['possible'] = ($result['possible'] ?? 0) + 1;
                 continue;
             }
             $insert->execute([
                 $row['last_name'], $row['first_name'], $row['middle_name'] ?: null, $row['suffix'] ?: null,
                 $row['birthdate'], $row['sex'], $row['civil_status'], $row['purok'],
-                $row['address'] ?: null, $row['contact'] ?: null, now(),
+                $row['address'] ?: null, $row['contact'] ?: null, now(), now(),
             ]);
-            $known[$key] = (int)$pdo->lastInsertId();
+            $row['id'] = (int)$pdo->lastInsertId();
+            $known[$key] = $row;
+            $byBirth[$row['birthdate']][] = $row;
             $result['added']++;
         }
+        save_app_setting($pdo, 'dilg_review', json_encode(array_slice($review, -500)));
+        save_app_setting($pdo, 'dilg_last_import_at', now());
         $pdo->commit();
     } catch (Throwable $ex) {
         if ($pdo->inTransaction()) { $pdo->rollBack(); }
@@ -215,4 +247,23 @@ function residents_import_csv(PDO $pdo, string $path, bool $updateExisting): arr
     }
     $result['problems'] = $problems;
     return $result;
+}
+
+/** CSV in the same columns as the DILG export, for residents first registered in BrgyTrace. */
+function residents_export_csv(array $rows): string {
+    $handle = fopen('php://temp', 'r+');
+    fputcsv($handle, residents_import_columns(), ',', '"', '');
+    foreach ($rows as $r) {
+        $line = [];
+        foreach (residents_import_columns() as $column) {
+            $value = (string)($r[$column] ?? '');
+            // keep spreadsheet programs from treating a value as a formula
+            $line[] = preg_match('/\A[=+\-@]/', $value) ? "'" . $value : $value;
+        }
+        fputcsv($handle, $line, ',', '"', '');
+    }
+    rewind($handle);
+    $csv = stream_get_contents($handle);
+    fclose($handle);
+    return "\xEF\xBB\xBF" . $csv;
 }

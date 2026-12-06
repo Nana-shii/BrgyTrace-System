@@ -109,27 +109,27 @@ include __DIR__ . '/includes/layout_top.php';
     <p>From request to print.</p>
     <div class="help-guide-grid">
       <article class="card-box help-step-card">
-        <h3><span class="help-step-number">1</span>Request and blotter check</h3>
-        <p>Search for the resident and select the matching record. If the resident is not listed, add the resident and return to the request. Enter the purpose. BrgyTrace checks for pending blotter cases before continuing.</p>
+        <h3><span class="help-step-number">1</span>Request, blotter check and fee</h3>
+        <p>Search for the resident and select the matching record. If the resident is not listed, add the resident and return to the request. Choose the certificate type and enter the purpose. BrgyTrace checks every party of every open case. If a party written by name only looks like the resident, answer <b>Same person</b> or <b>Not the same person</b>. The fee is suggested from the fee table; to waive it, tick Waive and choose a reason such as first-time jobseeker (RA 11261). Every waiver is written to the audit log.</p>
         <a href="issue.php">Start a certificate request &rarr;</a>
       </article>
       <article class="card-box help-step-card" id="receipt">
         <h3><span class="help-step-number">2</span>Record the receipt</h3>
-        <p>Choose the fee at this step: paid certificates are normally <?= peso(100) ?>, a pending case requires <?= peso(PENDING_CASE_CERTIFICATE_FEE) ?>, and Certificate of Indigency is free. For a paid request, record the OR or cash-ticket number and date paid. The OR number accepts numbers only. For cash tickets, enter the first and last ticket number. A resident with a pending case always gets an OR. Each receipt number can be used only once. Choose Free &mdash; no receipt for an indigency request.</p>
+        <p>The resident pays the treasurer first. Record the OR number and amount, or the cash-ticket booklet series with the first and last ticket number, and the date paid. A resident with a pending case always gets an OR. An OR number can be recorded only once, and a ticket range may not overlap an earlier range of the same series (a new booklet that starts again at 1 is fine). If one OR pays for several certificates of the same resident, choose &ldquo;The same OR also covers this certificate&rdquo;. Free and waived certificates skip this step. When the receipt is saved, the certificate gets its control number. The treasurer then confirms or flags the receipt.</p>
       </article>
       <article class="card-box help-step-card">
-        <h3><span class="help-step-number">3</span>Choose the certificate and template</h3>
-        <p>Select the certificate type, then choose a matching template uploaded by the Administrator or use the standard certificate. Resident details fill in automatically. Use the font and alignment tools to correct or format text; edits apply only to this certificate. Confirm the type matches the fee before continuing.</p>
+        <h3><span class="help-step-number">3</span>Template, signer and edits</h3>
+        <p>BrgyTrace loads the default active template for the certificate type and fills in the details from the records. The shaded fields (name, address, purpose, date, fee, receipt, signer and control number) are locked. Choose the signing official and edit only the other wording. If the type has no active template, ask the Administrator to add one in Settings; printing is blocked until then.</p>
       </article>
       <article class="card-box help-step-card" id="print-confirm">
         <h3><span class="help-step-number">4</span>Print and confirm</h3>
-        <p>Review the preview and press Print. BrgyTrace first checks that the fee and receipt match the certificate type. Choose the printer and number of copies in the browser print dialog; the page is A4, portrait.</p>
+        <p>Review the preview and press Print. BrgyTrace first checks that no locked field was changed. Choose the printer and number of copies in the browser print dialog; the page is A4, portrait.</p>
         <p>When the dialog closes, BrgyTrace asks: <b>Did the certificate print successfully?</b></p>
         <ul>
-          <li><b>Yes, it printed</b>: the certificate is saved as Issued with the print date and time, and it is added to the audit log and the reports.</li>
+          <li><b>Yes, it printed</b>: the certificate is saved as Issued with the print date and time. The generated text and your edited text are both saved, and the difference is written to the audit log.</li>
           <li><b>No, it did not print</b>: nothing is saved as printed. Press Print again when you are ready.</li>
         </ul>
-        <p>The system cannot see the printer, so answer honestly. Check the printed certificate before handing it to the resident.</p>
+        <p>The system cannot see the printer, so answer honestly. Check the printed certificate before handing it to the resident. To print an issued certificate again, open it from Certificates and press Reprint: you must give a reason, and the copy is marked &ldquo;REPRINT&rdquo; with the same control number.</p>
       </article>
     </div>
   </section>
@@ -142,7 +142,8 @@ include __DIR__ . '/includes/layout_top.php';
         <h3>Record a blotter case</h3>
         <ol>
           <li>Open Blotter and choose a new entry.</li>
-          <li>Enter the complainant, respondent, incident date, and summary.</li>
+          <li>Add every complainant and respondent. Choose the resident record when there is one, or type the name as written.</li>
+          <li>Enter the incident date, the stage and the summary.</li>
           <li>Review the information and save the record.</li>
         </ol>
         <a href="blotter_add.php">Add a blotter entry &rarr;</a>
@@ -151,10 +152,11 @@ include __DIR__ . '/includes/layout_top.php';
         <h3>Update or find a blotter case</h3>
         <ol>
           <li>Open Blotter and click the case number.</li>
-          <li>In Update status choose Pending, Settled or Dismissed, then press Save.</li>
-          <li>To find cases, choose a status above the list. The list updates as soon as you choose, and the name search still applies.</li>
+          <li>Choose the Katarungang Pambarangay stage (Filed, Under Mediation, Under Conciliation, Under Arbitration, Settled, Dismissed or Certificate to File Action issued) and press Save. The first four count as pending.</li>
+          <li>Add a party, or link a party written by name to the resident record.</li>
+          <li>Print the Pending-Case List every week for use when the computer is down.</li>
         </ol>
-        <p>A resident with a pending case pays <?= peso(PENDING_CASE_CERTIFICATE_FEE) ?> and needs an OR. Once the case is Settled or Dismissed, new requests use the normal fee. A request that was already started keeps its original fee.</p>
+        <p>A party of a pending case pays the pending-case rate in the fee table and needs an OR. Once the case is settled, dismissed or closed, new requests use the regular fee. A request that was already started keeps its original fee.</p>
         <a href="blotter.php">Open Blotter &rarr;</a>
       </article>
       <article class="card-box help-step-card">

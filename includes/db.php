@@ -1,16 +1,82 @@
 <?php
 require_once __DIR__ . '/config.php';
-try {
-    $pdo = new PDO('mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4', DB_USER, DB_PASS, [
+
+const BRGYTRACE_SCHEMA_VERSION = 3;
+
+function db_connect(string $user, string $pass): PDO {
+    return new PDO('mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4', $user, $pass, [
         PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     ]);
-    $pdo->exec("CREATE TABLE IF NOT EXISTS app_settings (
+}
+
+/** Connection with the rights to change the schema, create triggers and restore backups. */
+function db_admin_pdo(): PDO {
+    static $admin = null;
+    if ($admin === null) {
+        $admin = (DB_ADMIN_USER === DB_USER && DB_ADMIN_PASS === DB_PASS) ? $GLOBALS['pdo'] : db_connect(DB_ADMIN_USER, DB_ADMIN_PASS);
+    }
+    return $admin;
+}
+
+function db_schema_version(PDO $pdo): int {
+    try {
+        $st = $pdo->query("SELECT setting_value FROM app_settings WHERE setting_key = 'schema_version'");
+        return (int)($st->fetchColumn() ?: 0);
+    } catch (PDOException $ex) {
+        return 0;
+    }
+}
+
+function db_has_column(PDO $pdo, string $table, string $column): bool {
+    $st = $pdo->prepare('SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?');
+    $st->execute([$table, $column]);
+    return (int)$st->fetchColumn() > 0;
+}
+
+function db_has_index(PDO $pdo, string $table, string $index): bool {
+    $st = $pdo->prepare('SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?');
+    $st->execute([$table, $index]);
+    return (int)$st->fetchColumn() > 0;
+}
+
+function db_column_type(PDO $pdo, string $table, string $column): string {
+    $st = $pdo->prepare('SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?');
+    $st->execute([$table, $column]);
+    return (string)$st->fetchColumn();
+}
+
+/** The audit log cannot be changed: UPDATE and DELETE are refused by the database itself. */
+function db_ensure_audit_triggers(PDO $db): void {
+    $db->exec('DROP TRIGGER IF EXISTS audit_log_no_update');
+    $db->exec('DROP TRIGGER IF EXISTS audit_log_no_delete');
+    $db->exec("CREATE TRIGGER audit_log_no_update BEFORE UPDATE ON audit_log FOR EACH ROW
+               SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_log is insert-only'");
+    $db->exec("CREATE TRIGGER audit_log_no_delete BEFORE DELETE ON audit_log FOR EACH ROW
+               SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_log is insert-only'");
+}
+
+function audit_row_hash(string $prevHash, array $row): string {
+    return hash('sha256', implode("\x1f", [
+        $prevHash,
+        (string)($row['user_id'] ?? ''),
+        (string)$row['action'],
+        (string)($row['detail'] ?? ''),
+        (string)$row['created_at'],
+    ]));
+}
+
+/** Upgrades an existing database (version 1 or 2 of the schema) to version 3. Safe to run more than once. */
+function db_migrate(PDO $db): void {
+    $db->exec("CREATE TABLE IF NOT EXISTS app_settings (
         setting_key VARCHAR(64) NOT NULL PRIMARY KEY,
-        setting_value VARCHAR(255) NOT NULL,
+        setting_value TEXT NOT NULL,
         updated_at DATETIME NOT NULL
     ) ENGINE=InnoDB");
-    $pdo->exec("CREATE TABLE IF NOT EXISTS certificate_templates (
+    if (stripos(db_column_type($db, 'app_settings', 'setting_value'), 'text') === false) {
+        $db->exec('ALTER TABLE app_settings MODIFY setting_value TEXT NOT NULL');
+    }
+    $db->exec("CREATE TABLE IF NOT EXISTS certificate_templates (
         id INT AUTO_INCREMENT PRIMARY KEY,
         template_name VARCHAR(100) NOT NULL,
         cert_type VARCHAR(40) NOT NULL,
@@ -19,62 +85,194 @@ try {
         created_at DATETIME NOT NULL,
         INDEX (cert_type)
     ) ENGINE=InnoDB");
-    $certificateTemplateColumn = $pdo->query("SHOW COLUMNS FROM certificates LIKE 'template_id'")->fetch();
-    if (!$certificateTemplateColumn) {
-        $pdo->exec('ALTER TABLE certificates ADD COLUMN template_id INT NULL AFTER cert_type, ADD INDEX (template_id)');
+
+    // ---- users: treasurer role ----
+    if (strpos(db_column_type($db, 'users', 'role'), "'treasurer'") === false) {
+        $db->exec("ALTER TABLE users MODIFY role ENUM('secretary','treasurer','admin') NOT NULL DEFAULT 'secretary'");
     }
-    $templateForeignKey = $pdo->query(
-        "SELECT CONSTRAINT_NAME
-         FROM information_schema.KEY_COLUMN_USAGE
-         WHERE TABLE_SCHEMA = DATABASE()
-           AND TABLE_NAME = 'certificates'
-           AND COLUMN_NAME = 'template_id'
-           AND REFERENCED_TABLE_NAME = 'certificate_templates'
-         LIMIT 1"
-    )->fetch();
-    if (!$templateForeignKey) {
-        $pdo->exec(
-            'ALTER TABLE certificates
-             ADD CONSTRAINT fk_certificates_template_id
-             FOREIGN KEY (template_id) REFERENCES certificate_templates(id) ON DELETE RESTRICT'
-        );
+    if (!db_has_column($db, 'users', 'failed_attempt_at')) {
+        $db->exec('ALTER TABLE users ADD COLUMN failed_attempt_at DATETIME NULL AFTER failed_attempts');
     }
-    $printedAtColumn = $pdo->query("SHOW COLUMNS FROM certificates LIKE 'printed_at'")->fetch();
-    if (!$printedAtColumn) {
-        $pdo->exec('ALTER TABLE certificates ADD COLUMN printed_at DATETIME NULL AFTER issued_at');
+
+    // ---- residents: link with the DILG resident list ----
+    if (!db_has_column($db, 'residents', 'source')) {
+        $db->exec("ALTER TABLE residents ADD COLUMN source ENUM('DILG','BrgyTrace') NOT NULL DEFAULT 'BrgyTrace' AFTER contact");
     }
-    $receiptDateColumn = $pdo->query("SHOW COLUMNS FROM certificates LIKE 'receipt_date'")->fetch();
-    if (!$receiptDateColumn) {
-        $pdo->exec('ALTER TABLE certificates ADD COLUMN receipt_date DATE NULL AFTER receipt_no');
+    if (!db_has_column($db, 'residents', 'last_synced_at')) {
+        $db->exec('ALTER TABLE residents ADD COLUMN last_synced_at DATETIME NULL AFTER source');
     }
-    $certificateStatusColumn = $pdo->query("SHOW COLUMNS FROM certificates LIKE 'status'")->fetch();
-    if ($certificateStatusColumn
-        && strpos((string)$certificateStatusColumn['Type'], "'Waiting for certificate type'") === false) {
-        $pdo->exec(
-            "ALTER TABLE certificates
-             MODIFY status ENUM('Waiting for receipt','Waiting for certificate type','Issued')
-             NOT NULL DEFAULT 'Waiting for receipt'"
-        );
+    if (!db_has_column($db, 'residents', 'exported_at')) {
+        $db->exec('ALTER TABLE residents ADD COLUMN exported_at DATETIME NULL AFTER last_synced_at');
     }
-    $receiptEndColumn = $pdo->query("SHOW COLUMNS FROM certificates LIKE 'receipt_no_end'")->fetch();
-    if (!$receiptEndColumn) {
-        $pdo->exec('ALTER TABLE certificates ADD COLUMN receipt_no_end VARCHAR(40) NULL AFTER receipt_no');
+
+    // ---- blotters: Katarungang Pambarangay stage and every party of the case ----
+    if (!db_has_column($db, 'blotters', 'incident_time')) {
+        $db->exec('ALTER TABLE blotters ADD COLUMN incident_time TIME NULL AFTER incident_date');
     }
-    $oldReceiptIndex = $pdo->query("SHOW INDEX FROM certificates WHERE Key_name = 'receipt_no'")->fetch();
-    if ($oldReceiptIndex) {
-        $pdo->exec('ALTER TABLE certificates DROP INDEX receipt_no');
+    if (strpos(db_column_type($db, 'blotters', 'status'), "'Closed'") === false) {
+        $db->exec("ALTER TABLE blotters MODIFY status ENUM('Pending','Settled','Dismissed','Closed') NOT NULL DEFAULT 'Pending'");
     }
-    $typeReceiptIndex = $pdo->query("SHOW INDEX FROM certificates WHERE Key_name = 'uq_receipt_type_no'")->fetch();
-    if (!$typeReceiptIndex) {
-        $pdo->exec('ALTER TABLE certificates ADD UNIQUE KEY uq_receipt_type_no (receipt_type, receipt_no)');
+    if (!db_has_column($db, 'blotters', 'stage')) {
+        $db->exec("ALTER TABLE blotters ADD COLUMN stage ENUM('Filed','Under Mediation','Under Conciliation','Under Arbitration','Settled','Dismissed','CFA Issued') NOT NULL DEFAULT 'Filed' AFTER summary");
+        $db->exec("UPDATE blotters SET stage = CASE status WHEN 'Settled' THEN 'Settled' WHEN 'Dismissed' THEN 'Dismissed' ELSE 'Filed' END");
     }
-    $incidentTimeColumn = $pdo->query("SHOW COLUMNS FROM blotters LIKE 'incident_time'")->fetch();
-    if (!$incidentTimeColumn) {
-        $pdo->exec('ALTER TABLE blotters ADD COLUMN incident_time TIME NULL AFTER incident_date');
+    $db->exec('ALTER TABLE blotters MODIFY complainant VARCHAR(120) NULL');
+    $db->exec('ALTER TABLE blotters MODIFY respondent_id INT NULL');
+    $db->exec("CREATE TABLE IF NOT EXISTS blotter_parties (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        blotter_id INT NOT NULL,
+        party_role ENUM('Complainant','Respondent') NOT NULL,
+        resident_id INT NULL,
+        party_name VARCHAR(160) NOT NULL,
+        INDEX (resident_id),
+        INDEX (party_name),
+        CONSTRAINT fk_parties_blotter FOREIGN KEY (blotter_id) REFERENCES blotters(id) ON DELETE CASCADE,
+        CONSTRAINT fk_parties_resident FOREIGN KEY (resident_id) REFERENCES residents(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB");
+    if ((int)$db->query('SELECT COUNT(*) FROM blotter_parties')->fetchColumn() === 0) {
+        $db->exec("INSERT INTO blotter_parties (blotter_id, party_role, resident_id, party_name)
+                   SELECT b.id, 'Respondent', b.respondent_id,
+                          TRIM(CONCAT(r.first_name, ' ', IFNULL(CONCAT(r.middle_name, ' '), ''), r.last_name))
+                   FROM blotters b JOIN residents r ON r.id = b.respondent_id");
+        $db->exec("INSERT INTO blotter_parties (blotter_id, party_role, resident_id, party_name)
+                   SELECT id, 'Complainant', NULL, complainant FROM blotters
+                   WHERE complainant IS NOT NULL AND complainant <> ''");
     }
-    $failedAttemptColumn = $pdo->query("SHOW COLUMNS FROM users LIKE 'failed_attempt_at'")->fetch();
-    if (!$failedAttemptColumn) {
-        $pdo->exec('ALTER TABLE users ADD COLUMN failed_attempt_at DATETIME NULL AFTER failed_attempts');
+
+    // ---- payments: one OR or one cash-ticket range, linked to one or more certificates ----
+    $db->exec("CREATE TABLE IF NOT EXISTS payments (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        resident_id INT NOT NULL,
+        receipt_type ENUM('OR','Cash ticket') NOT NULL,
+        series VARCHAR(30) NOT NULL DEFAULT '',
+        no_start BIGINT UNSIGNED NOT NULL,
+        no_end BIGINT UNSIGNED NULL,
+        no_text VARCHAR(40) NOT NULL,
+        no_end_text VARCHAR(40) NULL,
+        amount DECIMAL(10,2) NOT NULL,
+        date_paid DATE NOT NULL,
+        recorded_by INT NULL,
+        recorded_at DATETIME NOT NULL,
+        treasurer_status ENUM('Pending','Confirmed','Flagged') NOT NULL DEFAULT 'Pending',
+        treasurer_note VARCHAR(255) NULL,
+        confirmed_by INT NULL,
+        confirmed_at DATETIME NULL,
+        UNIQUE KEY uq_payment_receipt (receipt_type, series, no_start),
+        INDEX (resident_id),
+        INDEX (treasurer_status)
+    ) ENGINE=InnoDB");
+
+    // ---- templates: default and active flags (one default per type) ----
+    if (!db_has_column($db, 'certificate_templates', 'is_active')) {
+        $db->exec('ALTER TABLE certificate_templates ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER file_name');
+    }
+    if (!db_has_column($db, 'certificate_templates', 'is_default')) {
+        $db->exec('ALTER TABLE certificate_templates ADD COLUMN is_default TINYINT(1) NOT NULL DEFAULT 0 AFTER is_active');
+        // the oldest template of each type becomes its default
+        $db->exec('UPDATE certificate_templates t JOIN (SELECT cert_type, MIN(id) AS first_id FROM certificate_templates GROUP BY cert_type) f
+                   ON f.first_id = t.id SET t.is_default = 1');
+    }
+
+    // ---- certificates ----
+    foreach ([
+        'template_id'           => 'ADD COLUMN template_id INT NULL AFTER cert_type, ADD INDEX (template_id)',
+        'printed_at'            => 'ADD COLUMN printed_at DATETIME NULL AFTER issued_at',
+        'receipt_date'          => 'ADD COLUMN receipt_date DATE NULL AFTER receipt_no',
+        'receipt_no_end'        => 'ADD COLUMN receipt_no_end VARCHAR(40) NULL AFTER receipt_no',
+        'receipt_series'        => "ADD COLUMN receipt_series VARCHAR(30) NULL AFTER receipt_no_end",
+        'payment_id'            => 'ADD COLUMN payment_id INT NULL AFTER receipt_date, ADD INDEX (payment_id)',
+        'control_no'            => 'ADD COLUMN control_no VARCHAR(30) NULL AFTER id, ADD UNIQUE KEY uq_control_no (control_no)',
+        'waiver_reason'         => 'ADD COLUMN waiver_reason VARCHAR(255) NULL AFTER fee',
+        'needs_official_review' => 'ADD COLUMN needs_official_review TINYINT(1) NOT NULL DEFAULT 0 AFTER has_pending_case',
+        'generated_text'        => 'ADD COLUMN generated_text MEDIUMTEXT NULL',
+        'certificate_text'      => 'ADD COLUMN certificate_text MEDIUMTEXT NULL',
+        'signer_name'           => 'ADD COLUMN signer_name VARCHAR(100) NULL',
+        'signer_position'       => 'ADD COLUMN signer_position VARCHAR(100) NULL',
+    ] as $column => $ddl) {
+        if (!db_has_column($db, 'certificates', $column)) {
+            $db->exec('ALTER TABLE certificates ' . $ddl);
+        }
+    }
+    if (strpos(db_column_type($db, 'certificates', 'status'), "'Ready to print'") === false) {
+        $db->exec("ALTER TABLE certificates MODIFY status ENUM('Waiting for receipt','Waiting for certificate type','Ready to print','Issued') NOT NULL DEFAULT 'Waiting for receipt'");
+    }
+    // One OR may now cover several certificates, so receipt numbers are unique in payments instead.
+    foreach (['receipt_no', 'uq_receipt_type_no'] as $oldIndex) {
+        if (db_has_index($db, 'certificates', $oldIndex)) {
+            $db->exec('ALTER TABLE certificates DROP INDEX ' . $oldIndex);
+        }
+    }
+    $fk = $db->query("SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE
+                      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'certificates'
+                        AND COLUMN_NAME = 'template_id' AND REFERENCED_TABLE_NAME = 'certificate_templates'")->fetchColumn();
+    if (!(int)$fk) {
+        $db->exec('ALTER TABLE certificates ADD CONSTRAINT fk_certificates_template_id FOREIGN KEY (template_id) REFERENCES certificate_templates(id) ON DELETE RESTRICT');
+    }
+    // Move existing receipts into payments (numbers that are not digits keep their text and get number 0).
+    $old = $db->query("SELECT id, resident_id, receipt_type, receipt_no, receipt_no_end, fee, receipt_date, created_by, created_at
+                       FROM certificates WHERE receipt_no IS NOT NULL AND receipt_no <> '' AND payment_id IS NULL ORDER BY id")->fetchAll();
+    $find = $db->prepare('SELECT id FROM payments WHERE receipt_type = ? AND series = ? AND no_text = ?');
+    $insert = $db->prepare('INSERT INTO payments (resident_id, receipt_type, series, no_start, no_end, no_text, no_end_text, amount, date_paid, recorded_by, recorded_at)
+                            VALUES (?,?,?,?,?,?,?,?,?,?,?)');
+    $link = $db->prepare('UPDATE certificates SET payment_id = ? WHERE id = ?');
+    foreach ($old as $c) {
+        $type = $c['receipt_type'] === 'Cash ticket' ? 'Cash ticket' : 'OR';
+        $series = ctype_digit((string)$c['receipt_no']) ? '' : 'legacy';
+        $find->execute([$type, $series, $c['receipt_no']]);
+        $paymentId = $find->fetchColumn();
+        if (!$paymentId) {
+            $start = ctype_digit((string)$c['receipt_no']) ? (int)$c['receipt_no'] : (int)$c['id'];
+            $end = ($type === 'Cash ticket' && ctype_digit((string)$c['receipt_no_end'])) ? (int)$c['receipt_no_end'] : null;
+            $insert->execute([$c['resident_id'], $type, $series, $start, $end, $c['receipt_no'], $c['receipt_no_end'],
+                $c['fee'], $c['receipt_date'] ?: substr((string)$c['created_at'], 0, 10), $c['created_by'], $c['created_at']]);
+            $paymentId = $db->lastInsertId();
+        }
+        $link->execute([(int)$paymentId, $c['id']]);
+    }
+
+    $db->exec("CREATE TABLE IF NOT EXISTS certificate_prints (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        certificate_id INT NOT NULL,
+        print_no INT NOT NULL,
+        reason VARCHAR(255) NULL,
+        printed_by INT NULL,
+        printed_at DATETIME NOT NULL,
+        UNIQUE KEY uq_cert_print (certificate_id, print_no),
+        CONSTRAINT fk_prints_certificate FOREIGN KEY (certificate_id) REFERENCES certificates(id)
+    ) ENGINE=InnoDB");
+    if ((int)$db->query('SELECT COUNT(*) FROM certificate_prints')->fetchColumn() === 0) {
+        $db->exec('INSERT INTO certificate_prints (certificate_id, print_no, printed_by, printed_at)
+                   SELECT id, 1, created_by, printed_at FROM certificates WHERE printed_at IS NOT NULL');
+    }
+
+    // ---- audit log: insert-only and hash-chained ----
+    if (stripos(db_column_type($db, 'audit_log', 'detail'), 'text') === false) {
+        $db->exec('DROP TRIGGER IF EXISTS audit_log_no_update');
+        $db->exec('ALTER TABLE audit_log MODIFY detail TEXT NULL');
+    }
+    if (!db_has_column($db, 'audit_log', 'row_hash')) {
+        $db->exec('DROP TRIGGER IF EXISTS audit_log_no_update');
+        $db->exec('ALTER TABLE audit_log ADD COLUMN prev_hash CHAR(64) NULL, ADD COLUMN row_hash CHAR(64) NULL');
+        $prev = str_repeat('0', 64);
+        $rows = $db->query('SELECT id, user_id, action, detail, created_at FROM audit_log ORDER BY id')->fetchAll();
+        $set = $db->prepare('UPDATE audit_log SET prev_hash = ?, row_hash = ? WHERE id = ?');
+        foreach ($rows as $row) {
+            $hash = audit_row_hash($prev, $row);
+            $set->execute([$prev, $hash, $row['id']]);
+            $prev = $hash;
+        }
+    }
+    db_ensure_audit_triggers($db);
+
+    $db->prepare("INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version', ?, NOW())
+                  ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = VALUES(updated_at)")
+       ->execute([(string)BRGYTRACE_SCHEMA_VERSION]);
+}
+
+try {
+    $pdo = db_connect(DB_USER, DB_PASS);
+    if (db_schema_version($pdo) < BRGYTRACE_SCHEMA_VERSION) {
+        db_migrate(db_admin_pdo());
     }
 } catch (PDOException $ex) {
     exit('Cannot connect to or initialize the database. Check MySQL and database permissions. (' . htmlspecialchars($ex->getMessage()) . ')');

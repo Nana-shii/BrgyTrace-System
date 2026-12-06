@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/local_backup.php';
+require_once __DIR__ . '/brgy.php';
 
 function e($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 function now() { return date('Y-m-d H:i:s'); }
@@ -16,14 +17,14 @@ function require_login() {
         $expiredUser = current_user();
         unset($_SESSION['user'], $_SESSION['last_activity']);
         session_regenerate_id(true);
-        $GLOBALS['pdo']->prepare('INSERT INTO audit_log (user_id, action, detail, created_at) VALUES (?, ?, ?, ?)')
-            ->execute([$expiredUser['id'], 'Signed out', 'Session expired after inactivity', now()]);
+        audit($GLOBALS['pdo'], 'Signed out', 'Session expired after inactivity', (int)$expiredUser['id']);
         redirect('login.php?expired=1');
     }
     $_SESSION['last_activity'] = $nowTimestamp;
 }
 function require_admin() { require_login(); if (current_user()['role'] !== 'admin') { http_response_code(403); exit('Admins only.'); } }
 function require_secretary() { require_login(); if (current_user()['role'] !== 'secretary') { http_response_code(403); exit('Secretaries only.'); } }
+function require_role(string ...$roles) { require_login(); if (!in_array(current_user()['role'], $roles, true)) { http_response_code(403); exit('You do not have access to this page.'); } }
 function app_setting(PDO $pdo, string $key, string $default): string {
     $st = $pdo->prepare('SELECT setting_value FROM app_settings WHERE setting_key = ?');
     $st->execute([$key]);
@@ -43,9 +44,42 @@ function csrf_field() { return '<input type="hidden" name="csrf" value="' . e(cs
 function csrf_check() {
     if (!hash_equals($_SESSION['csrf'] ?? '', $_POST['csrf'] ?? '')) { http_response_code(400); exit('Invalid form token. Go back and try again.'); }
 }
-function audit(PDO $pdo, $action, $detail = '') {
-    $uid = current_user()['id'] ?? null;
-    $pdo->prepare('INSERT INTO audit_log (user_id, action, detail, created_at) VALUES (?,?,?,?)')->execute([$uid, $action, $detail, now()]);
+/**
+ * Adds an entry to the audit log. Each entry stores the hash of the previous entry and its own
+ * hash, so a change made to an old entry outside the application breaks the chain (see audit_verify()).
+ * The database refuses UPDATE and DELETE on audit_log (triggers created in db.php).
+ */
+function audit(PDO $pdo, $action, $detail = '', ?int $userId = null) {
+    $uid = $userId ?? (current_user()['id'] ?? null);
+    $pdo->query("SELECT GET_LOCK('brgytrace_audit', 10)");
+    try {
+        $prev = $pdo->query('SELECT row_hash FROM audit_log ORDER BY id DESC LIMIT 1')->fetchColumn();
+        $prev = is_string($prev) && $prev !== '' ? $prev : str_repeat('0', 64);
+        $row = ['user_id' => $uid, 'action' => (string)$action, 'detail' => (string)$detail, 'created_at' => now()];
+        $pdo->prepare('INSERT INTO audit_log (user_id, action, detail, created_at, prev_hash, row_hash) VALUES (?,?,?,?,?,?)')
+            ->execute([$uid, $row['action'], $row['detail'], $row['created_at'], $prev, audit_row_hash($prev, $row)]);
+    } finally {
+        $pdo->query("SELECT RELEASE_LOCK('brgytrace_audit')");
+    }
+}
+
+/** Recomputes the hash chain. Returns ['checked' => n, 'broken' => [ids], 'last_hash' => ..., 'last_id' => ...]. */
+function audit_verify(PDO $pdo): array {
+    $prev = str_repeat('0', 64);
+    $broken = [];
+    $checked = 0;
+    $lastId = 0;
+    $st = $pdo->query('SELECT id, user_id, action, detail, created_at, prev_hash, row_hash FROM audit_log ORDER BY id');
+    while ($row = $st->fetch()) {
+        $checked++;
+        $expected = audit_row_hash($prev, $row);
+        if ($row['prev_hash'] !== $prev || $row['row_hash'] !== $expected) {
+            $broken[] = (int)$row['id'];
+        }
+        $prev = (string)$row['row_hash'];
+        $lastId = (int)$row['id'];
+    }
+    return ['checked' => $checked, 'broken' => $broken, 'last_hash' => $prev, 'last_id' => $lastId];
 }
 function flash($msg = null, $type = 'success') {
     if ($msg !== null) { $_SESSION['flash'] = [$msg, $type]; return null; }
@@ -70,11 +104,14 @@ function peso($n) { return '₱' . number_format((float)$n, 2); }
 /** Status pill for a certificate row (needs status, has_pending_case, fee, receipt_type, receipt_no) */
 function status_pill($c) {
     if ($c['status'] === 'Issued') {
-        $label = $c['receipt_no'] ? ($c['receipt_type'] === 'OR' ? 'OR ' . $c['receipt_no'] : $c['receipt_no']) : 'Free';
+        $label = $c['receipt_no'] ? ($c['receipt_type'] === 'OR' ? 'OR ' . $c['receipt_no'] : 'Ticket ' . $c['receipt_no']) : (!empty($c['waiver_reason']) ? 'Waived' : 'Free');
         return '<span class="pill pill-green">Issued · ' . e($label) . '</span>';
     }
-    if (($c['cert_type'] ?? '') === '' && (!empty($c['receipt_no']) || (float)$c['fee'] === 0.0)) {
-        return '<span class="pill pill-amber">Choose type and template</span>';
+    if ($c['status'] === 'Ready to print') {
+        return '<span class="pill pill-green">Ready to print</span>';
+    }
+    if (($c['cert_type'] ?? '') === '') {
+        return '<span class="pill pill-amber">Choose type</span>';
     }
     if ($c['has_pending_case']) { return '<span class="pill pill-red">Pending case · ₱' . number_format($c['fee']) . '</span>'; }
     return '<span class="pill pill-amber">Waiting for receipt</span>';

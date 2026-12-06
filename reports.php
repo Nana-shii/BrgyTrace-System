@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
-require_login();   // secretary and admin can both read the report; it never changes data
+require_role('secretary', 'admin');   // secretary and admin can both read the report; it never changes data
 
 $validDate = static function ($value): bool {
     return is_string($value) && preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $value)
@@ -102,7 +102,7 @@ foreach ($receiptStmt->fetchAll() as $row) { $byReceipt[$row['receipt_type']] = 
 $printStmt = $pdo->prepare("SELECT COUNT(*) FROM certificates WHERE $printWhere");
 $printStmt->execute($printParams);
 $printed = (int)$printStmt->fetchColumn();
-$pendingCases = (int)$pdo->query('SELECT COUNT(*) FROM blotters WHERE status = "Pending"')->fetchColumn();
+$pendingCases = (int)$pdo->query("SELECT COUNT(*) FROM blotters WHERE stage IN ('" . implode("','", BLOTTER_OPEN_STAGES) . "')")->fetchColumn();
 
 // Barangay information from Admin Settings
 $reportBarangayName = app_setting($pdo, 'barangay_name', BRGY_NAME);

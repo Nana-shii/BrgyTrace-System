@@ -48,9 +48,48 @@ $actions = $pdo->query('SELECT DISTINCT action FROM audit_log ORDER BY action')-
 $userList = $pdo->query('SELECT id, username FROM users ORDER BY username')->fetchAll();
 $monthLabel = $month !== '' ? date('F Y', strtotime($month . '-01')) : '';
 
+// ---- Audit Verification Report (hash chain, Section 5.7.2) ----
+$verify = audit_verify($pdo);
+$anchorCheck = null;
+$anchorId = (int)($_GET['anchor_id'] ?? 0);
+$anchorHash = strtolower(trim((string)($_GET['anchor_hash'] ?? '')));
+if ($anchorId > 0 && preg_match('/\A[0-9a-f]{64}\z/', $anchorHash)) {
+    $ah = $pdo->prepare('SELECT row_hash FROM audit_log WHERE id = ?');
+    $ah->execute([$anchorId]);
+    $anchorCheck = $ah->fetchColumn() === $anchorHash;
+    audit($pdo, 'Audit anchor checked', 'Entry ' . $anchorId . ' · ' . ($anchorCheck ? 'matches' : 'DOES NOT MATCH'));
+}
+$anchors = array_slice(array_reverse(json_decode(app_setting($pdo, 'audit_anchors', '[]'), true) ?: []), 0, 7);
+
 $page_title = 'Audit log'; $page_sub = 'Admin'; $active = 'audit';
 include __DIR__ . '/includes/layout_top.php';
 ?>
+<div class="card-box mb-3">
+  <div class="d-flex justify-content-between flex-wrap gap-2">
+    <h2 class="m-0">Audit verification report</h2>
+    <button class="btn btn-sm btn-outline-teal no-print" type="button" onclick="window.print()">Print</button>
+  </div>
+  <?php if (!$verify['broken']): ?>
+    <div class="alert alert-success small mt-2 mb-2"><strong>Hash chain intact.</strong> <?= number_format($verify['checked']) ?> entries checked; no entry was changed or removed between entries.</div>
+  <?php else: ?>
+    <div class="alert alert-danger small mt-2 mb-2"><strong>Hash chain broken.</strong> <?= count($verify['broken']) ?> entr<?= count($verify['broken']) === 1 ? 'y does' : 'ies do' ?> not match the chain: no. <?= e(implode(', ', array_slice($verify['broken'], 0, 30))) ?><?= count($verify['broken']) > 30 ? '…' : '' ?>. An entry was edited or deleted outside the application (for example in phpMyAdmin). Report this to the Punong Barangay.</div>
+  <?php endif; ?>
+  <p class="small mb-1">Latest entry no. <strong><?= (int)$verify['last_id'] ?></strong> · hash <code class="text-break"><?= e($verify['last_hash']) ?></code></p>
+  <p class="small text-secondary">Daily anchor: the latest hash is written in the backup log each day. Compare a hash from the signed paper log below; if the whole chain were rewritten after an edit, the hash of that entry would no longer match.</p>
+  <form class="d-flex flex-wrap gap-2 align-items-end no-print" method="get">
+    <div><label class="form-label small mb-0" for="anchor_id">Entry no.</label><input class="form-control form-control-sm" id="anchor_id" name="anchor_id" inputmode="numeric" value="<?= $anchorId ?: '' ?>"></div>
+    <div style="flex:1;min-width:260px"><label class="form-label small mb-0" for="anchor_hash">Hash from the signed backup log</label><input class="form-control form-control-sm" id="anchor_hash" name="anchor_hash" maxlength="64" value="<?= e($anchorHash) ?>"></div>
+    <button class="btn btn-sm btn-teal">Check anchor</button>
+  </form>
+  <?php if ($anchorCheck !== null): ?>
+    <div class="alert <?= $anchorCheck ? 'alert-success' : 'alert-danger' ?> small mt-2 mb-0"><?= $anchorCheck ? 'The hash matches: the log up to that entry is unchanged.' : 'The hash does NOT match: the log was changed after the anchor was written.' ?></div>
+  <?php endif; ?>
+  <?php if ($anchors): ?>
+    <table class="table table-sm small mt-2 mb-0"><thead><tr><th>Backup</th><th>Entry no.</th><th>Hash written in the backup log</th></tr></thead><tbody>
+      <?php foreach ($anchors as $a): ?><tr><td><?= e($a['at'] ?? '') ?></td><td><?= (int)($a['id'] ?? 0) ?></td><td><code><?= e($a['hash'] ?? '') ?></code></td></tr><?php endforeach; ?>
+    </tbody></table>
+  <?php endif; ?>
+</div>
 <div class="card-box">
    <style>
     .audit-filter > div { flex: 1 1 150px; min-width: 0; }

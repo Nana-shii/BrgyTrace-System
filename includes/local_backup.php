@@ -319,7 +319,9 @@ function local_backup_list(): array {
     $directory = local_backup_directory();
     $files = [];
     foreach (is_dir($directory) ? (scandir($directory) ?: []) : [] as $name) {
-        if (preg_match('/\Abrgytrace_legacy_\d{8}_\d{6}\.sql\z/', $name)) {
+        if (preg_match('/\Abrgytrace_legacy_\d{8}_\d{6}\.sql\.enc\z/', $name)) {
+            $type = 'Encrypted';
+        } elseif (preg_match('/\Abrgytrace_legacy_\d{8}_\d{6}\.sql\z/', $name)) {
             $type = 'Daily';
         } elseif (preg_match('/\Amonthly_\d{6}\.sql\z/', $name)) {
             $type = 'Monthly';
@@ -332,7 +334,7 @@ function local_backup_list(): array {
             'type' => $type,
             'time' => (int)filemtime($path),
             'size' => (int)filesize($path),
-            'has_files' => is_file(local_backup_files_zip_path($path)),
+            'has_files' => is_file(local_backup_files_zip_path($path)) || is_file((string)preg_replace('/\.sql\.enc\z/', '.files.zip.enc', $path)),
         ];
     }
     usort($files, static function (array $a, array $b): int { return $b['time'] <=> $a['time']; });
@@ -357,50 +359,78 @@ function finish_local_backup(PDO $pdo, string $path): void {
         @unlink(local_backup_files_zip_path($directory . DIRECTORY_SEPARATOR . $old['name']));
     }
 
-    // Copy 1: external drive folder (works with no internet).
+    // Copy 1: external drive folder (works with no internet). Only encrypted copies go to the drive.
     $drive = trim(app_setting($pdo, 'backup_drive_folder', ''));
+    $passphrase = local_backup_passphrase($pdo);
     if ($drive === '') {
         save_app_setting($pdo, 'backup_drive_status', 'Not set up');
-    } elseif (is_dir($drive) && is_writable($drive)
-        && @copy($path, rtrim($drive, '\\/') . DIRECTORY_SEPARATOR . basename($path))
-        && (!is_file(local_backup_files_zip_path($path))
-            || @copy(local_backup_files_zip_path($path), rtrim($drive, '\\/') . DIRECTORY_SEPARATOR . basename(local_backup_files_zip_path($path))))) {
-             save_app_setting($pdo, 'backup_drive_status', 'Saved');
-        save_app_setting($pdo, 'backup_drive_last_copy', date('Y-m-d H:i:s'));
+    } elseif ($passphrase === '') {
+        save_app_setting($pdo, 'backup_drive_status', 'Set the backup passphrase');
+    } elseif (is_dir($drive) && is_writable($drive)) {
+        try {
+            $target = rtrim($drive, '\\/') . DIRECTORY_SEPARATOR;
+            local_backup_encrypt_file($path, $target . basename($path) . '.enc', $passphrase);
+            if (is_file(local_backup_files_zip_path($path))) {
+                local_backup_encrypt_file(local_backup_files_zip_path($path), $target . basename(local_backup_files_zip_path($path)) . '.enc', $passphrase);
+            }
+            save_app_setting($pdo, 'backup_drive_status', 'Saved (encrypted)');
+            save_app_setting($pdo, 'backup_drive_last_copy', date('Y-m-d H:i:s'));
+        } catch (RuntimeException $ex) {
+            save_app_setting($pdo, 'backup_drive_status', 'Drive copy failed');
+        }
     } else {
         save_app_setting($pdo, 'backup_drive_status', 'Drive not found');
     }
+    local_backup_write_anchor($pdo, basename($path), [$directory, $drive]);
 
-    // Copy 2: cloud storage. Sending needs internet and an account, so only the status is kept here.
+    // Copy 2: cloud storage is off by default (Section 5.7.4). It may be turned on only for encrypted
+    // archives with the Punong Barangay's written approval; sending needs internet, so only the status is kept here.
     $cloud = trim(app_setting($pdo, 'backup_cloud_account', ''));
-    save_app_setting($pdo, 'backup_cloud_status', $cloud === '' ? 'Not set up' : 'Waiting for connection');
+    save_app_setting($pdo, 'backup_cloud_status', $cloud === '' ? 'Off' : 'Waiting for connection (encrypted copy only)');
 }
 
-function restore_local_backup(PDO $pdo, string $name): void {
-    if (!preg_match('/\A(?:brgytrace_legacy_\d{8}_\d{6}|monthly_\d{6})\.sql\z/', $name)) {
+function restore_local_backup(PDO $pdo, string $name, string $passphrase = ''): void {
+    if (!preg_match('/\A(?:brgytrace_legacy_\d{8}_\d{6}|monthly_\d{6})\.sql(?:\.enc)?\z/', $name)) {
         throw new RuntimeException('Choose a backup from the list.');
     }
     $path = local_backup_directory() . DIRECTORY_SEPARATOR . $name;
     if (!is_file($path)) {
         throw new RuntimeException('That backup file was not found.');
     }
-    $sql = file_get_contents($path);
+    $encrypted = substr($name, -4) === '.enc';
+    $filesZip = $encrypted ? (string)preg_replace('/\.sql\.enc\z/', '.files.zip.enc', $path) : local_backup_files_zip_path($path);
+    $sql = $encrypted ? local_backup_decrypt_file($path, $passphrase) : file_get_contents($path);
     if ($sql === false || strpos($sql, '-- BrgyTrace local database backup') !== 0) {
         throw new RuntimeException('That file is not a BrgyTrace backup.');
     }
-    $filesZip = local_backup_files_zip_path($path);
     create_local_backup($pdo);   // safety copy of the current data and uploaded files before they are replaced
-    $statement = $pdo->query($sql);
+    // Restoring drops and re-creates tables, which needs the admin database account; the audit-log triggers
+    // are dropped with the table and are created again afterwards.
+    $admin = db_admin_pdo();
+    $admin->exec('DROP TRIGGER IF EXISTS audit_log_no_update');
+    $admin->exec('DROP TRIGGER IF EXISTS audit_log_no_delete');
+    $statement = $admin->query($sql);
     if ($statement) {
         do { /* run every statement so an error is reported */ } while ($statement->nextRowset());
+        $statement->closeCursor();
+    }
+    db_ensure_audit_triggers($admin);
+    if ((int)db_schema_version($admin) < BRGYTRACE_SCHEMA_VERSION) {
+        db_migrate($admin);
     }
     if (is_file($filesZip)) {
-        restore_local_backup_files($filesZip);   // logos, watermark and Word templates
+        if ($encrypted) {
+            $temporary = tempnam(sys_get_temp_dir(), 'brgy');
+            file_put_contents($temporary, local_backup_decrypt_file($filesZip, $passphrase));
+            try { restore_local_backup_files($temporary); } finally { @unlink($temporary); }
+        } else {
+            restore_local_backup_files($filesZip);   // logos, watermark and Word templates
+        }
     }
 }
 
 function local_backup_send_download(PDO $pdo, string $name): void {
-    if (!preg_match('/\A(?:brgytrace_legacy_\d{8}_\d{6}|monthly_\d{6})\.sql\z/', $name)) {
+    if (!preg_match('/\A(?:brgytrace_legacy_\d{8}_\d{6}|monthly_\d{6})\.sql(?:\.enc)?\z/', $name)) {
         throw new RuntimeException('Choose a backup from the list.');
     }
     if (!class_exists('ZipArchive')) {
@@ -421,20 +451,38 @@ function local_backup_send_download(PDO $pdo, string $name): void {
         throw new RuntimeException('Could not prepare the download.');
     }
 
-    $zip->addFile($sqlPath, $name);
+    // Downloads leave the computer, so they are encrypted when a backup passphrase is set.
+    $passphrase = local_backup_passphrase($pdo);
     $filesPath = local_backup_files_zip_path($sqlPath);
-    if (is_file($filesPath)) {
-        $zip->addFile($filesPath, basename($filesPath));
+    $cleanup = [];
+    if ($passphrase !== '' && substr($name, -4) !== '.enc') {
+        $encSql = tempnam(sys_get_temp_dir(), 'brgy');
+        local_backup_encrypt_file($sqlPath, $encSql, $passphrase);
+        $zip->addFile($encSql, $name . '.enc');
+        $cleanup[] = $encSql;
+        if (is_file($filesPath)) {
+            $encFiles = tempnam(sys_get_temp_dir(), 'brgy');
+            local_backup_encrypt_file($filesPath, $encFiles, $passphrase);
+            $zip->addFile($encFiles, basename($filesPath) . '.enc');
+            $cleanup[] = $encFiles;
+        }
+    } else {
+        $zip->addFile($sqlPath, $name);
+        if (is_file($filesPath)) {
+            $zip->addFile($filesPath, basename($filesPath));
+        }
     }
     $zip->addFromString(
         'HOW-TO-RESTORE.txt',
         "BrgyTrace backup\r\n\r\n"
         . "To restore this backup:\r\n"
         . "1. Unzip this file.\r\n"
-        . "2. Copy the .sql file and the .files.zip file (if there is one) into the BrgyTraceBackups folder (usually C:\\BrgyTraceBackups). Create the folder if it does not exist.\r\n"
-        . "3. Sign in as admin, open Backup and download, and press Restore on that backup.\r\n"
+        . "2. Copy the .sql (or .sql.enc) file and the .files.zip (or .files.zip.enc) file into the BrgyTraceBackups folder (usually C:\\BrgyTraceBackups). Create the folder if it does not exist.\r\n"
+        . "3. Sign in as admin, open Backup and download, and press Restore on that backup. An encrypted backup asks for the backup passphrase.\r\n"
     );
-    if (!$zip->close()) {
+    $closed = $zip->close();
+    foreach ($cleanup as $file) { @unlink($file); }
+    if (!$closed) {
         if (is_file($temporary)) {
             unlink($temporary);
         }
@@ -451,4 +499,67 @@ function local_backup_send_download(PDO $pdo, string $name): void {
     readfile($temporary);
     unlink($temporary);
     exit;
+}
+
+/* ---- Encryption of backup copies (AES-256-GCM, key from the backup passphrase) ---- */
+
+const BACKUP_ENC_MAGIC = "BRGYENC1";
+
+function local_backup_passphrase(PDO $pdo): string {
+    return app_setting($pdo, 'backup_passphrase', '');
+}
+
+function local_backup_key(string $passphrase, string $salt): string {
+    return hash_pbkdf2('sha256', $passphrase, $salt, 200000, 32, true);
+}
+
+/** Writes an encrypted copy of $source to $target. File layout: magic, salt (16), IV (12), tag (16), ciphertext. */
+function local_backup_encrypt_file(string $source, string $target, string $passphrase): void {
+    if ($passphrase === '') {
+        throw new RuntimeException('Set the backup passphrase in Settings first. Backups are copied to the drive only encrypted.');
+    }
+    $plain = file_get_contents($source);
+    if ($plain === false) {
+        throw new RuntimeException('Could not read the backup to encrypt it.');
+    }
+    $salt = random_bytes(16);
+    $iv = random_bytes(12);
+    $tag = '';
+    $cipher = openssl_encrypt($plain, 'aes-256-gcm', local_backup_key($passphrase, $salt), OPENSSL_RAW_DATA, $iv, $tag);
+    if ($cipher === false || file_put_contents($target, BACKUP_ENC_MAGIC . $salt . $iv . $tag . $cipher) === false) {
+        throw new RuntimeException('Could not write the encrypted backup.');
+    }
+}
+
+function local_backup_decrypt_file(string $source, string $passphrase): string {
+    $data = file_get_contents($source);
+    if ($data === false || strncmp($data, BACKUP_ENC_MAGIC, 8) !== 0 || strlen($data) < 52) {
+        throw new RuntimeException('That file is not an encrypted BrgyTrace backup.');
+    }
+    $salt = substr($data, 8, 16);
+    $iv = substr($data, 24, 12);
+    $tag = substr($data, 36, 16);
+    $plain = openssl_decrypt(substr($data, 52), 'aes-256-gcm', local_backup_key($passphrase, $salt), OPENSSL_RAW_DATA, $iv, $tag);
+    if ($plain === false) {
+        throw new RuntimeException('Wrong passphrase, or the encrypted backup is damaged.');
+    }
+    return $plain;
+}
+
+/** Daily anchor: the latest audit hash, kept in the settings and in backup-log.txt for the Punong Barangay to sign. */
+function local_backup_write_anchor(PDO $pdo, string $backupName, array $folders): void {
+    $last = $pdo->query('SELECT id, row_hash FROM audit_log ORDER BY id DESC LIMIT 1')->fetch();
+    if (!$last) {
+        return;
+    }
+    $anchor = ['at' => date('Y-m-d H:i'), 'file' => $backupName, 'id' => (int)$last['id'], 'hash' => (string)$last['row_hash']];
+    $list = json_decode(app_setting($pdo, 'audit_anchors', '[]'), true) ?: [];
+    $list[] = $anchor;
+    save_app_setting($pdo, 'audit_anchors', json_encode(array_slice($list, -60)));
+    $line = $anchor['at'] . "\t" . $backupName . "\taudit entry " . $anchor['id'] . "\t" . $anchor['hash'] . "\tSigned: ______________\r\n";
+    foreach ($folders as $folder) {
+        if ($folder !== '' && is_dir($folder) && is_writable($folder)) {
+            @file_put_contents(rtrim($folder, '\\/') . DIRECTORY_SEPARATOR . 'backup-log.txt', $line, FILE_APPEND);
+        }
+    }
 }

@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
-require_login();
+require_role('secretary', 'admin');
 
 $id = (int)($_GET['id'] ?? 0);
 
@@ -20,14 +20,14 @@ $certs->execute([$id]);
 $certs = $certs->fetchAll();
 
 $cases = $pdo->prepare(
-    'SELECT * FROM blotters WHERE respondent_id = ? ORDER BY id DESC'
+    'SELECT b.*, p.party_role FROM blotter_parties p JOIN blotters b ON b.id = p.blotter_id WHERE p.resident_id = ? ORDER BY b.id DESC'
 );
 $cases->execute([$id]);
 $cases = $cases->fetchAll();
 
 $pending = count(array_filter(
     $cases,
-    fn($c) => $c['status'] === 'Pending'
+    fn($c) => in_array($c['stage'], BLOTTER_OPEN_STAGES, true)
 ));
 
 $page_title = 'Resident profile';
@@ -153,8 +153,8 @@ include __DIR__ . '/includes/layout_top.php';
                                 </td>
 
                                 <td>
-                                    <span class="pill <?= $c['status'] === 'Pending' ? 'pill-red' : 'pill-grey' ?>">
-                                        <?= e($c['status']) ?>
+                                    <span class="pill <?= in_array($c['stage'], BLOTTER_OPEN_STAGES, true) ? 'pill-red' : 'pill-grey' ?>">
+                                        <?= e($c['party_role'] . ' · ' . blotter_stage_label($c['stage'])) ?>
                                     </span>
                                 </td>
 

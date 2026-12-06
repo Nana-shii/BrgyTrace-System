@@ -1,11 +1,13 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
-require_login();
+require_role('secretary', 'admin');
 $err = ''; $v = array_fill_keys(['last_name','first_name','middle_name','suffix','birthdate','sex','civil_status','purok','address','contact'], '');
 $v['sex'] = 'Male'; $v['civil_status'] = 'Single';
 $returnToIssue = ($_GET['return_to_issue'] ?? $_POST['return_to_issue'] ?? '') === '1';
 $issuePurposeValue = $_GET['purpose'] ?? $_POST['issue_purpose'] ?? '';
 $issuePurpose = is_string($issuePurposeValue) ? trim($issuePurposeValue) : '';
+$issueTypeValue = $_GET['cert_type'] ?? $_POST['issue_cert_type'] ?? '';
+$issueType = is_string($issueTypeValue) ? $issueTypeValue : '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
@@ -27,7 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             audit($pdo, 'Resident added', $v['last_name'] . ', ' . $v['first_name']);
             flash('Resident saved.');
             if ($returnToIssue) {
-                redirect('issue.php?resident_id=' . (int)$id . '&purpose=' . rawurlencode($issuePurpose));
+                redirect('issue.php?resident_id=' . (int)$id . '&purpose=' . rawurlencode($issuePurpose) . '&cert_type=' . rawurlencode($issueType));
             }
             redirect('resident_view.php?id=' . $id);
         }
@@ -41,6 +43,7 @@ include __DIR__ . '/includes/layout_top.php';
   <?php if ($returnToIssue): ?>
     <input type="hidden" name="return_to_issue" value="1">
     <input type="hidden" name="issue_purpose" value="<?= e($issuePurpose) ?>">
+    <input type="hidden" name="issue_cert_type" value="<?= e($issueType) ?>">
   <?php endif; ?>
   <?php if ($err): ?><div class="alert alert-warning py-2 small"><?= e($err) ?></div><?php endif; ?>
   <h2>Personal details</h2>

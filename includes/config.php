@@ -1,25 +1,58 @@
 <?php
 // ---- Database (XAMPP defaults) ----
+// DB_USER is the account the application uses every day. After the first run you can
+// switch it to the least-privilege account created by sql/app_user.sql.
 const DB_HOST = 'localhost';
 const DB_NAME = 'brgytrace_legacy';
 const DB_USER = 'root';
 const DB_PASS = '';
+// Account used only for schema upgrades, audit-log triggers and restoring backups.
+// With XAMPP defaults this is root. Keep it different from DB_USER once sql/app_user.sql is applied.
+const DB_ADMIN_USER = 'root';
+const DB_ADMIN_PASS = '';
 
 // ---- Barangay information ----
 const BRGY_NAME     = 'Tanwalang';
 const BRGY_MUNI     = 'Sulop';
 const BRGY_PROVINCE = 'Davao del Sur';
 
-// ---- Certificate types and their fees (PHP pesos). 0 = free ----
+// ---- Certificate types ----
+// Default fee table. The administrator changes the fees and turns types on or off in
+// Settings → Fees, from the barangay's revenue ordinance; these values are used only
+// until the fee table is saved there.
+//   regular   = fee without a pending case
+//   pending   = fee when the resident has a pending case (same as regular if the ordinance has no higher rate)
+//   enabled   = shown when issuing (only the four types named by the barangay are on at deployment)
+//   conduct   = the certificate speaks of the resident's conduct; a pending case is flagged for the signing official
+const CERT_TYPE_DEFAULTS = [
+    'Barangay Clearance'       => ['regular' => 100, 'pending' => 200, 'enabled' => true,  'conduct' => false],
+    'Barangay Certification'   => ['regular' => 100, 'pending' => 200, 'enabled' => true,  'conduct' => false],
+    'Certificate of Ownership' => ['regular' => 100, 'pending' => 200, 'enabled' => true,  'conduct' => false],
+    'Certificate of Indigency' => ['regular' => 0,   'pending' => 0,   'enabled' => true,  'conduct' => false],
+    'Residency'                => ['regular' => 100, 'pending' => 200, 'enabled' => false, 'conduct' => false],
+    'Good Moral Character'     => ['regular' => 100, 'pending' => 200, 'enabled' => false, 'conduct' => true],
+    'Business Clearance'       => ['regular' => 100, 'pending' => 200, 'enabled' => false, 'conduct' => false],
+    'Solo Parent'              => ['regular' => 100, 'pending' => 200, 'enabled' => false, 'conduct' => false],
+];
+// Every type the system knows (used for filters, template upload and old records).
 const CERT_TYPES = [
     'Barangay Clearance'       => 100,
-    'Business Clearance'       => 100,
+    'Barangay Certification'   => 100,
+    'Certificate of Ownership' => 100,
+    'Certificate of Indigency' => 0,
     'Residency'                => 100,
     'Good Moral Character'     => 100,
-    'Certificate of Indigency' => 0,
+    'Business Clearance'       => 100,
     'Solo Parent'              => 100,
 ];
+// Kept for old pages and help text; the fee table in Settings is what is applied.
 const PENDING_CASE_CERTIFICATE_FEE = 200;
+
+// Reasons for waiving a fee. Every waiver is written to the audit log.
+const FEE_WAIVER_REASONS = [
+    'First-time jobseeker (RA 11261)',
+    'Other reason (write it in the note)',
+];
 
 // ---- Login lock ----
 const MAX_FAILED_LOGINS = 5;

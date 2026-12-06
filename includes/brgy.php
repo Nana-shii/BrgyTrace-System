@@ -1,0 +1,347 @@
+<?php
+// Barangay rules used by several pages: fee table, blotter stages and matching,
+// control numbers, payments and certificate text.
+
+/* ------------------------------------------------------------------
+   Fee table (from the barangay's revenue ordinance, set in Settings)
+------------------------------------------------------------------- */
+
+function cert_fee_table(PDO $pdo): array {
+    $table = CERT_TYPE_DEFAULTS;
+    $saved = json_decode(app_setting($pdo, 'fee_table', ''), true);
+    if (is_array($saved)) {
+        foreach ($saved as $type => $row) {
+            if (!isset($table[$type]) || !is_array($row)) {
+                continue;
+            }
+            foreach (['regular', 'pending'] as $k) {
+                if (isset($row[$k]) && is_numeric($row[$k]) && $row[$k] >= 0) {
+                    $table[$type][$k] = (float)$row[$k];
+                }
+            }
+            foreach (['enabled', 'conduct'] as $k) {
+                if (isset($row[$k])) {
+                    $table[$type][$k] = (bool)$row[$k];
+                }
+            }
+        }
+    }
+    return $table;
+}
+
+/** Types that can be chosen when issuing, with their fee rows. */
+function cert_enabled_types(PDO $pdo): array {
+    return array_filter(cert_fee_table($pdo), static fn(array $row): bool => $row['enabled']);
+}
+
+function cert_fee_for(PDO $pdo, string $type, bool $hasPendingCase): float {
+    $table = cert_fee_table($pdo);
+    if (!isset($table[$type])) {
+        return 0.0;
+    }
+    return (float)($hasPendingCase ? $table[$type]['pending'] : $table[$type]['regular']);
+}
+
+function fee_ordinance_label(PDO $pdo): string {
+    $label = trim(app_setting($pdo, 'fee_ordinance', ''));
+    return $label === '' ? 'Revenue ordinance not yet entered in Settings' : $label;
+}
+
+/* ------------------------------------------------------------------
+   Blotter: Katarungang Pambarangay stages
+------------------------------------------------------------------- */
+
+const BLOTTER_STAGES = ['Filed', 'Under Mediation', 'Under Conciliation', 'Under Arbitration', 'Settled', 'Dismissed', 'CFA Issued'];
+const BLOTTER_OPEN_STAGES = ['Filed', 'Under Mediation', 'Under Conciliation', 'Under Arbitration'];
+
+/** The short status kept in blotters.status for lists and reports. */
+function blotter_status_for_stage(string $stage): string {
+    if (in_array($stage, BLOTTER_OPEN_STAGES, true)) {
+        return 'Pending';
+    }
+    return $stage === 'Settled' ? 'Settled' : ($stage === 'Dismissed' ? 'Dismissed' : 'Closed');
+}
+
+function blotter_stage_label(string $stage): string {
+    return $stage === 'CFA Issued' ? 'Certificate to File Action issued' : $stage;
+}
+
+function blotter_case_no($id): string {
+    return 'BL-' . str_pad((string)$id, 4, '0', STR_PAD_LEFT);
+}
+
+/* ------------------------------------------------------------------
+   Name matching (finds respondents written with a different spelling)
+------------------------------------------------------------------- */
+
+function name_tokens(string $name): array {
+    $name = strtolower(trim($name));
+    if (function_exists('iconv')) {
+        $ascii = @iconv('UTF-8', 'ASCII//TRANSLIT', $name);
+        if (is_string($ascii) && $ascii !== '') {
+            $name = $ascii;
+        }
+    }
+    $name = str_replace(['ñ', 'Ñ'], 'n', $name);
+    $name = preg_replace('/[^a-z\s]/', ' ', $name);
+    $raw = preg_split('/\s+/', trim((string)$name), -1, PREG_SPLIT_NO_EMPTY);
+    // Join surname particles: "de la cruz" -> "delacruz", "dela cruz" -> "delacruz"
+    $particles = ['de', 'del', 'dela', 'delos', 'de los', 'la', 'las', 'los', 'san', 'santa', 'sta', 'sto', 'santo', 'van', 'von', 'di', 'da'];
+    $tokens = [];
+    $carry = '';
+    foreach ($raw as $t) {
+        if (in_array($t, ['jr', 'sr', 'ii', 'iii', 'iv'], true)) {
+            continue;
+        }
+        if (in_array($t, $particles, true)) {
+            $carry .= $t;
+            continue;
+        }
+        $tokens[] = $carry . $t;
+        $carry = '';
+    }
+    if ($carry !== '') {
+        $tokens[] = $carry;
+    }
+    return $tokens;
+}
+
+function name_token_similar(string $a, string $b, int $maxDistance): bool {
+    if ($a === '' || $b === '') {
+        return false;
+    }
+    if ($a === $b) {
+        return true;
+    }
+    if (strlen($a) === 1 || strlen($b) === 1) {
+        return $a[0] === $b[0];   // an initial matches a name with that first letter
+    }
+    if (levenshtein($a, $b) <= $maxDistance) {
+        return true;
+    }
+    return metaphone($a) === metaphone($b) && levenshtein($a, $b) <= $maxDistance + 1;
+}
+
+/**
+ * True if the free-text name of a blotter party may refer to this resident:
+ * the surname matches closely and the first name, or its initial, appears.
+ */
+function name_may_match(array $resident, string $partyName): bool {
+    $party = name_tokens($partyName);
+    $lastTokens = name_tokens((string)$resident['last_name']);
+    $last = implode('', $lastTokens);
+    $firstTokens = name_tokens((string)$resident['first_name']);
+    if ($last === '' || !$firstTokens || !$party) {
+        return false;
+    }
+    $lastIndex = null;
+    $n = count($party);
+    for ($i = 0; $i < $n && $lastIndex === null; $i++) {
+        foreach ([$party[$i], $i + 1 < $n ? $party[$i] . $party[$i + 1] : null] as $j => $candidate) {
+            if ($candidate !== null && name_token_similar($candidate, $last, strlen($last) > 5 ? 2 : 1) && strlen($candidate) > 1) {
+                $lastIndex = [$i, $j === 1 ? $i + 1 : $i];
+                break;
+            }
+        }
+    }
+    if ($lastIndex === null) {
+        return false;
+    }
+    foreach ($party as $k => $token) {
+        if ($k >= $lastIndex[0] && $k <= $lastIndex[1]) {
+            continue;
+        }
+        foreach ($firstTokens as $first) {
+            if (name_token_similar($token, $first, strlen($first) > 4 ? 2 : 1)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/**
+ * Open cases that involve the resident.
+ *  'linked'   = the resident is linked to a party of an open case (certain)
+ *  'possible' = an open-case party written by name only looks like the resident (secretary confirms)
+ */
+function blotter_open_matches(PDO $pdo, array $resident): array {
+    $openList = "'" . implode("','", BLOTTER_OPEN_STAGES) . "'";
+    $linked = $pdo->prepare(
+        "SELECT p.id AS party_id, p.party_role, p.party_name, b.id, b.incident_date, b.summary, b.stage
+         FROM blotter_parties p JOIN blotters b ON b.id = p.blotter_id
+         WHERE p.resident_id = ? AND b.stage IN ($openList)
+         ORDER BY b.incident_date DESC, b.id DESC"
+    );
+    $linked->execute([(int)$resident['id']]);
+    $possible = [];
+    foreach (blotter_open_unlinked_parties($pdo) as $party) {
+        if (name_may_match($resident, $party['party_name'])) {
+            $possible[] = $party;
+        }
+    }
+    return ['linked' => $linked->fetchAll(), 'possible' => $possible];
+}
+
+function blotter_open_unlinked_parties(PDO $pdo): array {
+    static $cache = null;
+    if ($cache === null) {
+        $openList = "'" . implode("','", BLOTTER_OPEN_STAGES) . "'";
+        $cache = $pdo->query(
+            "SELECT p.id AS party_id, p.party_role, p.party_name, b.id, b.incident_date, b.summary, b.stage
+             FROM blotter_parties p JOIN blotters b ON b.id = p.blotter_id
+             WHERE p.resident_id IS NULL AND b.stage IN ($openList)
+             ORDER BY b.incident_date DESC, b.id DESC"
+        )->fetchAll();
+    }
+    return $cache;
+}
+
+/** Number of open cases in which the resident is a linked party. */
+function resident_open_case_count(PDO $pdo, int $residentId): int {
+    $openList = "'" . implode("','", BLOTTER_OPEN_STAGES) . "'";
+    $st = $pdo->prepare("SELECT COUNT(DISTINCT b.id) FROM blotter_parties p JOIN blotters b ON b.id = p.blotter_id
+                         WHERE p.resident_id = ? AND b.stage IN ($openList)");
+    $st->execute([$residentId]);
+    return (int)$st->fetchColumn();
+}
+
+/* ------------------------------------------------------------------
+   Control numbers
+------------------------------------------------------------------- */
+
+function control_prefix(PDO $pdo): string {
+    $prefix = strtoupper((string)preg_replace('/[^A-Za-z0-9]/', '', app_setting($pdo, 'control_prefix', 'TWL')));
+    return $prefix === '' ? 'TWL' : substr($prefix, 0, 8);
+}
+
+/** Gives the certificate its control number (once). Format: PREFIX-YYYY-NNNNNN. */
+function cert_assign_control_no(PDO $pdo, int $certificateId): string {
+    $current = $pdo->prepare('SELECT control_no FROM certificates WHERE id = ?');
+    $current->execute([$certificateId]);
+    $existing = (string)($current->fetchColumn() ?: '');
+    if ($existing !== '') {
+        return $existing;
+    }
+    $base = control_prefix($pdo) . '-' . date('Y') . '-';
+    for ($attempt = 0; $attempt < 5; $attempt++) {
+        $st = $pdo->prepare('SELECT MAX(CAST(SUBSTRING(control_no, ?) AS UNSIGNED)) FROM certificates WHERE control_no LIKE ?');
+        $st->execute([strlen($base) + 1, $base . '%']);
+        $next = (int)$st->fetchColumn() + 1;
+        $controlNo = $base . str_pad((string)$next, 6, '0', STR_PAD_LEFT);
+        try {
+            $pdo->prepare('UPDATE certificates SET control_no = ? WHERE id = ? AND control_no IS NULL')->execute([$controlNo, $certificateId]);
+            return $controlNo;
+        } catch (PDOException $ex) {
+            if ($ex->getCode() !== '23000') {
+                throw $ex;
+            }
+        }
+    }
+    throw new RuntimeException('Could not assign a control number. Try again.');
+}
+
+/** Number shown on lists: the control number, or the old reference number for older records. */
+function cert_number(array $c): string {
+    return !empty($c['control_no']) ? (string)$c['control_no'] : ref_no($c['cid'] ?? $c['id']);
+}
+
+/* ------------------------------------------------------------------
+   Certificate text
+------------------------------------------------------------------- */
+
+/** Fields that BrgyTrace fills from the records; they are locked in the editor. */
+const CERT_LOCKED_FIELDS = [
+    'resident_name', 'resident_first_name', 'resident_middle_name', 'resident_last_name', 'resident_suffix',
+    'resident_age', 'sex', 'civil_status', 'purok', 'address', 'certificate_type', 'purpose',
+    'reference_number', 'control_number', 'issue_date', 'fee', 'receipt_type', 'receipt_number', 'receipt_date',
+    'signer_name', 'signer_position',
+];
+
+/** Locked fields in certificate HTML, as [field, text] pairs in document order. */
+function cert_locked_values(string $html): array {
+    $doc = new DOMDocument();
+    libxml_use_internal_errors(true);
+    $doc->loadHTML('<?xml encoding="UTF-8"><div>' . $html . '</div>', LIBXML_NONET | LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
+    libxml_clear_errors();
+    $out = [];
+    foreach ((new DOMXPath($doc))->query('//span[@data-field]') as $span) {
+        $out[] = [$span->getAttribute('data-field'), trim((string)preg_replace('/\s+/u', ' ', $span->textContent))];
+    }
+    return $out;
+}
+
+/** Officials who may sign certificates (Settings), each ['name' => ..., 'position' => ...]. */
+function signing_officials(PDO $pdo): array {
+    $list = [];
+    $captain = trim(app_setting($pdo, 'barangay_punong_barangay', ''));
+    if ($captain !== '') {
+        $list[] = ['name' => $captain, 'position' => 'Punong Barangay'];
+    }
+    foreach (preg_split('/\R/', app_setting($pdo, 'signing_officials', '')) as $line) {
+        $parts = array_map('trim', explode('|', $line, 2));
+        if ($parts[0] !== '') {
+            $list[] = ['name' => mb_substr($parts[0], 0, 100), 'position' => mb_substr($parts[1] ?? 'Barangay Kagawad', 0, 100)];
+        }
+    }
+    return $list;
+}
+
+function locked_span(string $field, string $escapedValue): string {
+    return '<span class="locked-field" contenteditable="false" data-field="' . e($field) . '">' . $escapedValue . '</span>';
+}
+
+/** Keeps the formatting the editor produces and removes anything that could run code. */
+function cert_sanitize_html(string $html): string {
+    $html = (string)preg_replace('#<(script|style|iframe|object|embed|form|input|button|textarea|select|link|meta|base)\b[^>]*>.*?</\1\s*>#is', '', $html);
+    $html = (string)preg_replace('#<(script|style|iframe|object|embed|form|input|button|textarea|select|link|meta|base)\b[^>]*/?>#is', '', $html);
+    $html = (string)preg_replace('/\s+on[a-z]+\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $html);
+    $html = (string)preg_replace('/(href|src)\s*=\s*("|\')\s*javascript:[^"\']*\2/i', '$1="#"', $html);
+    return $html;
+}
+
+function cert_plain_text(string $html): string {
+    $text = html_entity_decode(strip_tags(str_replace(['<br>', '<br/>', '<br />', '</p>', '</div>'], ' ', $html)), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    return trim((string)preg_replace('/\s+/u', ' ', $text));
+}
+
+/** Short word-level summary of what the secretary changed, for the audit log. */
+function cert_text_diff(string $generatedHtml, string $finalHtml, int $limit = 900): string {
+    $a = preg_split('/\s+/u', cert_plain_text($generatedHtml), -1, PREG_SPLIT_NO_EMPTY);
+    $b = preg_split('/\s+/u', cert_plain_text($finalHtml), -1, PREG_SPLIT_NO_EMPTY);
+    if ($a === $b) {
+        return '';
+    }
+    // trim common start and end, then report the changed middle part
+    $start = 0;
+    while ($start < count($a) && $start < count($b) && $a[$start] === $b[$start]) {
+        $start++;
+    }
+    $endA = count($a) - 1;
+    $endB = count($b) - 1;
+    while ($endA >= $start && $endB >= $start && $a[$endA] === $b[$endB]) {
+        $endA--;
+        $endB--;
+    }
+    $removed = implode(' ', array_slice($a, $start, $endA - $start + 1));
+    $added = implode(' ', array_slice($b, $start, $endB - $start + 1));
+    $summary = 'Removed: "' . $removed . '" · Added: "' . $added . '"';
+    return mb_strlen($summary) > $limit ? mb_substr($summary, 0, $limit) . '…' : $summary;
+}
+
+/* ------------------------------------------------------------------
+   Payments
+------------------------------------------------------------------- */
+
+function payment_label(array $p): string {
+    if (($p['receipt_type'] ?? '') === 'Cash ticket') {
+        return 'Cash tickets ' . ($p['series'] !== '' ? $p['series'] . ' · ' : '') . $p['no_text']
+            . (!empty($p['no_end_text']) ? ' to ' . $p['no_end_text'] : '');
+    }
+    return 'OR ' . $p['no_text'];
+}
+
+function treasurer_status_pill(string $status): string {
+    $class = $status === 'Confirmed' ? 'pill-green' : ($status === 'Flagged' ? 'pill-red' : 'pill-amber');
+    return '<span class="pill ' . $class . '">' . e($status === 'Pending' ? 'Waiting for treasurer' : $status) . '</span>';
+}

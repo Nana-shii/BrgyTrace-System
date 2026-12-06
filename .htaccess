@@ -1,0 +1,8 @@
+# BrgyTrace: block direct browsing of internal files and folders (Apache 2.4, XAMPP)
+Options -Indexes
+<FilesMatch "\.(sql|enc|zip|docx|md|log|txt|bak)$">
+    Require all denied
+</FilesMatch>
+<FilesMatch "^(database\.sql|README\.md|backup_cron\.php)$">
+    Require all denied
+</FilesMatch>

@@ -52,7 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Username must be 3–50 characters and use only letters, numbers, dots, dashes, or underscores.';
     } elseif (!$error && ($form['full_name'] === '' || strlen($form['full_name']) > 100)) {
         $error = 'Full name is required and must be 100 characters or fewer.';
-    } elseif (!$error && !in_array($form['role'], ['admin', 'secretary'], true)) {
+    } elseif (!$error && !in_array($form['role'], ['admin', 'secretary', 'treasurer'], true)) {
         $error = 'Choose a valid user role.';
     } elseif (!$error && (!$isEditing || $newPassword !== '')
         && (strlen($newPassword) < 8 || !preg_match('/[A-Za-z]/', $newPassword) || !preg_match('/\d/', $newPassword))) {
@@ -128,7 +128,7 @@ include __DIR__ . '/includes/layout_top.php';
       <div class="mb-3">
         <label class="form-label" for="role">Role</label>
         <select class="form-select" id="role" name="role" required>
-          <?php foreach (['secretary' => 'Secretary', 'admin' => 'Administrator'] as $roleValue => $roleLabel): ?>
+          <?php foreach (['secretary' => 'Secretary', 'treasurer' => 'Treasurer (confirms receipts, read-only)', 'admin' => 'Administrator'] as $roleValue => $roleLabel): ?>
             <option value="<?= e($roleValue) ?>" <?= $form['role'] === $roleValue ? 'selected' : '' ?>><?= e($roleLabel) ?></option>
           <?php endforeach; ?>
         </select>

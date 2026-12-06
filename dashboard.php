@@ -3,6 +3,9 @@ require_once __DIR__ . '/includes/auth.php';
 require_login();
 
 $user = current_user();
+if ($user['role'] === 'treasurer') {
+    redirect('treasurer.php');
+}
 $isAdmin = $user['role'] === 'admin';
 if ($isAdmin) {
     $activeUserCount = (int)$pdo->query('SELECT COUNT(*) FROM users WHERE locked_until IS NULL OR locked_until <= NOW()')->fetchColumn();
@@ -101,6 +104,15 @@ if ($isAdmin) {
     $max = max(1, max($week));
     $todayIdx = (int)date('N') - 1;
     $days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+
+    // Receipts the treasurer flagged, and reminders for the DILG resident list exchange
+    $flagged = $pdo->query('SELECT p.*, r.first_name, r.last_name FROM payments p JOIN residents r ON r.id = p.resident_id
+                            WHERE p.treasurer_status = "Flagged" ORDER BY p.confirmed_at DESC LIMIT 10')->fetchAll();
+    $lastImport = app_setting($pdo, 'dilg_last_import_at', '');
+    $lastExport = app_setting($pdo, 'dilg_last_export_at', '');
+    $syncDays = max(1, (int)app_setting($pdo, 'dilg_sync_days', '30'));
+    $toExport = (int)$pdo->query("SELECT COUNT(*) FROM residents WHERE source = 'BrgyTrace' AND exported_at IS NULL")->fetchColumn();
+    $importDue = $lastImport === '' || strtotime($lastImport) < strtotime('-' . $syncDays . ' days');
 
     $circ = 2 * M_PI * 58;
     $dash = $total ? $circ * $cnt['issued'] / $total : 0;
@@ -227,6 +239,21 @@ include __DIR__ . '/includes/layout_top.php';
   </div>
 </div>
 <?php else: ?>
+<?php if ($flagged): ?>
+  <div class="alert alert-danger small">
+    <strong>The treasurer flagged <?= count($flagged) ?> receipt<?= count($flagged) === 1 ? '' : 's' ?>.</strong> Check each one against the OR or cash-ticket stub and talk to the treasurer.
+    <ul class="mb-0 mt-1"><?php foreach ($flagged as $p): ?><li><?= e(payment_label($p)) ?> · <?= e($p['first_name'] . ' ' . $p['last_name']) ?> · <?= peso($p['amount']) ?> — <?= e($p['treasurer_note'] ?? '') ?></li><?php endforeach; ?></ul>
+  </div>
+<?php endif; ?>
+<?php if ($importDue || $toExport): ?>
+  <div class="alert alert-warning small">
+    <strong>DILG resident list.</strong>
+    Last import: <?= $lastImport !== '' ? e(date('M j, Y', strtotime($lastImport))) : 'never' ?> ·
+    last export: <?= $lastExport !== '' ? e(date('M j, Y', strtotime($lastExport))) : 'never' ?>.
+    <?php if ($importDue): ?> A re-import of the DILG export is due (every <?= $syncDays ?> days): <a href="residents_export.php">import it</a>.<?php endif; ?>
+    <?php if ($toExport): ?> <?= $toExport ?> resident<?= $toExport === 1 ? ' was' : 's were' ?> registered in BrgyTrace and not yet exported: <a href="residents_export.php">export for DILG</a>.<?php endif; ?>
+  </div>
+<?php endif; ?>
 <section class="dash-grid">
   <div class="d-flex flex-column gap-3">
     <div class="card-box">
@@ -236,8 +263,8 @@ include __DIR__ . '/includes/layout_top.php';
         <tbody>
         <?php foreach ($queue as $c): ?>
           <tr>
-            <td class="fw-semibold"><a href="<?= $c['status'] === 'Issued' ? 'template.php' : 'receipt.php' ?>?id=<?= (int)$c['id'] ?>"><?= e($c['first_name'] . ' ' . $c['last_name']) ?></a></td>
-            <td><?= e($c['cert_type']) ?></td>
+            <td class="fw-semibold"><a href="<?= $c['status'] === 'Waiting for receipt' ? 'receipt.php' : 'template.php' ?>?id=<?= (int)$c['id'] ?>"><?= e($c['first_name'] . ' ' . $c['last_name']) ?></a></td>
+            <td><?= e($c['cert_type']) ?><?= $c['control_no'] ? '<br><span class="small text-secondary">' . e($c['control_no']) . '</span>' : '' ?></td>
             <td><?= status_pill($c) ?></td>
           </tr>
         <?php endforeach; if (!$queue): ?>

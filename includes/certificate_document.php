@@ -23,10 +23,12 @@ function certificate_document_values(PDO $pdo, array $certificate): array {
         'certificate_type' => (string)$certificate['cert_type'],
         'purpose' => (string)$certificate['cpurpose'],
         'reference_number' => ref_no($certificate['cid']),
+        'control_number' => (string)($certificate['control_no'] ?? ''),
         'issue_date' => date('F j, Y', $issueTimestamp),
         'fee' => 'PHP ' . number_format((float)$certificate['fee'], 2),
         'receipt_type' => (string)($certificate['receipt_type'] ?? ''),
-        'receipt_number' => (string)($certificate['receipt_no'] ?? '')
+        'receipt_number' => (!empty($certificate['receipt_series']) ? $certificate['receipt_series'] . ' · ' : '')
+            . (string)($certificate['receipt_no'] ?? '')
             . (!empty($certificate['receipt_no_end']) ? ' to ' . $certificate['receipt_no_end'] : ''),
         'receipt_date' => !empty($certificate['receipt_date'])
             ? date('F j, Y', strtotime($certificate['receipt_date']))
@@ -35,6 +37,10 @@ function certificate_document_values(PDO $pdo, array $certificate): array {
         'municipality' => (string)$municipality,
         'province' => (string)$province,
         'punong_barangay' => (string)app_setting($pdo, 'barangay_punong_barangay', ''),
+        'signer_name' => (string)($certificate['signer_name'] ?? ''),
+        'signer_position' => (string)($certificate['signer_position'] ?? ''),
+        'barangay_secretary' => (string)app_setting($pdo, 'barangay_secretary', ''),
+        'barangay_treasurer' => (string)app_setting($pdo, 'barangay_treasurer', ''),
     ];
 }
 

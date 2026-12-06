@@ -21,7 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (($_POST['confirm_restore'] ?? '') !== 'RESTORE') {
                 throw new RuntimeException('Type RESTORE to confirm. Nothing was changed.');
             }
-            restore_local_backup($pdo, $name);
+            restore_local_backup($pdo, $name, is_string($_POST['passphrase'] ?? null) ? $_POST['passphrase'] : '');
             audit($pdo, 'Backup restored', $name);
             flash('Restored from ' . $name . '. A safety copy of the previous data was saved first.');
         }
@@ -39,7 +39,7 @@ $driveSet = trim(app_setting($pdo, 'backup_drive_folder', '')) !== '';
 $driveStatus = app_setting($pdo, 'backup_drive_status', 'Not set up');
 $cloudStatus = app_setting($pdo, 'backup_cloud_status', 'Not set up');
 $keep = local_backup_keep_daily($pdo);
-$driveClass = $driveStatus === 'Saved' ? 'pill-green' : ($driveStatus === 'Not set up' ? 'pill-grey' : 'pill-amber');
+$driveClass = str_starts_with($driveStatus, 'Saved') ? 'pill-green' : ($driveStatus === 'Not set up' ? 'pill-grey' : 'pill-amber');
 $page_title = 'Backup and download'; $page_sub = 'System'; $active = 'backup';
 include __DIR__ . '/includes/layout_top.php';
 ?>
@@ -121,6 +121,7 @@ include __DIR__ . '/includes/layout_top.php';
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="restore">
                 <input type="hidden" name="file" value="<?= e($file['name']) ?>">
+                <?php if ($file['type'] === 'Encrypted'): ?><input class="form-control form-control-sm" type="password" name="passphrase" placeholder="Backup passphrase" autocomplete="off" required><?php endif; ?>
                 <input class="form-control form-control-sm" name="confirm_restore" placeholder="Type RESTORE" autocomplete="off" required>
                 <button class="btn btn-sm btn-outline-teal" type="submit">Restore</button>
               </form>

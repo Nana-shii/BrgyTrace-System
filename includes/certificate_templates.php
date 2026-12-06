@@ -76,6 +76,7 @@ function certificate_template_placeholders(): array {
         'certificate_type' => 'Certificate type',
         'purpose' => 'Certificate purpose',
         'reference_number' => 'Certificate reference number',
+        'control_number' => 'Control number (printed on the certificate)',
         'issue_date' => 'Issue date',
         'fee' => 'Fee',
         'receipt_type' => 'Receipt type',
@@ -85,7 +86,21 @@ function certificate_template_placeholders(): array {
         'municipality' => 'Municipality',
         'province' => 'Province',
         'punong_barangay' => 'Punong Barangay',
+        'signer_name' => 'Name of the signing official chosen when printing',
+        'signer_position' => 'Position of the signing official',
+        'barangay_secretary' => 'Barangay Secretary',
+        'barangay_treasurer' => 'Barangay Treasurer',
     ];
+}
+
+/** Turns the private-use markers placed around record fields into non-editable spans. */
+function certificate_template_lock_markers(string $escapedText): string {
+    if (strpos($escapedText, "\u{E000}") === false) {
+        return $escapedText;
+    }
+    return (string)preg_replace_callback('/\x{E000}([a-z_]+)\x{E001}(.*?)\x{E002}/u', static function (array $m): string {
+        return locked_span($m[1], $m[2]);
+    }, $escapedText);
 }
 
 function certificate_template_render_html(string $sourcePath, array $values): string {
@@ -139,13 +154,15 @@ function certificate_template_render_part(
     bool $documentPart = false
 ): string {
     $replacements = [];
+    $locked = defined('CERT_LOCKED_FIELDS') ? CERT_LOCKED_FIELDS : [];
     foreach ($values as $placeholder => $value) {
-        $cleanValue = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', (string)$value);
-        $replacements['{{' . $placeholder . '}}'] = htmlspecialchars(
-            $cleanValue === null ? (string)$value : $cleanValue,
-            ENT_QUOTES | ENT_XML1,
-            'UTF-8'
-        );
+        $cleanValue = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x{E000}-\x{E002}]/u', '', (string)$value);
+        $cleanValue = $cleanValue === null ? '' : $cleanValue;
+        // Fields filled from the records are wrapped in private-use markers; they become locked spans in the HTML.
+        if (in_array($placeholder, $locked, true)) {
+            $cleanValue = "\u{E000}" . $placeholder . "\u{E001}" . $cleanValue . "\u{E002}";
+        }
+        $replacements['{{' . $placeholder . '}}'] = htmlspecialchars($cleanValue, ENT_QUOTES | ENT_XML1, 'UTF-8');
     }
     $xml = str_replace(array_keys($replacements), array_values($replacements), $xml);
 
@@ -280,7 +297,7 @@ function certificate_template_render_node(DOMNode $node, DOMXPath $xpath, array 
         case 'r':
             return certificate_template_render_run($node, $xpath, $images);
         case 't':
-            return htmlspecialchars($node->textContent, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            return certificate_template_lock_markers(htmlspecialchars($node->textContent, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
         case 'tab':
             return '&emsp;';
         case 'br':
