@@ -304,7 +304,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $typeNotes[] = 'added type ' . $newTypeName . ' ' . round($newRegular, 2) . '/' . round($newPending, 2);
             }
         }
-        $ordinance = $postString('fee_ordinance');
+        $ordinanceNoIn = $postString('ordinance_no');
+        $ordinanceYearIn = $postString('ordinance_year');
+        if (isset($_POST['ordinance_no']) || isset($_POST['ordinance_year'])) {
+            if ($ordinanceNoIn === '' && $ordinanceYearIn === '') {
+                $ordinance = '';
+            } elseif ($ordinanceNoIn === '' || $ordinanceYearIn === '') {
+                $ordinance = '';
+                $error = $error ?: 'Enter both the ordinance number and the year (Series of), or leave both empty.';
+            } elseif (!preg_match('/\A[A-Za-z0-9-]{1,20}\z/', $ordinanceNoIn)) {
+                $ordinance = '';
+                $error = $error ?: 'The ordinance number may have only letters, numbers and dashes, for example 3 or 2024-05.';
+            } elseif (!ctype_digit($ordinanceYearIn) || (int)$ordinanceYearIn < 1950 || (int)$ordinanceYearIn > (int)date('Y') + 1) {
+                $ordinance = '';
+                $error = $error ?: 'Enter the year of the ordinance, for example ' . date('Y') . '.';
+            } else {
+                $ordinance = 'Revenue Ordinance No. ' . $ordinanceNoIn . ', Series of ' . $ordinanceYearIn;
+            }
+        } else {
+            $ordinance = $postString('fee_ordinance');
+        }
         $prefix = strtoupper((string)preg_replace('/[^A-Za-z0-9]/', '', $postString('control_prefix')));
         $ticketInput = isset($_POST['cash_ticket_price']) ? filter_var($postString('cash_ticket_price'), FILTER_VALIDATE_INT) : $cashTicketPrice;
         if ($error === '' && ($ticketInput === false || $ticketInput < 1 || $ticketInput > 1000)) {
@@ -699,12 +718,26 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
     <form method="post" data-confirm-builder="fee-table">
       <?= csrf_field() ?>
       <input type="hidden" name="section" value="fees">
-      <div class="settings-form-grid">
-        <div class="settings-form-full">
-          <label class="form-label" for="fee_ordinance">Revenue ordinance</label>
-          <input class="form-control" id="fee_ordinance" name="fee_ordinance" maxlength="200" value="<?= e(app_setting($pdo, 'fee_ordinance', '')) ?>" placeholder="e.g. Revenue Ordinance No. 3, Series of 2024">
+      <?php
+        // The ordinance is entered as its number and year; older free-text values are read back when they follow the usual form.
+        $ordinanceSaved = trim(app_setting($pdo, 'fee_ordinance', ''));
+        $ordinanceNo = ''; $ordinanceYear = '';
+        if (preg_match('/No\.?\s*([A-Za-z0-9-]+)\s*,?\s*(?:Series\s+of|s\.)\s*(\d{4})/i', $ordinanceSaved, $om)) {
+            [$ordinanceNo, $ordinanceYear] = [$om[1], $om[2]];
+        }
+        if ($error !== '' && $errorSection === 'fees') { $ordinanceNo = $postString('ordinance_no'); $ordinanceYear = $postString('ordinance_year'); }
+      ?>
+      <fieldset class="ordinance-box">
+        <legend class="form-label">Where the fees come from</legend>
+        <div class="ordinance-fields">
+          <label for="ordinance_no">Revenue Ordinance No.</label>
+          <input class="form-control" id="ordinance_no" name="ordinance_no" maxlength="20" value="<?= e($ordinanceNo) ?>" placeholder="3" inputmode="numeric">
+          <label for="ordinance_year">Series of</label>
+          <input class="form-control" id="ordinance_year" name="ordinance_year" type="number" min="1950" max="<?= (int)date('Y') + 1 ?>" value="<?= e($ordinanceYear) ?>" placeholder="<?= date('Y') ?>">
         </div>
-      </div>
+        <p class="form-text mb-0">Look at the barangay&rsquo;s revenue (tax) ordinance that sets the certificate fees. The secretary sees: <strong id="ordinance-preview"><?= e($ordinanceNo !== '' && $ordinanceYear !== '' ? 'Revenue Ordinance No. ' . $ordinanceNo . ', Series of ' . $ordinanceYear : 'Revenue ordinance not yet entered') ?></strong></p>
+        <?php if ($ordinanceSaved !== '' && $ordinanceNo === ''): ?><p class="form-text mb-0">Saved before: <?= e($ordinanceSaved) ?></p><?php endif; ?>
+      </fieldset>
       <div class="table-responsive mt-3">
       <table class="table align-middle fee-table">
         <thead><tr>
@@ -747,7 +780,7 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
         </tfoot>
       </table>
       </div>
-      <button type="button" class="btn btn-sm btn-outline-teal" id="fee-new-open">+ Add certificate type</button>
+      <div class="fee-add-wrap"><button type="button" class="btn btn-sm btn-outline-teal" id="fee-new-open">+ Add certificate type</button></div>
 
       <h3 class="settings-sub">Control number and receipts</h3>
       <div class="settings-form-grid settings-cols-3">
@@ -1026,6 +1059,10 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
   openNew.addEventListener('click', () => showNew(true));
   document.getElementById('fee-new-cancel').addEventListener('click', () => showNew(false));
   if (!newRow.hidden) { openNew.hidden = true; }
+  const ordNo = document.getElementById('ordinance_no'), ordYr = document.getElementById('ordinance_year'), ordPrev = document.getElementById('ordinance-preview');
+  const ordUpdate = () => { ordPrev.textContent = ordNo.value.trim() && ordYr.value.trim()
+    ? 'Revenue Ordinance No. ' + ordNo.value.trim() + ', Series of ' + ordYr.value.trim() : 'Revenue ordinance not yet entered'; };
+  ordNo.addEventListener('input', ordUpdate); ordYr.addEventListener('input', ordUpdate);
   const prefix = document.getElementById('control_prefix'), preview = document.getElementById('control-preview');
   prefix.addEventListener('input', () => {
     preview.textContent = (prefix.value.toUpperCase().replace(/[^A-Z0-9]/g, '') || 'PREFIX') + '-<?= date('Y') ?>-000001';
@@ -1066,7 +1103,12 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
         }
       });
     });
-    ['fee_ordinance', 'control_prefix'].forEach(n => {
+    const ordText = (no, yr) => (no.trim() && yr.trim()) ? 'Revenue Ordinance No. ' + no.trim() + ', Series of ' + yr.trim() : '(none)';
+    const on = form.elements.ordinance_no, oy = form.elements.ordinance_year;
+    if (on && oy && (on.value.trim() !== on.defaultValue.trim() || oy.value.trim() !== oy.defaultValue.trim())) {
+      changes.push(['Revenue ordinance', '', ordText(on.defaultValue, oy.defaultValue), ordText(on.value, oy.value)]);
+    }
+    ['control_prefix'].forEach(n => {
       const i = form.elements[n];
       const norm = v => n === 'control_prefix' ? v.toUpperCase().replace(/[^A-Z0-9]/g, '') : v.trim();
       if (i && norm(i.value) !== norm(i.defaultValue)) changes.push([n === 'fee_ordinance' ? 'Revenue ordinance' : 'Control-number prefix', '', norm(i.defaultValue) || '(none)', norm(i.value) || '(none)']);
