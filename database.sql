@@ -17,6 +17,7 @@ CREATE TABLE users (
   full_name VARCHAR(100) NOT NULL,
   role ENUM('secretary','treasurer','admin') NOT NULL DEFAULT 'secretary',
   password_hash VARCHAR(255) NOT NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,   -- 0 = disabled; accounts are never deleted
   failed_attempts INT NOT NULL DEFAULT 0,
   failed_attempt_at DATETIME NULL,
   locked_until DATETIME NULL,
@@ -167,7 +168,7 @@ CREATE TRIGGER audit_log_no_update BEFORE UPDATE ON audit_log FOR EACH ROW
 CREATE TRIGGER audit_log_no_delete BEFORE DELETE ON audit_log FOR EACH ROW
   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_log is insert-only';
 
-INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version', '3', NOW());
+INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version', '4', NOW());
 
 -- Accounts (change the passwords after the first sign-in):
 --   secretary / secretary123    treasurer / treasurer123    admin / admin123

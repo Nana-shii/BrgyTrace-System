@@ -9,6 +9,16 @@ function redirect($url) { header('Location: ' . $url); exit; }
 function current_user() { return $_SESSION['user'] ?? null; }
 function require_login() {
     if (!current_user()) { redirect('login.php'); }
+    // Re-read the account on every page, so a disabled account or a changed role takes effect at once.
+    $st = $GLOBALS['pdo']->prepare('SELECT username, full_name, role, is_active FROM users WHERE id = ?');
+    $st->execute([(int)current_user()['id']]);
+    $account = $st->fetch();
+    if (!$account || !(int)$account['is_active']) {
+        unset($_SESSION['user'], $_SESSION['last_activity']);
+        session_regenerate_id(true);
+        redirect('login.php?disabled=1');
+    }
+    $_SESSION['user'] = array_merge($_SESSION['user'], ['username' => $account['username'], 'full_name' => $account['full_name'], 'role' => $account['role']]);
     $timeoutMinutes = (int)app_setting($GLOBALS['pdo'], 'session_timeout_minutes', '10');
     if (!in_array($timeoutMinutes, [5, 10, 15, 30, 60], true)) { $timeoutMinutes = 10; }
     $nowTimestamp = time();

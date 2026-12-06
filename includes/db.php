@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 
-const BRGYTRACE_SCHEMA_VERSION = 3;
+const BRGYTRACE_SCHEMA_VERSION = 4;
 
 function db_connect(string $user, string $pass): PDO {
     return new PDO('mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4', $user, $pass, [
@@ -92,6 +92,10 @@ function db_migrate(PDO $db): void {
     }
     if (!db_has_column($db, 'users', 'failed_attempt_at')) {
         $db->exec('ALTER TABLE users ADD COLUMN failed_attempt_at DATETIME NULL AFTER failed_attempts');
+    }
+    // Accounts are disabled, never deleted, so the audit log and records keep pointing to them.
+    if (!db_has_column($db, 'users', 'is_active')) {
+        $db->exec('ALTER TABLE users ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER role');
     }
 
     // ---- residents: link with the DILG resident list ----

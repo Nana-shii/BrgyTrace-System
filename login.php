@@ -15,6 +15,7 @@ $sessionTimeout = (int)app_setting($pdo, 'session_timeout_minutes', '10');
 if (!in_array($sessionTimeout, [5, 10, 15, 30, 60], true)) { $sessionTimeout = 10; }
 if (isset($_GET['expired']) && $_SERVER['REQUEST_METHOD'] !== 'POST') {$info = 'You were signed out after ' . $sessionTimeout . ' minutes of inactivity.'; }
 $forgot = isset($_GET['forgot']);
+if (isset($_GET['disabled']) && $_SERVER['REQUEST_METHOD'] !== 'POST') { $info = 'Your account was disabled by the admin. You have been signed out.'; }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
@@ -24,7 +25,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $st->execute([$username]);
     $u = $st->fetch();
 
-    if ($u && $u['locked_until'] && strtotime($u['locked_until']) > time()) {
+    if ($u && !(int)($u['is_active'] ?? 1)) {
+        audit($pdo, 'Failed sign-in', 'Disabled account: ' . $u['username'], (int)$u['id']);
+        $error = 'This account is disabled. Ask the admin if you still need access.';
+    } elseif ($u && $u['locked_until'] && strtotime($u['locked_until']) > time()) {
         audit($pdo, 'Failed sign-in');
                $minutesLeft = max(1, (int)ceil((strtotime($u['locked_until']) - time()) / 60));
         $error = 'Too many wrong tries. This account is locked. Try again in ' . $minutesLeft . ' minute' . ($minutesLeft === 1 ? '' : 's') . '. If you cannot wait, ask the admin to reset your password.';

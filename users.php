@@ -18,6 +18,39 @@ if ($isEditing) {
     $form = $editingUser;
 }
 
+// Disable, enable or unlock an account. Accounts are never deleted: certificates, receipts and the
+// audit log keep pointing to the user who made them.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['disable', 'enable', 'unlock'], true)) {
+    csrf_check();
+    $action = $_POST['action'];
+    $st = $pdo->prepare('SELECT id, username, role, is_active FROM users WHERE id = ?');
+    $st->execute([(int)($_POST['id'] ?? 0)]);
+    $target = $st->fetch();
+    if (!$target) {
+        flash('User not found.', 'warning');
+    } elseif ($action === 'disable' && (int)$target['id'] === (int)current_user()['id']) {
+        flash('You cannot disable your own account.', 'warning');
+    } elseif ($action === 'disable' && $target['role'] === 'admin'
+        && (int)$pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin' AND is_active = 1")->fetchColumn() <= 1) {
+        flash('At least one active administrator account must remain.', 'warning');
+    } else {
+        if ($action === 'disable') {
+            $pdo->prepare('UPDATE users SET is_active = 0 WHERE id = ?')->execute([$target['id']]);
+            audit($pdo, 'User disabled', $target['username'] . ' (' . $target['role'] . ')');
+            flash('Account disabled. ' . $target['username'] . ' can no longer sign in; their records are kept.');
+        } elseif ($action === 'enable') {
+            $pdo->prepare('UPDATE users SET is_active = 1, failed_attempts = 0, failed_attempt_at = NULL, locked_until = NULL WHERE id = ?')->execute([$target['id']]);
+            audit($pdo, 'User enabled', $target['username'] . ' (' . $target['role'] . ')');
+            flash('Account enabled.');
+        } else {
+            $pdo->prepare('UPDATE users SET failed_attempts = 0, failed_attempt_at = NULL, locked_until = NULL WHERE id = ?')->execute([$target['id']]);
+            audit($pdo, 'User unlocked', $target['username']);
+            flash('Account unlocked.');
+        }
+    }
+    redirect('users.php');
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $action = $_POST['action'] ?? '';
@@ -61,8 +94,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         && $form['role'] !== 'admin') {
         $error = 'You cannot change your own administrator role.';
     } elseif (!$error && $isEditing && $targetUser['role'] === 'admin' && $form['role'] !== 'admin'
-        && (int)$pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn() <= 1) {
-        $error = 'At least one administrator account must remain.';
+        && (int)$pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin' AND is_active = 1")->fetchColumn() <= 1) {
+        $error = 'At least one active administrator account must remain.';
     }
 
     if (!$error) {
@@ -105,7 +138,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$users = $pdo->query('SELECT id, username, full_name, role, failed_attempts, locked_until, last_login FROM users ORDER BY full_name, username')->fetchAll();
+$users = $pdo->query('SELECT id, username, full_name, role, is_active, failed_attempts, locked_until, last_login FROM users ORDER BY is_active DESC, full_name, username')->fetchAll();
 $page_title = 'Users'; $page_sub = 'Admin'; $active = 'users';
 include __DIR__ . '/includes/layout_top.php';
 ?>
@@ -158,8 +191,24 @@ include __DIR__ . '/includes/layout_top.php';
               <td><?= e($account['username']) ?></td>
               <td><?= e(ucfirst($account['role'])) ?></td>
               <td><?= $account['last_login'] ? e(date('M j, Y g:i A', strtotime($account['last_login']))) : 'Never' ?></td>
-              <td><?= $isLocked ? '<span class="pill pill-red">Locked</span>' : '<span class="pill pill-green">Active</span>' ?></td>
-              <td><a class="btn btn-sm btn-outline-teal" href="users.php?edit=<?= (int)$account['id'] ?>">Edit</a></td>
+              <td><?php if (!(int)$account['is_active']): ?><span class="pill pill-grey">Disabled</span>
+                  <?php elseif ($isLocked): ?><span class="pill pill-red">Locked</span>
+                  <?php else: ?><span class="pill pill-green">Active</span><?php endif; ?></td>
+              <td class="text-nowrap">
+                <a class="btn btn-sm btn-outline-teal" href="users.php?edit=<?= (int)$account['id'] ?>">Edit</a>
+                <?php $isSelf = (int)$account['id'] === (int)current_user()['id']; ?>
+                <?php if ($isLocked && (int)$account['is_active']): ?>
+                  <form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="action" value="unlock"><input type="hidden" name="id" value="<?= (int)$account['id'] ?>">
+                    <button class="btn btn-sm btn-outline-teal">Unlock</button></form>
+                <?php endif; ?>
+                <?php if (!(int)$account['is_active']): ?>
+                  <form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="action" value="enable"><input type="hidden" name="id" value="<?= (int)$account['id'] ?>">
+                    <button class="btn btn-sm btn-teal">Enable</button></form>
+                <?php elseif (!$isSelf): ?>
+                  <form method="post" class="d-inline" onsubmit="return confirm('Disable <?= e($account['username']) ?>? They will not be able to sign in. Their records stay in the system.');"><?= csrf_field() ?><input type="hidden" name="action" value="disable"><input type="hidden" name="id" value="<?= (int)$account['id'] ?>">
+                    <button class="btn btn-sm btn-outline-danger">Disable</button></form>
+                <?php endif; ?>
+              </td>
             </tr>
           <?php endforeach; if (!$users): ?>
             <tr><td colspan="6" class="text-center text-secondary py-4">No user accounts found.</td></tr>

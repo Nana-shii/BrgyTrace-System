@@ -7,7 +7,7 @@
 CREATE USER IF NOT EXISTS 'brgytrace_app'@'localhost' IDENTIFIED BY 'CHANGE-THIS-PASSWORD';
 
 -- Everyday work: read and write the working tables.
-GRANT SELECT, INSERT, UPDATE, DELETE ON brgytrace_legacy.users                 TO 'brgytrace_app'@'localhost';
+GRANT SELECT, INSERT, UPDATE ON brgytrace_legacy.users                         TO 'brgytrace_app'@'localhost';
 GRANT SELECT, INSERT, UPDATE, DELETE ON brgytrace_legacy.app_settings          TO 'brgytrace_app'@'localhost';
 GRANT SELECT, INSERT, UPDATE, DELETE ON brgytrace_legacy.residents             TO 'brgytrace_app'@'localhost';
 GRANT SELECT, INSERT, UPDATE, DELETE ON brgytrace_legacy.blotters              TO 'brgytrace_app'@'localhost';
