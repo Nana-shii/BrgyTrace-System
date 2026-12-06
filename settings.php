@@ -97,6 +97,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'treasurer' => $postString('barangay_treasurer'),
             'signers' => trim(str_replace("\r", '', (string)($_POST['signing_officials'] ?? ''))),
         ];
+        // Signing officials come as rows of name and position; they are stored as "Name | Position" lines.
+        if (isset($_POST['signer_row_name']) && is_array($_POST['signer_row_name'])) {
+            $signerLines = [];
+            $positions = is_array($_POST['signer_row_position'] ?? null) ? $_POST['signer_row_position'] : [];
+            foreach ($_POST['signer_row_name'] as $i => $signerName) {
+                $signerName = trim(str_replace('|', ' ', (string)$signerName));
+                $signerPosition = trim(str_replace('|', ' ', (string)($positions[$i] ?? '')));
+                if ($signerName === '' && $signerPosition === '') { continue; }
+                if ($signerName === '' || $signerPosition === '') {
+                    $error = 'Enter both the name and the position of each signing official, or remove the row.';
+                    break;
+                }
+                $signerLines[] = mb_substr($signerName, 0, 100) . ' | ' . mb_substr($signerPosition, 0, 100);
+            }
+            $barangay['signers'] = implode("\n", $signerLines);
+        }
         if (!in_array($barangay['municipality'], $municipalities, true)) {
             $error = 'Choose a municipality from the list.';
         } elseif ($barangay['municipality'] !== 'Sulop') {
@@ -175,6 +191,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $newPassphrase = (string)($_POST['backup_passphrase'] ?? '');
         if ($newPassphrase !== '' && strlen($newPassphrase) < 12) {
             $error = 'The backup passphrase must have at least 12 characters.';
+        } elseif ($newPassphrase !== '' && isset($_POST['backup_passphrase_confirm']) && $newPassphrase !== (string)$_POST['backup_passphrase_confirm']) {
+            $error = 'The two passphrases are not the same. Type the passphrase again in both boxes.';
         } elseif (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $backupTime)) {
             $error = 'Enter a valid daily backup time.';
         } elseif ($keepInput === false || $keepInput < 1 || $keepInput > 90) {
@@ -251,7 +269,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $ordinance = $postString('fee_ordinance');
         $prefix = strtoupper((string)preg_replace('/[^A-Za-z0-9]/', '', $postString('control_prefix')));
-        if ($error === '' && !array_filter($table, static fn($r) => $r['enabled'])) {
+        $ticketInput = isset($_POST['cash_ticket_price']) ? filter_var($postString('cash_ticket_price'), FILTER_VALIDATE_INT) : $cashTicketPrice;
+        if ($error === '' && ($ticketInput === false || $ticketInput < 1 || $ticketInput > 1000)) {
+            $error = 'The cash ticket price must be a whole number from 1 to 1000.';
+        } elseif ($error === '' && !array_filter($table, static fn($r) => $r['enabled'])) {
             $error = 'Turn on at least one certificate type.';
         } elseif ($error === '' && ($prefix === '' || strlen($prefix) > 8 || mb_strlen($ordinance) > 200)) {
             $error = 'The control-number prefix must be 1 to 8 letters or numbers, and the ordinance at most 200 characters.';
@@ -261,13 +282,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'fee_ordinance' => $ordinance,
                 'control_prefix' => $prefix,
                 'certificate_qr' => !empty($_POST['certificate_qr']) ? '1' : '0',
+                'cash_ticket_price' => (string)(int)$ticketInput,
             ];
+            $cashTicketPrice = (int)$ticketInput;
             $parts = [];
             foreach ($table as $type => $r) {
                 if ($r['enabled']) { $parts[] = $type . ' ' . $r['regular'] . '/' . $r['pending']; }
             }
             $auditAction = 'Fee table updated';
-            $auditDetail = mb_substr(($ordinance !== '' ? $ordinance . ' · ' : '') . implode('; ', $parts) . ' · prefix ' . $prefix, 0, 900);
+            $auditDetail = mb_substr(($ordinance !== '' ? $ordinance . ' · ' : '') . implode('; ', $parts) . ' · prefix ' . $prefix . ' · cash ticket ' . (int)$ticketInput, 0, 900);
         }
     } elseif ($section === 'retention') {
         $years = filter_var($_POST['retention_years'] ?? '', FILTER_VALIDATE_INT);
@@ -496,7 +519,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                   flash($section === 'security'
             ? 'Security settings saved. The sign-in screen now locks an account after ' . $maxFailedLogins . ' wrong tries for ' . $lockMinutes . ' minutes, and users are signed out after ' . $sessionTimeoutMinutes . ' minutes of inactivity.'
             : 'Settings saved.');
-        redirect('settings.php' . ($section === 'templates' ? '#certificate-templates' : ($section === 'fees' ? '#fees' : '')));
+        $sectionAnchors = ['barangay' => 'barangay-info', 'fees' => 'fees', 'receipts' => 'fees', 'templates' => 'certificate-templates',
+                           'residents' => 'resident-import', 'backups' => 'backups', 'security' => 'security', 'retention' => 'retention'];
+        redirect('settings.php#' . ($sectionAnchors[$section] ?? ''));
     }
 }
 
@@ -513,61 +538,104 @@ $page_title = 'Settings'; $page_sub = 'Admin'; $active = 'settings';
 include __DIR__ . '/includes/layout_top.php';
 $lastBackup = app_setting($pdo, 'backup_last_run', '');
 ?>
-<div class="settings-grid">
-   <section class="card-box settings-card settings-card-wide" id="barangay-info">
-    <h2>Barangay information<?= help_link('set-barangay', 'Barangay information') ?></h2>
+<?php
+  $signerRows = [];
+  foreach (preg_split('/\n/', (string)$barangay['signers']) as $line) {
+      if (trim($line) === '') { continue; }
+      $parts = array_map('trim', explode('|', $line, 2));
+      $signerRows[] = ['name' => $parts[0], 'position' => $parts[1] ?? ''];
+  }
+  if (!$signerRows) { $signerRows[] = ['name' => '', 'position' => '']; }
+  $retentionYears = (int)app_setting($pdo, 'blotter_retention_years', '5');
+  $openListSql = "'" . implode("','", BLOTTER_OPEN_STAGES) . "'";
+  $purgeCount = $pdo->prepare("SELECT COUNT(*) FROM blotters WHERE stage NOT IN ($openListSql) AND incident_date < ?");
+  $purgeCount->execute([date('Y-m-d', strtotime('-' . $retentionYears . ' years'))]);
+  $purgeCount = (int)$purgeCount->fetchColumn();
+  $driveStatus = app_setting($pdo, 'backup_drive_status', 'Not set up');
+  $hasPassphrase = app_setting($pdo, 'backup_passphrase', '') !== '';
+  $settingsNav = [
+      'barangay-info' => 'Barangay', 'fees' => 'Fees', 'certificate-templates' => 'Templates',
+      'resident-import' => 'Residents', 'backups' => 'Backup', 'security' => 'Security', 'retention' => 'Old blotters',
+  ];
+?>
+<nav class="settings-nav card-box" aria-label="Settings sections">
+  <?php $n = 0; foreach ($settingsNav as $anchor => $label): $n++; ?>
+    <a href="#<?= $anchor ?>"><span><?= $n ?></span><?= e($label) ?></a>
+  <?php endforeach; ?>
+</nav>
+
+<div class="settings-stack">
+
+  <!-- 1 -->
+  <section class="card-box settings-card" id="barangay-info">
+    <div class="settings-head"><span class="settings-num">1</span><div><h2>Barangay and officials<?= help_link('set-barangay', 'Barangay information') ?></h2><p>Printed on certificates and reports.</p></div></div>
     <?php if ($error && $errorSection === 'barangay'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
     <?php if (trim($barangay['punong_barangay']) === ''): ?>
-      <div class="alert alert-warning py-2 small" role="alert">Enter the Punong Barangay name below. It is required for the &ldquo;Noted by&rdquo; line on printed reports.</div>
+      <div class="alert alert-warning py-2 small" role="alert">Enter the Punong Barangay. The name is needed for the &ldquo;Noted by&rdquo; line on reports.</div>
     <?php endif; ?>
     <form method="post" enctype="multipart/form-data">
       <?= csrf_field() ?>
       <input type="hidden" name="section" value="barangay">
-      <div class="settings-form-grid">
+
+      <h3 class="settings-sub">Location</h3>
+      <div class="settings-form-grid settings-cols-3">
         <div>
-          <label class="form-label" for="barangay_name">Barangay</label>
-          <select class="form-select" id="barangay_name" name="barangay_name" aria-describedby="barangay-list-note" required <?= $barangay['municipality'] === 'Sulop' ? '' : 'disabled' ?>>
-            <option value="">Select a barangay</option>
-            <?php if ($barangay['municipality'] === 'Sulop'): ?>
-              <?php foreach ($sulopBarangays as $name): ?>
-                <option value="<?= e($name) ?>" <?= $barangay['name'] === $name ? 'selected' : '' ?>><?= e($name) ?></option>
-              <?php endforeach; ?>
-            <?php endif; ?>
-          </select>
-          <p class="form-text mb-0" id="barangay-list-note" <?= $barangay['municipality'] === 'Sulop' ? 'hidden' : '' ?>>Barangay options are currently available for Sulop only.</p>
+          <label class="form-label" for="barangay_province">Province</label>
+          <input class="form-control" id="barangay_province" name="barangay_province" maxlength="80" value="<?= e($barangay['province']) ?>" placeholder="Davao del Sur" required>
         </div>
         <div>
           <label class="form-label" for="barangay_municipality">Municipality</label>
           <select class="form-select" id="barangay_municipality" name="barangay_municipality" required>
-            <option value="">Select a municipality</option>
+            <option value="">Choose…</option>
             <?php foreach ($municipalities as $municipality): ?>
               <option value="<?= e($municipality) ?>" <?= $barangay['municipality'] === $municipality ? 'selected' : '' ?>><?= e($municipality) ?></option>
             <?php endforeach; ?>
           </select>
         </div>
         <div>
-          <label class="form-label" for="barangay_province">Province</label>
-          <input class="form-control" id="barangay_province" name="barangay_province" maxlength="80" value="<?= e($barangay['province']) ?>" required>
+          <label class="form-label" for="barangay_name">Barangay</label>
+          <select class="form-select" id="barangay_name" name="barangay_name" aria-describedby="barangay-list-note" required <?= $barangay['municipality'] === 'Sulop' ? '' : 'disabled' ?>>
+            <option value="">Choose…</option>
+            <?php if ($barangay['municipality'] === 'Sulop'): ?>
+              <?php foreach ($sulopBarangays as $name): ?>
+                <option value="<?= e($name) ?>" <?= $barangay['name'] === $name ? 'selected' : '' ?>><?= e($name) ?></option>
+              <?php endforeach; ?>
+            <?php endif; ?>
+          </select>
+          <p class="form-text mb-0" id="barangay-list-note" <?= $barangay['municipality'] === 'Sulop' ? 'hidden' : '' ?>>The barangay list is available for Sulop only.</p>
         </div>
+      </div>
+
+      <h3 class="settings-sub">Officials</h3>
+      <div class="settings-form-grid settings-cols-3">
         <div>
           <label class="form-label" for="barangay_punong_barangay">Punong Barangay <span class="text-danger">*</span></label>
-          <input class="form-control" id="barangay_punong_barangay" name="barangay_punong_barangay" maxlength="100" value="<?= e($barangay['punong_barangay']) ?>" required>
+          <input class="form-control" id="barangay_punong_barangay" name="barangay_punong_barangay" maxlength="100" value="<?= e($barangay['punong_barangay']) ?>" placeholder="Full name, e.g. Hon. Juan Dela Cruz" required>
         </div>
         <div>
           <label class="form-label" for="barangay_secretary">Barangay Secretary</label>
-          <input class="form-control" id="barangay_secretary" name="barangay_secretary" maxlength="100" value="<?= e($barangay['secretary']) ?>">
+          <input class="form-control" id="barangay_secretary" name="barangay_secretary" maxlength="100" value="<?= e($barangay['secretary']) ?>" placeholder="Full name">
         </div>
         <div>
           <label class="form-label" for="barangay_treasurer">Barangay Treasurer</label>
-          <input class="form-control" id="barangay_treasurer" name="barangay_treasurer" maxlength="100" value="<?= e($barangay['treasurer']) ?>">
+          <input class="form-control" id="barangay_treasurer" name="barangay_treasurer" maxlength="100" value="<?= e($barangay['treasurer']) ?>" placeholder="Full name">
         </div>
-        <div class="settings-form-full">
-          <label class="form-label" for="signing_officials">Other signing officials (one per line: Name | Position)</label>
-          <textarea class="form-control" id="signing_officials" name="signing_officials" rows="3" maxlength="2000" placeholder="Juan Dela Cruz | Barangay Kagawad (Officer of the Day)"><?= e($barangay['signers']) ?></textarea>
+      </div>
+      <div class="mt-3">
+        <span class="form-label d-block">Other officials who may sign certificates <span class="fw-normal text-secondary">(optional)</span></span>
+        <div id="signer-rows">
+          <?php foreach ($signerRows as $row): ?>
+            <div class="signer-row">
+              <input class="form-control" name="signer_row_name[]" maxlength="100" value="<?= e($row['name']) ?>" placeholder="Name, e.g. Juan Dela Cruz" aria-label="Name">
+              <input class="form-control" name="signer_row_position[]" maxlength="100" value="<?= e($row['position']) ?>" placeholder="Position, e.g. Barangay Kagawad" aria-label="Position">
+              <button type="button" class="btn btn-outline-danger signer-remove" aria-label="Remove this official">&times;</button>
+            </div>
+          <?php endforeach; ?>
         </div>
-
+        <button type="button" class="btn btn-sm btn-outline-teal mt-2" id="signer-add">+ Add an official</button>
       </div>
 
+      <h3 class="settings-sub">Logos <span class="fw-normal text-secondary small">(optional · PNG, JPEG or WebP, up to 2 MB each)</span></h3>
       <div class="settings-logo-grid">
         <?php foreach ($logoFields as $field => $logo): ?>
           <div class="settings-logo-box">
@@ -583,230 +651,116 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
           </div>
         <?php endforeach; ?>
       </div>
-      <p class="form-text settings-logo-note">Optional. PNG, JPEG or WebP, up to 2 MB each.</p>
-      <button class="btn btn-teal px-4 mt-2" type="submit">Save information</button>
-    </form>
-    </section>
-     <section class="card-box settings-card" id="backups">
-    <h2>Backup<?= help_link('set-backup', 'Backup') ?></h2>
-    <?php if ($error && $errorSection === 'backups'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
-    <?php
-      $driveStatus = app_setting($pdo, 'backup_drive_status', 'Not set up');
-    ?>
-    <form method="post" data-confirm-builder="backup-settings">
-      <?= csrf_field() ?>
-      <input type="hidden" name="section" value="backups">
-      <div class="settings-form-grid">
-        <div>
-          <label class="form-label" for="backup_time">Daily backup time</label>
-          <input class="form-control" type="time" id="backup_time" name="backup_time" value="<?= e($backupTime) ?>" required>
-        </div>
-        <div>
-          <label class="form-label" for="backup_keep_daily">Keep daily backups (days)</label>
-          <input class="form-control" type="number" id="backup_keep_daily" name="backup_keep_daily" min="1" max="90" step="1" value="<?= (int)$backupKeep ?>" required>
-        </div>
-        <div class="settings-form-full">
-          <label class="form-label" for="backup_main_folder">Saved on this computer</label>
-          <div class="input-group">
-            <input class="form-control" id="backup_main_folder" name="backup_main_folder" maxlength="200" value="<?= e(local_backup_directory()) ?>">
-            <button class="btn btn-outline-teal" type="button" data-browse="backup_main_folder">Browse</button>
-          </div>
-        </div>
-        <div class="settings-form-full">
-          <label class="form-label" for="backup_drive_folder">Second copy folder (optional)</label>
-          <div class="input-group">
-            <input class="form-control" id="backup_drive_folder" name="backup_drive_folder" maxlength="200" value="<?= e($backupDrive) ?>" placeholder="E:\BrgyTraceBackups">
-            <button class="btn btn-outline-teal" type="button" data-browse="backup_drive_folder">Browse</button>
-          </div>
-          <p class="form-text mb-0">Status: <span class="pill <?= $driveStatus === 'Saved' ? 'pill-green' : ($driveStatus === 'Not set up' ? 'pill-grey' : 'pill-amber') ?>"><?= e($driveStatus) ?></span></p>
-        </div>
-      </div>
-      <div class="mt-3">
-        <label class="form-label" for="backup_passphrase">Backup passphrase (AES-256 encryption)</label>
-        <input class="form-control" type="password" id="backup_passphrase" name="backup_passphrase" minlength="12" autocomplete="new-password" placeholder="<?= app_setting($pdo, 'backup_passphrase', '') !== '' ? 'Set — leave blank to keep it' : 'Not set — copies to the drive are not made' ?>">
-        <p class="form-text mb-0 text-danger">Write it down and keep it away from this computer. Without it, encrypted backups cannot be restored.</p>
-      </div>
-      <button class="btn btn-teal px-4 mt-3" type="submit">Save backup settings</button>
-      <a class="btn btn-outline-teal mt-3" href="backup.php">Open Backup page</a>
-    </form>
-  </section>
-  <section class="card-box settings-card">
-    <h2>Security<?= help_link('set-security', 'Security') ?></h2>
-    <?php if ($error && $errorSection === 'security'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
-    <form method="post">
-      <?= csrf_field() ?>
-      <input type="hidden" name="section" value="security">
-      <div class="settings-security-grid">
-        <div>
-          <label class="form-label" for="session_timeout_minutes">Sign out after inactivity</label>
-          <select class="form-select" id="session_timeout_minutes" name="session_timeout_minutes" required>
-            <?php foreach ($sessionTimeoutOptions as $minutes): ?>
-              <option value="<?= $minutes ?>" <?= $sessionTimeoutMinutes === $minutes ? 'selected' : '' ?>><?= $minutes ?> minutes</option>
-            <?php endforeach; ?>
-          </select>
-        </div>
-        <div>
-          <label class="form-label" for="max_failed_logins">Failed sign-in attempts</label>
-          <select class="form-select" id="max_failed_logins" name="max_failed_logins" required>
-            <?php foreach ($failedAttemptOptions as $attempts): ?>
-              <option value="<?= $attempts ?>" <?= $maxFailedLogins === $attempts ? 'selected' : '' ?>>Lock after <?= $attempts ?> tries</option>
-            <?php endforeach; ?>
-          </select>
-        </div>
-        <div>
-          <label class="form-label" for="lock_minutes">Temporary lock duration</label>
-          <select class="form-select" id="lock_minutes" name="lock_minutes" required>
-            <?php foreach ($lockDurationOptions as $minutes): ?>
-              <option value="<?= $minutes ?>" <?= $lockMinutes === $minutes ? 'selected' : '' ?>><?= $minutes ?> <?= $minutes === 1 ? 'minute' : 'minutes' ?></option>
-            <?php endforeach; ?>
-          </select>
-        </div>
-      </div>
-      <button class="btn btn-teal px-4 mt-3" type="submit">Save security settings</button>
+      <button class="btn btn-teal px-4 mt-3" type="submit">Save barangay and officials</button>
     </form>
   </section>
 
-  <section class="card-box settings-card settings-card-wide" id="fees">
-    <h2>Fee table and control number<?= help_link('set-fees', 'Fee table') ?></h2>
-    <?php if ($error && $errorSection === 'fees'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
+  <!-- 2 -->
+  <section class="card-box settings-card" id="fees">
+    <div class="settings-head"><span class="settings-num">2</span><div><h2>Fees and receipts<?= help_link('set-fees', 'Fee table') ?></h2><p>Copy the fees from the barangay&rsquo;s revenue ordinance.</p></div></div>
+    <?php if ($error && in_array($errorSection, ['fees', 'receipts'], true)): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
     <form method="post" data-confirm-builder="fee-table">
       <?= csrf_field() ?>
       <input type="hidden" name="section" value="fees">
-      <label class="form-label" for="fee_ordinance">Revenue ordinance</label>
-      <input class="form-control mb-2" id="fee_ordinance" name="fee_ordinance" maxlength="200" value="<?= e(app_setting($pdo, 'fee_ordinance', '')) ?>" placeholder="Revenue Ordinance No. __, Series of ____">
-      <div class="table-responsive">
-      <table class="table table-sm align-middle">
-        <thead><tr><th>Certificate type</th><th>Issued</th><th>Fee (PHP)</th><th>Fee with a pending case (PHP)</th><th>Speaks of conduct</th></tr></thead>
+      <div class="settings-form-grid">
+        <div class="settings-form-full">
+          <label class="form-label" for="fee_ordinance">Revenue ordinance</label>
+          <input class="form-control" id="fee_ordinance" name="fee_ordinance" maxlength="200" value="<?= e(app_setting($pdo, 'fee_ordinance', '')) ?>" placeholder="e.g. Revenue Ordinance No. 3, Series of 2024">
+        </div>
+      </div>
+      <div class="table-responsive mt-3">
+      <table class="table align-middle fee-table">
+        <thead><tr>
+          <th>Certificate</th>
+          <th class="text-center">Offered<span class="th-sub">can be requested</span></th>
+          <th>Regular fee</th>
+          <th>Fee if with a pending case<span class="th-sub">resident is a party in an open blotter case</span></th>
+          <th class="text-center">About good conduct<span class="th-sub">official decides if a case is pending</span></th>
+        </tr></thead>
         <tbody>
         <?php foreach (cert_fee_table($pdo) as $type => $row): $k = md5($type); ?>
           <tr>
-            <td><?= e($type) ?></td>
-            <td><input class="form-check-input" type="checkbox" name="fee_enabled[<?= $k ?>]" value="1" <?= $row['enabled'] ? 'checked' : '' ?>></td>
-            <td><input class="form-control form-control-sm" type="number" min="0" step="0.01" name="fee_regular[<?= $k ?>]" value="<?= e((string)$row['regular']) ?>" style="max-width:120px"></td>
-            <td><input class="form-control form-control-sm" type="number" min="0" step="0.01" name="fee_pending[<?= $k ?>]" value="<?= e((string)$row['pending']) ?>" style="max-width:120px"></td>
-            <td><input class="form-check-input" type="checkbox" name="fee_conduct[<?= $k ?>]" value="1" <?= $row['conduct'] ? 'checked' : '' ?> title="A pending case is flagged for the signing official"></td>
+            <td class="fw-semibold"><?= e($type) ?></td>
+            <td class="text-center"><div class="form-check form-switch d-inline-block m-0"><input class="form-check-input" type="checkbox" role="switch" name="fee_enabled[<?= $k ?>]" value="1" <?= $row['enabled'] ? 'checked' : '' ?> aria-label="<?= e($type) ?> offered"></div></td>
+            <td><div class="input-group input-group-sm fee-input"><span class="input-group-text">₱</span><input class="form-control" type="number" min="0" step="0.01" name="fee_regular[<?= $k ?>]" value="<?= e((string)$row['regular']) ?>" aria-label="<?= e($type) ?> regular fee"></div></td>
+            <td><div class="input-group input-group-sm fee-input"><span class="input-group-text">₱</span><input class="form-control" type="number" min="0" step="0.01" name="fee_pending[<?= $k ?>]" value="<?= e((string)$row['pending']) ?>" aria-label="<?= e($type) ?> fee with a pending case"></div></td>
+            <td class="text-center"><input class="form-check-input" type="checkbox" name="fee_conduct[<?= $k ?>]" value="1" <?= $row['conduct'] ? 'checked' : '' ?> aria-label="<?= e($type) ?> is about good conduct"></td>
           </tr>
         <?php endforeach; ?>
         </tbody>
       </table>
       </div>
-      <div class="settings-form-grid">
+
+      <h3 class="settings-sub">Control number and receipts</h3>
+      <div class="settings-form-grid settings-cols-3">
         <div>
           <label class="form-label" for="control_prefix">Control-number prefix</label>
-          <input class="form-control" id="control_prefix" name="control_prefix" maxlength="8" value="<?= e(control_prefix($pdo)) ?>">
-          <p class="form-text mb-0">Certificates are numbered <?= e(control_prefix($pdo)) ?>-<?= date('Y') ?>-000001, -000002, …</p>
+          <input class="form-control text-uppercase" id="control_prefix" name="control_prefix" maxlength="8" value="<?= e(control_prefix($pdo)) ?>" placeholder="TWL">
+          <p class="form-text mb-0">Example: <strong id="control-preview"><?= e(control_prefix($pdo)) ?>-<?= date('Y') ?>-000001</strong></p>
+        </div>
+        <div>
+          <label class="form-label" for="cash_ticket_price">Price of one cash ticket</label>
+          <div class="input-group"><span class="input-group-text">₱</span>
+            <input class="form-control" id="cash_ticket_price" name="cash_ticket_price" type="number" min="1" max="1000" step="1" value="<?= (int)$cashTicketPrice ?>" required></div>
+          <p class="form-text mb-0">A ₱100 certificate is <strong id="ticket-preview"><?= (int)floor(100 / $cashTicketPrice) ?></strong> tickets.</p>
         </div>
         <div class="d-flex align-items-center">
-          <div class="form-check mt-3">
-            <input class="form-check-input" type="checkbox" id="certificate_qr" name="certificate_qr" value="1" <?= app_setting($pdo, 'certificate_qr', '1') === '1' ? 'checked' : '' ?>>
-            <label class="form-check-label" for="certificate_qr">Print a QR code of the control number on each certificate</label>
+          <div class="form-check form-switch mt-3">
+            <input class="form-check-input" type="checkbox" role="switch" id="certificate_qr" name="certificate_qr" value="1" <?= app_setting($pdo, 'certificate_qr', '1') === '1' ? 'checked' : '' ?>>
+            <label class="form-check-label" for="certificate_qr">Print a QR code of the control number</label>
           </div>
         </div>
       </div>
-      <button class="btn btn-teal px-4 mt-3" type="submit">Save fee table</button>
+      <button class="btn btn-teal px-4 mt-3" type="submit">Save fees and receipts</button>
     </form>
   </section>
-  <section class="card-box settings-card" id="retention">
-    <h2>Blotter retention<?= help_link('set-retention', 'Blotter retention') ?></h2>
-    <?php
-      $retentionYears = (int)app_setting($pdo, 'blotter_retention_years', '5');
-      $openListSql = "'" . implode("','", BLOTTER_OPEN_STAGES) . "'";
-      $purgeCount = $pdo->prepare("SELECT COUNT(*) FROM blotters WHERE stage NOT IN ($openListSql) AND incident_date < ?");
-      $purgeCount->execute([date('Y-m-d', strtotime('-' . $retentionYears . ' years'))]);
-      $purgeCount = (int)$purgeCount->fetchColumn();
-    ?>
-    <?php if ($error && $errorSection === 'retention'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
-    <form method="post" data-confirm-builder="retention" data-purge-count="<?= $purgeCount ?>">
-      <?= csrf_field() ?>
-      <input type="hidden" name="section" value="retention">
-      <label class="form-label" for="retention_years">Keep closed cases (years)</label>
-      <input class="form-control" type="number" min="1" max="50" id="retention_years" name="retention_years" value="<?= $retentionYears ?>">
-      <div class="form-check mt-2">
-        <input class="form-check-input" type="checkbox" id="purge" name="purge" value="1" <?= $purgeCount ? '' : 'disabled' ?>>
-        <label class="form-check-label" for="purge">Also remove the <?= $purgeCount ?> closed case<?= $purgeCount === 1 ? '' : 's' ?> older than this now</label>
-      </div>
-      <button class="btn btn-teal px-4 mt-3" type="submit">Save</button>
-    </form>
-  </section>
-  <section class="card-box settings-card" id="receipts">
-    <h2>Receipts<?= help_link('set-receipts', 'Receipts') ?></h2>
-    <?php if ($error && $errorSection === 'receipts'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
-    <form method="post">
-      <?= csrf_field() ?>
-      <input type="hidden" name="section" value="receipts">
-      <div>
-        <label class="form-label" for="cash_ticket_price">Price of one cash ticket (PHP)</label>
-        <input class="form-control" id="cash_ticket_price" name="cash_ticket_price" type="number" min="1" max="1000" step="1" value="<?= (int)$cashTicketPrice ?>" required>
-        <p class="form-text mb-0">A ₱100 certificate is <?= (int)floor(100 / $cashTicketPrice) ?> tickets.</p>
-      </div>
-      <button class="btn btn-teal px-4 mt-3" type="submit">Save receipt settings</button>
-    </form>
-  </section>
-  <section class="card-box settings-card" id="resident-import">
-    <h2>Residents list (CSV)<?= help_link('set-residents', 'Residents list') ?></h2>
-    <?php if ($error && $errorSection === 'residents'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
-    <?php if ($importProblems): ?>
-      <div class="alert alert-warning py-2 small settings-import-problems">
-        <strong>Rows that were not imported</strong>
-        <ul class="mb-0 ps-3">
-          <?php foreach ($importProblems as $problem): ?><li><?= e($problem) ?></li><?php endforeach; ?>
-        </ul>
-        <span class="d-block mt-1">Fix these rows in Excel and import the file again. Rows already imported are skipped automatically.</span>
-      </div>
-    <?php endif; ?>
-    <form method="post" enctype="multipart/form-data">
-      <?= csrf_field() ?>
-      <input type="hidden" name="section" value="residents">
-      <label class="form-label" for="residents_csv">Residents CSV file</label>
-      <input class="form-control" type="file" id="residents_csv" name="residents_csv" accept=".csv,text/csv,application/vnd.ms-excel,text/plain" required>
-      <div class="form-check mt-3">
-        <input class="form-check-input" type="checkbox" id="update_existing" name="update_existing" value="1">
-        <label class="form-check-label" for="update_existing">Apply the match-and-merge rules (fill empty fields; list different values and near-name matches for the secretary to review)</label>
-      </div>
-      <div class="d-flex flex-wrap gap-2 mt-3">
-        <button class="btn btn-teal px-4" type="submit">Import residents</button>
-        <a class="btn btn-outline-teal" href="settings.php?download=residents_template">Download CSV template</a>
-      </div>
-    </form>
-    <p class="small text-secondary mt-3 mb-0">Residents in the list now: <strong><?= number_format($residentCount) ?></strong></p>
-  </section>
-    <section class="card-box settings-card settings-card-wide">
-    <h2>Certificate templates<?= help_link('set-templates', 'Certificate templates') ?></h2>
+
+  <!-- 3 -->
+  <section class="card-box settings-card" id="certificate-templates">
+    <div class="settings-head"><span class="settings-num">3</span><div><h2>Certificate templates<?= help_link('set-templates', 'Certificate templates') ?></h2><p>One Word file for each certificate that is offered.</p></div></div>
     <?php if ($error && $errorSection === 'templates'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
+    <?php
+      $typesWithTemplate = [];
+      foreach ($certificateTemplates as $t) { if ($t['is_active']) { $typesWithTemplate[$t['cert_type']] = true; } }
+      $missingTemplates = array_keys(array_filter(cert_fee_table($pdo), static fn($r, $type) => $r['enabled'] && empty($typesWithTemplate[$type]), ARRAY_FILTER_USE_BOTH));
+    ?>
+    <?php if ($missingTemplates): ?>
+      <div class="alert alert-warning py-2 small">No active template yet for: <strong><?= e(implode(', ', $missingTemplates)) ?></strong>. These cannot be printed until one is uploaded.</div>
+    <?php endif; ?>
     <form method="post" enctype="multipart/form-data" class="certificate-template-upload">
       <?= csrf_field() ?>
       <input type="hidden" name="section" value="templates">
       <input type="hidden" name="template_action" value="upload">
       <div class="settings-form-grid">
         <div>
-          <label class="form-label" for="template_name">Template name</label>
-          <input class="form-control" id="template_name" name="template_name" maxlength="100" value="<?= e($templateName) ?>" required>
-        </div>
-        <div>
-          <label class="form-label" for="template_cert_type">Certificate type</label>
+          <label class="form-label" for="template_cert_type">For which certificate?</label>
           <select class="form-select" id="template_cert_type" name="template_cert_type" required>
             <?php foreach (CERT_TYPES as $type => $fee): ?>
               <option value="<?= e($type) ?>" <?= $templateCertType === $type ? 'selected' : '' ?>><?= e($type) ?></option>
             <?php endforeach; ?>
           </select>
         </div>
+        <div>
+          <label class="form-label" for="template_name">Template name</label>
+          <input class="form-control" id="template_name" name="template_name" maxlength="100" value="<?= e($templateName) ?>" placeholder="e.g. Barangay Clearance 2026" required>
+        </div>
         <div class="settings-form-full">
-          <label class="form-label" for="template_file">Word template file</label>
+          <label class="form-label" for="template_file">Word file (.docx, up to 10 MB)</label>
           <div class="template-dropzone" id="template-dropzone">
             <p>Choose a .docx file or drag it here.</p>
             <input class="form-control" type="file" id="template_file" name="template_file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required>
             <span class="form-text" id="template-file-name">No file selected</span>
           </div>
+          <p class="form-text mb-0">In the Word file, type placeholders such as <code>{{resident_name}}</code> where the details go. <a href="help.php#set-templates">See all placeholders</a></p>
         </div>
       </div>
-      <p class="form-text">A .docx file up to 10 MB. Type placeholders such as <code>{{resident_name}}</code> where the details go. <a href="help.php#set-templates">See all placeholders</a></p>
-      <button class="btn btn-teal px-4 mt-2" type="submit">Upload template</button>
+      <button class="btn btn-teal px-4 mt-3" type="submit">Upload template</button>
     </form>
 
     <div class="certificate-template-list">
       <h3>Uploaded templates</h3>
       <?php if (!$certificateTemplates): ?>
-        <p class="small text-secondary mb-0">No templates uploaded yet. A certificate type cannot be printed until it has an active template.</p>
+        <p class="small text-secondary mb-0">No templates uploaded yet.</p>
       <?php else: ?>
         <?php foreach ($certificateTemplates as $template): ?>
           <div class="certificate-template-row">
@@ -838,7 +792,184 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
       <?php endif; ?>
     </div>
   </section>
+
+  <!-- 4 -->
+  <section class="card-box settings-card" id="resident-import">
+    <div class="settings-head"><span class="settings-num">4</span><div><h2>Resident list<?= help_link('set-residents', 'Resident list') ?></h2><p>Residents now in BrgyTrace: <strong><?= number_format($residentCount) ?></strong></p></div></div>
+    <?php if ($error && $errorSection === 'residents'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
+    <?php if ($importProblems): ?>
+      <div class="alert alert-warning py-2 small settings-import-problems">
+        <strong>Rows that were not imported</strong>
+        <ul class="mb-0 ps-3">
+          <?php foreach ($importProblems as $problem): ?><li><?= e($problem) ?></li><?php endforeach; ?>
+        </ul>
+        <span class="d-block mt-1">Fix these rows in Excel and import the file again. Rows already imported are skipped.</span>
+      </div>
+    <?php endif; ?>
+    <form method="post" enctype="multipart/form-data">
+      <?= csrf_field() ?>
+      <input type="hidden" name="section" value="residents">
+      <div class="settings-form-grid">
+        <div>
+          <label class="form-label" for="residents_csv">Resident list file (.csv)</label>
+          <input class="form-control" type="file" id="residents_csv" name="residents_csv" accept=".csv,text/csv,application/vnd.ms-excel,text/plain" required>
+        </div>
+        <div class="d-flex align-items-end">
+          <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" id="update_existing" name="update_existing" value="1">
+            <label class="form-check-label" for="update_existing">This is an updated list: compare it with the residents already saved</label>
+          </div>
+        </div>
+      </div>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-teal px-4" type="submit">Import residents</button>
+        <a class="btn btn-outline-teal" href="settings.php?download=residents_template">Download a blank template</a>
+      </div>
+    </form>
+  </section>
+
+  <!-- 5 -->
+  <section class="card-box settings-card" id="backups">
+    <div class="settings-head"><span class="settings-num">5</span><div><h2>Backup<?= help_link('set-backup', 'Backup') ?></h2><p>A copy of all records is saved every day.<?= $lastBackup !== '' ? ' Last backup: ' . e(date('M j, Y g:i A', strtotime($lastBackup))) . '.' : '' ?></p></div></div>
+    <?php if ($error && $errorSection === 'backups'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
+    <form method="post" data-confirm-builder="backup-settings">
+      <?= csrf_field() ?>
+      <input type="hidden" name="section" value="backups">
+      <h3 class="settings-sub">When</h3>
+      <div class="settings-form-grid">
+        <div>
+          <label class="form-label" for="backup_time">Back up every day at</label>
+          <input class="form-control" type="time" id="backup_time" name="backup_time" value="<?= e($backupTime) ?>" required>
+        </div>
+        <div>
+          <label class="form-label" for="backup_keep_daily">Keep daily backups for</label>
+          <div class="input-group">
+            <input class="form-control" type="number" id="backup_keep_daily" name="backup_keep_daily" min="1" max="90" step="1" value="<?= (int)$backupKeep ?>" required>
+            <span class="input-group-text">days</span>
+          </div>
+        </div>
+      </div>
+      <h3 class="settings-sub">Where</h3>
+      <div class="settings-form-grid">
+        <div class="settings-form-full">
+          <label class="form-label" for="backup_main_folder">Folder on this computer</label>
+          <div class="input-group">
+            <input class="form-control" id="backup_main_folder" name="backup_main_folder" maxlength="200" value="<?= e(local_backup_directory()) ?>">
+            <button class="btn btn-outline-teal" type="button" data-browse="backup_main_folder">Browse</button>
+          </div>
+        </div>
+        <div class="settings-form-full">
+          <label class="form-label" for="backup_drive_folder">Second copy on a USB drive or cloud folder <span class="fw-normal text-secondary">(optional)</span></label>
+          <div class="input-group">
+            <input class="form-control" id="backup_drive_folder" name="backup_drive_folder" maxlength="200" value="<?= e($backupDrive) ?>" placeholder="e.g. E:\BrgyTraceBackups">
+            <button class="btn btn-outline-teal" type="button" data-browse="backup_drive_folder">Browse</button>
+          </div>
+          <p class="form-text mb-0">Status: <span class="pill <?= $driveStatus === 'Saved' ? 'pill-green' : ($driveStatus === 'Not set up' ? 'pill-grey' : 'pill-amber') ?>"><?= e($driveStatus) ?></span></p>
+        </div>
+      </div>
+      <h3 class="settings-sub">Lock the copies with a passphrase <span class="fw-normal small"><?= $hasPassphrase ? '<span class="pill pill-green">Set</span>' : '<span class="pill pill-amber">Not set</span>' ?></span></h3>
+      <div class="settings-form-grid">
+        <div>
+          <label class="form-label" for="backup_passphrase"><?= $hasPassphrase ? 'New passphrase' : 'Passphrase' ?> <span class="fw-normal text-secondary">(at least 12 characters)</span></label>
+          <input class="form-control" type="password" id="backup_passphrase" name="backup_passphrase" minlength="12" autocomplete="new-password" placeholder="<?= $hasPassphrase ? 'Leave blank to keep the current one' : 'e.g. four words you can remember' ?>">
+        </div>
+        <div>
+          <label class="form-label" for="backup_passphrase_confirm">Type it again</label>
+          <input class="form-control" type="password" id="backup_passphrase_confirm" name="backup_passphrase_confirm" minlength="12" autocomplete="new-password">
+        </div>
+      </div>
+      <p class="form-text mb-0 text-danger">Write it down and keep it away from this computer. Without it, the locked copies cannot be restored.</p>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-teal px-4" type="submit">Save backup settings</button>
+        <a class="btn btn-outline-teal" href="backup.php">Open Backup page</a>
+      </div>
+    </form>
+  </section>
+
+  <!-- 6 -->
+  <section class="card-box settings-card" id="security">
+    <div class="settings-head"><span class="settings-num">6</span><div><h2>Sign-in security<?= help_link('set-security', 'Security') ?></h2><p>Protects accounts when someone guesses passwords or leaves the computer.</p></div></div>
+    <?php if ($error && $errorSection === 'security'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
+    <form method="post">
+      <?= csrf_field() ?>
+      <input type="hidden" name="section" value="security">
+      <div class="settings-form-grid settings-cols-3">
+        <div>
+          <label class="form-label" for="session_timeout_minutes">Sign out a user who is idle for</label>
+          <select class="form-select" id="session_timeout_minutes" name="session_timeout_minutes" required>
+            <?php foreach ($sessionTimeoutOptions as $minutes): ?>
+              <option value="<?= $minutes ?>" <?= $sessionTimeoutMinutes === $minutes ? 'selected' : '' ?>><?= $minutes ?> minutes</option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <div>
+          <label class="form-label" for="max_failed_logins">Lock an account after</label>
+          <select class="form-select" id="max_failed_logins" name="max_failed_logins" required>
+            <?php foreach ($failedAttemptOptions as $attempts): ?>
+              <option value="<?= $attempts ?>" <?= $maxFailedLogins === $attempts ? 'selected' : '' ?>><?= $attempts ?> wrong passwords</option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <div>
+          <label class="form-label" for="lock_minutes">Keep it locked for</label>
+          <select class="form-select" id="lock_minutes" name="lock_minutes" required>
+            <?php foreach ($lockDurationOptions as $minutes): ?>
+              <option value="<?= $minutes ?>" <?= $lockMinutes === $minutes ? 'selected' : '' ?>><?= $minutes ?> <?= $minutes === 1 ? 'minute' : 'minutes' ?></option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+      </div>
+      <button class="btn btn-teal px-4 mt-3" type="submit">Save security settings</button>
+    </form>
+  </section>
+
+  <!-- 7 -->
+  <section class="card-box settings-card" id="retention">
+    <div class="settings-head"><span class="settings-num">7</span><div><h2>Old blotter records<?= help_link('set-retention', 'Blotter retention') ?></h2><p>Pending cases are never removed.</p></div></div>
+    <?php if ($error && $errorSection === 'retention'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
+    <form method="post" data-confirm-builder="retention" data-purge-count="<?= $purgeCount ?>">
+      <?= csrf_field() ?>
+      <input type="hidden" name="section" value="retention">
+      <div class="settings-form-grid">
+        <div>
+          <label class="form-label" for="retention_years">Keep settled, dismissed and closed cases for</label>
+          <div class="input-group">
+            <input class="form-control" type="number" min="1" max="50" id="retention_years" name="retention_years" value="<?= $retentionYears ?>">
+            <span class="input-group-text">years</span>
+          </div>
+        </div>
+        <div class="d-flex align-items-end">
+          <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" id="purge" name="purge" value="1" <?= $purgeCount ? '' : 'disabled' ?>>
+            <label class="form-check-label" for="purge"><?= $purgeCount ? 'Also remove the ' . $purgeCount . ' older closed case' . ($purgeCount === 1 ? '' : 's') . ' now' : 'No closed cases are older than this' ?></label>
+          </div>
+        </div>
+      </div>
+      <button class="btn btn-teal px-4 mt-3" type="submit">Save</button>
+    </form>
+  </section>
 </div>
+<script>
+// Signing officials: add and remove rows; live examples for the control number and ticket count
+(() => {
+  const rows = document.getElementById('signer-rows');
+  const bind = row => row.querySelector('.signer-remove').addEventListener('click', () => {
+    if (rows.children.length > 1) { row.remove(); } else { row.querySelectorAll('input').forEach(i => { i.value = ''; }); }
+  });
+  rows.querySelectorAll('.signer-row').forEach(bind);
+  document.getElementById('signer-add').addEventListener('click', () => {
+    const row = rows.firstElementChild.cloneNode(true);
+    row.querySelectorAll('input').forEach(i => { i.value = ''; });
+    rows.appendChild(row); bind(row); row.querySelector('input').focus();
+  });
+  const prefix = document.getElementById('control_prefix'), preview = document.getElementById('control-preview');
+  prefix.addEventListener('input', () => {
+    preview.textContent = (prefix.value.toUpperCase().replace(/[^A-Z0-9]/g, '') || 'PREFIX') + '-<?= date('Y') ?>-000001';
+  });
+  const price = document.getElementById('cash_ticket_price'), tickets = document.getElementById('ticket-preview');
+  price.addEventListener('input', () => { const p = parseInt(price.value, 10); tickets.textContent = p > 0 ? Math.floor(100 / p) : '—'; });
+})();
+</script>
 <script>
 // Popups before saving settings that are hard to undo
 (() => {
@@ -861,8 +992,11 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
     });
     ['fee_ordinance', 'control_prefix'].forEach(n => {
       const i = form.elements[n];
-      if (i && i.value.trim() !== i.defaultValue.trim()) changes.push([n === 'fee_ordinance' ? 'Revenue ordinance' : 'Control-number prefix', '', i.defaultValue || '(none)', i.value || '(none)']);
+      const norm = v => n === 'control_prefix' ? v.toUpperCase().replace(/[^A-Z0-9]/g, '') : v.trim();
+      if (i && norm(i.value) !== norm(i.defaultValue)) changes.push([n === 'fee_ordinance' ? 'Revenue ordinance' : 'Control-number prefix', '', norm(i.defaultValue) || '(none)', norm(i.value) || '(none)']);
     });
+    const tp = form.elements.cash_ticket_price;
+    if (tp && Number(tp.value) !== Number(tp.defaultValue)) changes.push(['Price of one cash ticket', '', peso(tp.defaultValue), peso(tp.value)]);
     const qr = form.elements.certificate_qr;
     if (qr && qr.checked !== qr.defaultChecked) changes.push(['QR code on certificates', '', qr.defaultChecked ? 'On' : 'Off', qr.checked ? 'On' : 'Off']);
     if (!changes.length) return null;
@@ -873,6 +1007,12 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
   B['backup-settings'] = form => {
     const p = form.elements.backup_passphrase;
     if (!p || p.value === '') return null;
+    const again = form.elements.backup_passphrase_confirm;
+    if (again && again.value !== p.value) {
+      again.setCustomValidity('The two passphrases are not the same.'); again.reportValidity();
+      again.addEventListener('input', () => again.setCustomValidity(''), { once: true });
+      return false;
+    }
     return { title: 'Set a new backup passphrase?', ok: 'Save passphrase',
       html: `<p>Backups made from now on are encrypted with the new passphrase.</p><div class="confirm-danger"><strong>Write it down now</strong> and keep it away from this computer. Without it, those backups cannot be restored. Older backups still need the old passphrase.</div>` };
   };

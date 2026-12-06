@@ -52,22 +52,23 @@ include __DIR__ . '/includes/layout_top.php';
       <article class="card-box help-step-card" id="set-barangay">
         <h3>Barangay information</h3>
         <ul>
-          <li><b>Barangay, municipality and province</b> print in the header of reports and certificates. The barangay list is available for Sulop.</li>
+          <li><b>Province, municipality and barangay</b> print in the header of reports and certificates. Choose the municipality first; the barangay list is available for Sulop.</li>
           <li><b>Punong Barangay</b> is required. The name prints under &ldquo;Noted by&rdquo; on every report.</li>
           <li><b>Secretary and treasurer</b> fill the <code>{{barangay_secretary}}</code> and <code>{{barangay_treasurer}}</code> placeholders.</li>
-          <li><b>Other signing officials</b>: one per line, written as <code>Name | Position</code>, for example <code>Juan Dela Cruz | Barangay Kagawad</code>. When printing, the secretary chooses the Punong Barangay or one of these.</li>
+          <li><b>Other officials who may sign</b>: press <b>+ Add an official</b> and type the name and position, for example Juan Dela Cruz, Barangay Kagawad. Press &times; to remove one. When printing, the secretary chooses the Punong Barangay or one of these.</li>
           <li><b>Logos</b>: the left logo (municipality) and right logo (barangay) print at the top of reports; the right logo also prints on certificates. PNG, JPEG or WebP, up to 2 MB each. A preview shows before you save. If a Word template has its own logos, the template is used.</li>
         </ul>
       </article>
       <article class="card-box help-step-card" id="set-fees">
-        <h3>Fee table and control number</h3>
+        <h3>Fees and receipts</h3>
         <ul>
           <li>Copy each fee from the barangay&rsquo;s revenue ordinance and type the ordinance number.</li>
-          <li><b>Issued</b>: only ticked types can be requested.</li>
+          <li><b>Offered</b>: only certificates switched on can be requested.</li>
           <li><b>Fee with a pending case</b>: charged when the resident is a party in a pending blotter case.</li>
-          <li><b>Speaks of conduct</b>: for these types (such as a clearance), a pending case is flagged so the signing official decides whether to sign.</li>
+          <li><b>About good conduct</b>: for these certificates (such as a clearance), a pending case is flagged so the signing official decides whether to sign.</li>
           <li>The secretary sees the suggested fee and can waive it only by choosing a reason. Every waiver is written to the audit log.</li>
-          <li><b>Control-number prefix</b>: certificates are numbered PREFIX-YEAR-000001, -000002, and so on. Tick <b>QR code</b> to print the control number as a QR code.</li>
+          <li><b>Control-number prefix</b>: certificates are numbered PREFIX-YEAR-000001, -000002, and so on; the example under the box changes as you type. Switch on <b>QR code</b> to print the control number as a QR code.</li>
+          <li><b>Price of one cash ticket</b>: the secretary then sees how many tickets a certificate needs.</li>
           <li>Before saving, a popup lists the old and new values. New requests use the new fees; requests already started keep their fee.</li>
         </ul>
       </article>
@@ -95,7 +96,7 @@ include __DIR__ . '/includes/layout_top.php';
           <li>Columns: <?= e(implode(', ', residents_import_columns())) ?>. Required: last_name, first_name, birthdate, sex and purok. Birthdate as YYYY-MM-DD, for example 1990-01-31.</li>
           <li>In Excel: File &rarr; Save As &rarr; <b>CSV UTF-8 (Comma delimited)</b>. Choose the file and press Import residents (up to 5 MB).</li>
         </ol>
-        <p>Residents already listed (same name and birthdate) are skipped. Tick <b>match-and-merge</b> when importing a newer DILG list: empty fields are filled, and different values or near-name matches are listed for the secretary to review. Rows with a problem are listed with their row number; fix them in Excel and import again.</p>
+        <p>Residents already listed (same name and birthdate) are skipped. Tick <b>This is an updated list</b> when importing a newer DILG list: empty fields are filled, and different values or near-name matches are listed for the secretary to review. Rows with a problem are listed with their row number; fix them in Excel and import again.</p>
       </article>
       <article class="card-box help-step-card" id="set-backup">
         <h3>Backup and restore</h3>
@@ -104,7 +105,7 @@ include __DIR__ . '/includes/layout_top.php';
           <li><b>Keep daily backups</b>: older daily backups are deleted; the last backup of each month is always kept.</li>
           <li><b>Saved on this computer</b>: press Browse to choose or create a folder. Backups already made stay in the old folder.</li>
           <li><b>Second copy folder</b>: a USB drive, or a folder inside OneDrive or Google Drive for a cloud copy. Copies there are always encrypted.</li>
-          <li><b>Backup passphrase</b> (at least 12 characters): encrypts the drive copies and downloads with AES-256. Write it down and give it to the custodian, kept apart from the computer. Without it, an encrypted backup cannot be restored.</li>
+          <li><b>Passphrase</b> (at least 12 characters, typed twice): locks the drive copies and downloads with AES-256. Write it down and give it to the custodian, kept apart from the computer. Without it, an encrypted backup cannot be restored.</li>
         </ul>
         <p>Each backup holds all records, the logos and the Word templates. On the Backup page, <b>Back up now</b> makes one at once and <b>Download</b> saves it as a file.</p>
         <p id="restore-backup"><b>Restoring</b> replaces all current data with the chosen backup; anything recorded after it is lost. Type RESTORE (and the passphrase for an encrypted backup), then confirm in the popup. A safety copy of the current data is saved first. Test a restore on another computer from time to time.</p>
@@ -124,8 +125,8 @@ include __DIR__ . '/includes/layout_top.php';
         <p>Settled, dismissed and closed cases are kept for the number of years in the barangay&rsquo;s records disposition schedule. Tick <b>Also remove</b> to delete older closed cases now; a popup shows how many will be removed. Pending cases are never removed. Every removal is written to the audit log and can be undone only by restoring a backup.</p>
       </article>
       <article class="card-box help-step-card" id="set-receipts">
-        <h3>Receipts</h3>
-        <p>Set the price of one cash ticket. The secretary then sees how many tickets a certificate needs. Each OR number and ticket can be recorded only once, and a resident with a pending blotter case always pays with an OR.</p>
+        <h3>Receipt rules</h3>
+        <p>The cash-ticket price is set under Fees and receipts. Each OR number and ticket can be recorded only once, and a resident with a pending blotter case always pays with an OR.</p>
       </article>
     </div>
   </section>

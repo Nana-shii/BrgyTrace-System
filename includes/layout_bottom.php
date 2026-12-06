@@ -111,6 +111,7 @@ window.BrgyConfirm = (() => {
     if (form.dataset.confirmBuilder) {
       const build = window.BrgyConfirmBuilders[form.dataset.confirmBuilder];
       o = build ? build(form, e.submitter) : null;
+      if (o === false) { e.preventDefault(); return; }   // the builder found a problem and showed it
       if (!o) return;
     } else {
       o = { title: form.dataset.confirmTitle, text: form.dataset.confirm, ok: form.dataset.confirmOk, tone: form.dataset.confirmTone };

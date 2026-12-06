@@ -2968,3 +2968,29 @@ a.t-stat:hover { border-color: var(--teal-soft); background: #f7fbfa; }
 .help-step-card:target { outline: 3px solid var(--teal); outline-offset: 2px; scroll-margin-top: 20px; }
 .help-guide-section { scroll-margin-top: 20px; }
 .help-placeholders summary { cursor: pointer; font-weight: 600; color: var(--teal); }
+
+/* ---------- Settings: numbered sections in setup order ---------- */
+.settings-nav { position: sticky; top: 8px; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; margin-bottom: 14px; }
+.settings-nav a { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px 5px 6px; border-radius: 999px;
+  color: var(--teal-dark); text-decoration: none; font-weight: 600; font-size: .88rem; border: 1px solid #dfe9e7; background: #fff; }
+.settings-nav a:hover { background: #eef6f4; border-color: var(--teal-soft); }
+.settings-nav a span { display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center;
+  border-radius: 50%; background: var(--teal); color: #fff; font-size: .75rem; }
+.settings-stack { display: flex; flex-direction: column; gap: 16px; max-width: 1100px; margin-inline: auto; }
+.settings-stack .settings-card { scroll-margin-top: 80px; }
+.settings-head { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 14px; }
+.settings-head h2 { margin: 0; }
+.settings-head p { margin: 2px 0 0; color: #5c6b68; font-size: .92rem; }
+.settings-num { flex: 0 0 auto; display: inline-flex; width: 34px; height: 34px; align-items: center; justify-content: center;
+  border-radius: 10px; background: var(--teal); color: #fff; font-weight: 800; }
+.settings-sub { font-size: .95rem; font-weight: 700; color: var(--teal-dark); margin: 18px 0 10px; padding-top: 14px; border-top: 1px solid #edf2f1; }
+.settings-head + form > .settings-sub:first-of-type, .settings-head + .alert + form > .settings-sub:first-of-type { border-top: 0; padding-top: 0; margin-top: 0; }
+.settings-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 900px) { .settings-cols-3 { grid-template-columns: minmax(0, 1fr); } }
+.signer-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; margin-bottom: 8px; }
+.fee-table th { font-size: .85rem; color: #344542; vertical-align: bottom; }
+.fee-table .th-sub { display: block; font-weight: 400; font-size: .75rem; color: #6b7775; }
+.fee-table .fee-input { max-width: 150px; }
+.settings-nav { top: 0; box-shadow: 0 6px 14px rgba(15, 90, 84, .08); max-width: 1100px; margin-inline: auto; background: #fff; }
+.settings-nav::before { content: ''; position: absolute; left: 0; right: 0; top: -12px; height: 12px; background: var(--bg, #f6f9f8); }
+.settings-nav { width: 100%; justify-content: center; }
