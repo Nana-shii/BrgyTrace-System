@@ -515,8 +515,7 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
 ?>
 <div class="settings-grid">
    <section class="card-box settings-card settings-card-wide" id="barangay-info">
-    <h2>Barangay information</h2>
-    <p class="small text-secondary">These details appear in the application and on printed certificates and reports.</p>
+    <h2>Barangay information<?= help_link('set-barangay', 'Barangay information') ?></h2>
     <?php if ($error && $errorSection === 'barangay'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
     <?php if (trim($barangay['punong_barangay']) === ''): ?>
       <div class="alert alert-warning py-2 small" role="alert">Enter the Punong Barangay name below. It is required for the &ldquo;Noted by&rdquo; line on printed reports.</div>
@@ -553,7 +552,6 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
         <div>
           <label class="form-label" for="barangay_punong_barangay">Punong Barangay <span class="text-danger">*</span></label>
           <input class="form-control" id="barangay_punong_barangay" name="barangay_punong_barangay" maxlength="100" value="<?= e($barangay['punong_barangay']) ?>" required>
-          <p class="form-text mb-0">Required. This name is printed under &ldquo;Noted by&rdquo; on every report.</p>
         </div>
         <div>
           <label class="form-label" for="barangay_secretary">Barangay Secretary</label>
@@ -566,7 +564,6 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
         <div class="settings-form-full">
           <label class="form-label" for="signing_officials">Other signing officials (one per line: Name | Position)</label>
           <textarea class="form-control" id="signing_officials" name="signing_officials" rows="3" maxlength="2000" placeholder="Juan Dela Cruz | Barangay Kagawad (Officer of the Day)"><?= e($barangay['signers']) ?></textarea>
-          <p class="form-text mb-0">The secretary chooses the signer when printing: the Punong Barangay or one of these officials.</p>
         </div>
 
       </div>
@@ -583,34 +580,30 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
               <?php endif; ?>
             </div>
             <input class="form-control" type="file" id="<?= e($field) ?>" name="<?= e($field) ?>" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp">
-            <p class="form-text mb-0">Optional. PNG, JPEG, or WebP; maximum 2 MB.</p>
           </div>
         <?php endforeach; ?>
       </div>
-      <p class="form-text settings-logo-note">The left municipality logo and right barangay logo print on reports. <a href="help.php#barangay-info">More in Help</a></p>
+      <p class="form-text settings-logo-note">Optional. PNG, JPEG or WebP, up to 2 MB each.</p>
       <button class="btn btn-teal px-4 mt-2" type="submit">Save information</button>
     </form>
     </section>
      <section class="card-box settings-card" id="backups">
-    <h2>Backup</h2>
-    <p class="small text-secondary">Every day at the time below, the system saves a backup of all records, logos and certificate templates. The Backup page shows the files, lets you download them and restore.</p>
+    <h2>Backup<?= help_link('set-backup', 'Backup') ?></h2>
     <?php if ($error && $errorSection === 'backups'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
     <?php
       $driveStatus = app_setting($pdo, 'backup_drive_status', 'Not set up');
     ?>
-    <form method="post">
+    <form method="post" data-confirm-builder="backup-settings">
       <?= csrf_field() ?>
       <input type="hidden" name="section" value="backups">
       <div class="settings-form-grid">
         <div>
           <label class="form-label" for="backup_time">Daily backup time</label>
           <input class="form-control" type="time" id="backup_time" name="backup_time" value="<?= e($backupTime) ?>" required>
-          <p class="form-text mb-0">Pick a time when the computer is on.</p>
         </div>
         <div>
           <label class="form-label" for="backup_keep_daily">Keep daily backups (days)</label>
           <input class="form-control" type="number" id="backup_keep_daily" name="backup_keep_daily" min="1" max="90" step="1" value="<?= (int)$backupKeep ?>" required>
-          <p class="form-text mb-0">Older ones are deleted. One per month is always kept.</p>
         </div>
         <div class="settings-form-full">
           <label class="form-label" for="backup_main_folder">Saved on this computer</label>
@@ -618,7 +611,6 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
             <input class="form-control" id="backup_main_folder" name="backup_main_folder" maxlength="200" value="<?= e(local_backup_directory()) ?>">
             <button class="btn btn-outline-teal" type="button" data-browse="backup_main_folder">Browse</button>
           </div>
-          <p class="form-text mb-0">Click Browse to pick a folder or make a new one. Backups already made stay in the old folder.</p>
         </div>
         <div class="settings-form-full">
           <label class="form-label" for="backup_drive_folder">Second copy folder (optional)</label>
@@ -626,22 +618,20 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
             <input class="form-control" id="backup_drive_folder" name="backup_drive_folder" maxlength="200" value="<?= e($backupDrive) ?>" placeholder="E:\BrgyTraceBackups">
             <button class="btn btn-outline-teal" type="button" data-browse="backup_drive_folder">Browse</button>
           </div>
-          <p class="form-text mb-0">Every backup is also copied here. Use a folder on a USB drive, or a folder inside OneDrive or Google Drive to get a cloud copy.
-            Status: <span class="pill <?= $driveStatus === 'Saved' ? 'pill-green' : ($driveStatus === 'Not set up' ? 'pill-grey' : 'pill-amber') ?>"><?= e($driveStatus) ?></span></p>
+          <p class="form-text mb-0">Status: <span class="pill <?= $driveStatus === 'Saved' ? 'pill-green' : ($driveStatus === 'Not set up' ? 'pill-grey' : 'pill-amber') ?>"><?= e($driveStatus) ?></span></p>
         </div>
       </div>
       <div class="mt-3">
         <label class="form-label" for="backup_passphrase">Backup passphrase (AES-256 encryption)</label>
         <input class="form-control" type="password" id="backup_passphrase" name="backup_passphrase" minlength="12" autocomplete="new-password" placeholder="<?= app_setting($pdo, 'backup_passphrase', '') !== '' ? 'Set — leave blank to keep it' : 'Not set — copies to the drive are not made' ?>">
-        <p class="form-text mb-0">Copies on the drive and downloaded backups are encrypted with this passphrase. Write it down and give it to the custodian named in the continuity plan, kept apart from the drive. Without it an encrypted backup cannot be restored. A cloud copy is off by default and may be used only for encrypted copies with the Punong Barangay's written approval.</p>
+        <p class="form-text mb-0 text-danger">Write it down and keep it away from this computer. Without it, encrypted backups cannot be restored.</p>
       </div>
       <button class="btn btn-teal px-4 mt-3" type="submit">Save backup settings</button>
       <a class="btn btn-outline-teal mt-3" href="backup.php">Open Backup page</a>
     </form>
   </section>
   <section class="card-box settings-card">
-    <h2>Security</h2>
-    <p class="small text-secondary">Set the session timeout and account lock protection.</p>
+    <h2>Security<?= help_link('set-security', 'Security') ?></h2>
     <?php if ($error && $errorSection === 'security'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
     <form method="post">
       <?= csrf_field() ?>
@@ -672,16 +662,14 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
           </select>
         </div>
       </div>
-      <p class="form-text mt-2">Attempts are counted per username over the selected lock window. A successful sign-in clears that username’s failed-attempt count.</p>
       <button class="btn btn-teal px-4 mt-3" type="submit">Save security settings</button>
     </form>
   </section>
 
   <section class="card-box settings-card settings-card-wide" id="fees">
-    <h2>Fee table and control number</h2>
-    <p class="small text-secondary">Enter the fees from the barangay's revenue ordinance. The secretary sees the suggested fee and can waive it only with a reason. Only the types turned on can be issued.</p>
+    <h2>Fee table and control number<?= help_link('set-fees', 'Fee table') ?></h2>
     <?php if ($error && $errorSection === 'fees'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
-    <form method="post">
+    <form method="post" data-confirm-builder="fee-table">
       <?= csrf_field() ?>
       <input type="hidden" name="section" value="fees">
       <label class="form-label" for="fee_ordinance">Revenue ordinance</label>
@@ -719,7 +707,7 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
     </form>
   </section>
   <section class="card-box settings-card" id="retention">
-    <h2>Blotter retention</h2>
+    <h2>Blotter retention<?= help_link('set-retention', 'Blotter retention') ?></h2>
     <?php
       $retentionYears = (int)app_setting($pdo, 'blotter_retention_years', '5');
       $openListSql = "'" . implode("','", BLOTTER_OPEN_STAGES) . "'";
@@ -727,9 +715,8 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
       $purgeCount->execute([date('Y-m-d', strtotime('-' . $retentionYears . ' years'))]);
       $purgeCount = (int)$purgeCount->fetchColumn();
     ?>
-    <p class="small text-secondary">Settled, dismissed and closed cases are kept for the years set by the barangay's records disposition schedule, then removed. Every removal is written to the audit log.</p>
     <?php if ($error && $errorSection === 'retention'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
-    <form method="post" onsubmit="return !this.purge || !this.purge.checked || confirm('Remove the closed cases older than the retention period? This cannot be undone except by restoring a backup.')">
+    <form method="post" data-confirm-builder="retention" data-purge-count="<?= $purgeCount ?>">
       <?= csrf_field() ?>
       <input type="hidden" name="section" value="retention">
       <label class="form-label" for="retention_years">Keep closed cases (years)</label>
@@ -742,8 +729,7 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
     </form>
   </section>
   <section class="card-box settings-card" id="receipts">
-    <h2>Receipts</h2>
-<p class="small text-secondary">Set the price of one cash ticket. A ₱100 certificate is <?= (int)floor(100 / $cashTicketPrice) ?> tickets.</p>
+    <h2>Receipts<?= help_link('set-receipts', 'Receipts') ?></h2>
     <?php if ($error && $errorSection === 'receipts'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
     <form method="post">
       <?= csrf_field() ?>
@@ -751,14 +737,13 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
       <div>
         <label class="form-label" for="cash_ticket_price">Price of one cash ticket (PHP)</label>
         <input class="form-control" id="cash_ticket_price" name="cash_ticket_price" type="number" min="1" max="1000" step="1" value="<?= (int)$cashTicketPrice ?>" required>
+        <p class="form-text mb-0">A ₱100 certificate is <?= (int)floor(100 / $cashTicketPrice) ?> tickets.</p>
       </div>
-    <p class="form-text mt-2">Each receipt can be used only once. A resident with a blotter case always gets an OR.</p>
       <button class="btn btn-teal px-4 mt-3" type="submit">Save receipt settings</button>
     </form>
   </section>
   <section class="card-box settings-card" id="resident-import">
-    <h2>Residents list (CSV)</h2>
-    <p class="small text-secondary">Upload the barangay's Excel residents list saved as CSV. The residents then show on the secretary's Residents and Issue certificate screens.</p>
+    <h2>Residents list (CSV)<?= help_link('set-residents', 'Residents list') ?></h2>
     <?php if ($error && $errorSection === 'residents'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
     <?php if ($importProblems): ?>
       <div class="alert alert-warning py-2 small settings-import-problems">
@@ -783,16 +768,10 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
         <a class="btn btn-outline-teal" href="settings.php?download=residents_template">Download CSV template</a>
       </div>
     </form>
-    <ul class="small text-secondary settings-import-notes">
-      <li>Columns: <?= e(implode(', ', residents_import_columns())) ?>.</li>
-      <li>Required: last_name, first_name, birthdate, sex, purok. Birthdate as YYYY-MM-DD (for example 1990-01-31).</li>
-      <li>In Excel: File → Save As → CSV UTF-8 (Comma delimited).</li>
-      <li>Residents in the list now: <strong><?= number_format($residentCount) ?></strong>.</li>
-    </ul>
+    <p class="small text-secondary mt-3 mb-0">Residents in the list now: <strong><?= number_format($residentCount) ?></strong></p>
   </section>
     <section class="card-box settings-card settings-card-wide">
-    <h2>Certificate templates</h2>
-    <p class="small text-secondary">Upload as many Word templates as needed and assign each one to a certificate type. Each DOCX file can be up to 10 MB.</p>
+    <h2>Certificate templates<?= help_link('set-templates', 'Certificate templates') ?></h2>
     <?php if ($error && $errorSection === 'templates'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
     <form method="post" enctype="multipart/form-data" class="certificate-template-upload">
       <?= csrf_field() ?>
@@ -820,13 +799,7 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
           </div>
         </div>
       </div>
-      <p class="template-placeholder-help">
-        Add placeholders in Word wherever certificate details should appear. Keep each placeholder together without applying different formatting to part of it:
-        <?php foreach ($templatePlaceholders as $placeholder => $label): ?>
-          <code title="<?= e($label) ?>">{{<?= e($placeholder) ?>}}</code>
-        <?php endforeach; ?>
-      </p>
-      <p class="form-text">Paragraphs, tables, basic text formatting, page breaks, and inline PNG/JPEG/GIF images are supported. Advanced Word layouts may differ, so review the editable certificate before printing.</p>
+      <p class="form-text">A .docx file up to 10 MB. Type placeholders such as <code>{{resident_name}}</code> where the details go. <a href="help.php#set-templates">See all placeholders</a></p>
       <button class="btn btn-teal px-4 mt-2" type="submit">Upload template</button>
     </form>
 
@@ -852,7 +825,7 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
             <?php if ((int)$template['usage_count'] > 0): ?>
               <span class="small text-secondary">Used by <?= (int)$template['usage_count'] ?> certificate<?= (int)$template['usage_count'] === 1 ? '' : 's' ?></span>
             <?php else: ?>
-              <form method="post" class="certificate-template-delete" onsubmit="return confirm('Remove this unused template?')">
+              <form method="post" class="certificate-template-delete" data-confirm="Remove the template “<?= e($template['template_name']) ?>”? It has not been used by any certificate." data-confirm-title="Remove template?" data-confirm-ok="Remove" data-confirm-tone="danger">
                 <?= csrf_field() ?>
                 <input type="hidden" name="section" value="templates">
                 <input type="hidden" name="template_action" value="delete">
@@ -866,6 +839,51 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
     </div>
   </section>
 </div>
+<script>
+// Popups before saving settings that are hard to undo
+(() => {
+  const B = window.BrgyConfirmBuilders = window.BrgyConfirmBuilders || {};
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const peso = v => '₱' + Number(v || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  B['fee-table'] = form => {
+    const changes = [];
+    form.querySelectorAll('tbody tr').forEach(tr => {
+      const type = tr.cells[0].textContent.trim();
+      tr.querySelectorAll('input').forEach(input => {
+        const what = input.name.startsWith('fee_regular') ? 'Fee' : input.name.startsWith('fee_pending') ? 'Fee with a pending case'
+          : input.name.startsWith('fee_enabled') ? 'Issued' : 'Speaks of conduct';
+        if (input.type === 'checkbox') {
+          if (input.checked !== input.defaultChecked) changes.push([type, what, input.defaultChecked ? 'Yes' : 'No', input.checked ? 'Yes' : 'No']);
+        } else if (Number(input.value) !== Number(input.defaultValue)) {
+          changes.push([type, what, peso(input.defaultValue), peso(input.value)]);
+        }
+      });
+    });
+    ['fee_ordinance', 'control_prefix'].forEach(n => {
+      const i = form.elements[n];
+      if (i && i.value.trim() !== i.defaultValue.trim()) changes.push([n === 'fee_ordinance' ? 'Revenue ordinance' : 'Control-number prefix', '', i.defaultValue || '(none)', i.value || '(none)']);
+    });
+    const qr = form.elements.certificate_qr;
+    if (qr && qr.checked !== qr.defaultChecked) changes.push(['QR code on certificates', '', qr.defaultChecked ? 'On' : 'Off', qr.checked ? 'On' : 'Off']);
+    if (!changes.length) return null;
+    const rows = changes.map(([a, b, o, n]) => `<tr><th>${esc(a)}${b ? '<br><span class="fw-normal">' + esc(b) + '</span>' : ''}</th><td><span class="confirm-change-old">${esc(o)}</span> → ${esc(n)}</td></tr>`).join('');
+    return { title: 'Save these fee changes?', ok: 'Save fee table',
+      html: `<table class="confirm-summary">${rows}</table><div class="confirm-warn">New requests use the new values. Certificates already requested keep their fee. Check that the values match the revenue ordinance.</div>` };
+  };
+  B['backup-settings'] = form => {
+    const p = form.elements.backup_passphrase;
+    if (!p || p.value === '') return null;
+    return { title: 'Set a new backup passphrase?', ok: 'Save passphrase',
+      html: `<p>Backups made from now on are encrypted with the new passphrase.</p><div class="confirm-danger"><strong>Write it down now</strong> and keep it away from this computer. Without it, those backups cannot be restored. Older backups still need the old passphrase.</div>` };
+  };
+  B['retention'] = form => {
+    if (!form.elements.purge || !form.elements.purge.checked) return null;
+    const n = form.dataset.purgeCount;
+    return { title: 'Remove old blotter cases?', ok: 'Remove ' + n + ' case' + (n === '1' ? '' : 's'), tone: 'danger',
+      html: `<p>This permanently removes <strong>${esc(n)}</strong> settled, dismissed or closed case${n === '1' ? '' : 's'} older than ${esc(form.elements.retention_years.value)} years.</p><div class="confirm-danger">This cannot be undone, except by restoring a backup. The removal is written to the audit log.</div>` };
+  };
+})();
+</script>
 <div id="folder-picker" hidden style="position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:16px;">
   <div role="dialog" aria-modal="true" aria-labelledby="fp-title" style="background:#fff;border-radius:14px;width:100%;max-width:520px;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.25);">
     <div style="padding:16px 20px 8px;"><h2 id="fp-title" class="h5 mb-1">Choose a folder</h2>

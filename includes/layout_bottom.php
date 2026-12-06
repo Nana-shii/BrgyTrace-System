@@ -33,6 +33,97 @@
 </script>
 <?php endif; ?>
 <script src="assets/vendor/bootstrap.bundle.min.js"></script>
+<div class="modal fade" id="confirm-modal" tabindex="-1" aria-labelledby="confirm-modal-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content confirm-modal">
+      <div class="modal-header">
+        <h2 class="modal-title h5" id="confirm-modal-title">Please confirm</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cancel"></button>
+      </div>
+      <div class="modal-body">
+        <div id="confirm-modal-body"></div>
+        <div id="confirm-modal-input" class="mt-3" hidden>
+          <label class="form-label" for="confirm-modal-field" id="confirm-modal-label"></label>
+          <textarea class="form-control" id="confirm-modal-field" rows="2" maxlength="255"></textarea>
+          <div class="invalid-feedback">Please fill this in.</div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-teal" data-bs-dismiss="modal" id="confirm-modal-cancel">Cancel</button>
+        <button type="button" class="btn btn-teal" id="confirm-modal-ok">Continue</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+// Confirmation popup for actions that are hard to undo.
+//   <form data-confirm="Text" data-confirm-title="..." data-confirm-ok="..." data-confirm-tone="danger">
+//   <form data-confirm-builder="name">  with window.BrgyConfirmBuilders[name] = (form, submitter) => options or null
+//   BrgyConfirm.ask({ title, text or html, ok, tone, input: { label } })  resolves to null (cancelled) or the typed text ('' without input)
+window.BrgyConfirmBuilders = window.BrgyConfirmBuilders || {};
+window.BrgyConfirm = (() => {
+  const el = document.getElementById('confirm-modal');
+  if (!el || !window.bootstrap) return null;
+  const modal = bootstrap.Modal.getOrCreateInstance(el);
+  const title = document.getElementById('confirm-modal-title');
+  const body = document.getElementById('confirm-modal-body');
+  const inputBox = document.getElementById('confirm-modal-input');
+  const inputLabel = document.getElementById('confirm-modal-label');
+  const field = document.getElementById('confirm-modal-field');
+  const ok = document.getElementById('confirm-modal-ok');
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let pending = null;
+  function ask(o) {
+    return new Promise(resolve => {
+      title.textContent = o.title || 'Please confirm';
+      if (o.html !== undefined) { body.innerHTML = o.html; } else { body.textContent = o.text || ''; }
+      inputBox.hidden = !o.input;
+      field.value = ''; field.classList.remove('is-invalid');
+      if (o.input) { inputLabel.textContent = o.input.label || ''; }
+      ok.textContent = o.ok || 'Continue';
+      document.getElementById('confirm-modal-cancel').textContent = o.cancel || 'Cancel';
+      ok.className = 'btn ' + (o.tone === 'danger' ? 'btn-danger' : 'btn-teal');
+      pending = { resolve, result: null, input: !!o.input };
+      el.addEventListener('hidden.bs.modal', () => { const p = pending; pending = null; if (p) p.resolve(p.result); }, { once: true });
+      modal.show();
+      if (o.input) { el.addEventListener('shown.bs.modal', () => field.focus(), { once: true }); }
+    });
+  }
+  ok.addEventListener('click', () => {
+    if (!pending) return;
+    if (pending.input) {
+      const v = field.value.trim();
+      if (!v) { field.classList.add('is-invalid'); field.focus(); return; }
+      pending.result = v;
+    } else {
+      pending.result = '';
+    }
+    const p = pending; pending = null;
+    modal.hide();
+    p.resolve(p.result);
+  });
+  document.addEventListener('submit', async e => {
+    const form = e.target;
+    if (e.defaultPrevented || !(form instanceof HTMLFormElement)) return;
+    if (!form.hasAttribute('data-confirm') && !form.hasAttribute('data-confirm-builder')) return;
+    if (form.dataset.confirmed === '1') { delete form.dataset.confirmed; return; }
+    let o;
+    if (form.dataset.confirmBuilder) {
+      const build = window.BrgyConfirmBuilders[form.dataset.confirmBuilder];
+      o = build ? build(form, e.submitter) : null;
+      if (!o) return;
+    } else {
+      o = { title: form.dataset.confirmTitle, text: form.dataset.confirm, ok: form.dataset.confirmOk, tone: form.dataset.confirmTone };
+    }
+    e.preventDefault();
+    const submitter = e.submitter && e.submitter.form === form ? e.submitter : null;
+    if (await ask(o) === null) return;
+    form.dataset.confirmed = '1';
+    submitter ? form.requestSubmit(submitter) : form.requestSubmit();
+  });
+  return { ask, esc };
+})();
+</script>
 <script>
 // Eye icon on every password box: click to show or hide what was typed.
 (() => {

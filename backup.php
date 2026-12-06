@@ -90,7 +90,7 @@ include __DIR__ . '/includes/layout_top.php';
       <button class="btn btn-teal px-4 bk-now" type="submit"><?= icon('backup') ?>Back up now</button>
     </form>
   </div>
- <p class="small text-secondary bk-help">Restoring replaces the current data; a safety copy is saved first. <a href="help.php#backup">How backups work</a> &middot; <a href="help.php#restore-backup">Read before restoring</a></p>
+ <p class="small text-secondary bk-help"><a href="help.php#set-backup">How backups and restore work</a></p>
 
   <div class="bk-count">Backup files <span>&middot; <?= count($files) ?> file<?= count($files) === 1 ? '' : 's' ?></span></div>
   <div class="table-responsive">
@@ -117,7 +117,8 @@ include __DIR__ . '/includes/layout_top.php';
                 <input type="hidden" name="file" value="<?= e($file['name']) ?>">
                 <button class="btn btn-sm btn-outline-teal" type="submit">Download</button>
               </form>
-              <form method="post" class="backup-restore-form" onsubmit="return confirm('Restoring replaces the current data with this backup. Continue?')">
+              <form method="post" class="backup-restore-form" data-confirm-title="Restore this backup?" data-confirm-ok="Restore" data-confirm-tone="danger"
+                    data-confirm="All current records will be replaced with the backup from <?= e(date('M j, Y, g:i A', $file['time'])) ?>. Anything recorded after that time will be lost. A safety copy of the current data is saved first.">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="restore">
                 <input type="hidden" name="file" value="<?= e($file['name']) ?>">

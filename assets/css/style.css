@@ -2948,3 +2948,23 @@ a.t-stat:hover { border-color: var(--teal-soft); background: #f7fbfa; }
 .t-totals td { font-weight: 600; border-top: 0; }
 .t-totals tr.t-grand td { font-weight: 800; font-size: 1.05rem; border-top: 2px solid var(--teal); }
 @media print { .t-stats { grid-template-columns: repeat(4, 1fr); } a.t-stat { pointer-events: none; } }
+
+/* ---------- Help links and confirmation popup ---------- */
+.help-link { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-left: 8px;
+  border-radius: 50%; border: 1.5px solid var(--teal); color: var(--teal); font-size: .8rem; font-weight: 700;
+  text-decoration: none; vertical-align: middle; line-height: 1; }
+.help-link:hover, .help-link:focus-visible { background: var(--teal); color: #fff; }
+.confirm-modal { border: 0; border-radius: 16px; border-top: 5px solid var(--teal); }
+.confirm-modal .modal-header { border-bottom: 0; padding-bottom: 0; }
+.confirm-modal .modal-footer { border-top: 0; }
+.confirm-summary { width: 100%; margin: 8px 0 4px; border-collapse: collapse; }
+.confirm-summary th { width: 38%; padding: 6px 8px 6px 0; color: #5c6b68; font-weight: 600; font-size: .9rem; vertical-align: top; }
+.confirm-summary td { padding: 6px 0; font-weight: 600; }
+.confirm-summary tr + tr th, .confirm-summary tr + tr td { border-top: 1px solid #edf2f1; }
+.confirm-warn { margin-top: 10px; padding: 8px 12px; border-radius: 10px; background: #fff4e0; color: #7a5200; font-size: .9rem; }
+.confirm-danger { margin-top: 10px; padding: 8px 12px; border-radius: 10px; background: #fdeaea; color: #8a1f1f; font-size: .9rem; }
+.confirm-change-old { color: #8a8f8d; text-decoration: line-through; }
+.help-toc { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 20px; }
+.help-step-card:target { outline: 3px solid var(--teal); outline-offset: 2px; scroll-margin-top: 20px; }
+.help-guide-section { scroll-margin-top: 20px; }
+.help-placeholders summary { cursor: pointer; font-weight: 600; color: var(--teal); }

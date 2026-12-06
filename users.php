@@ -145,12 +145,12 @@ include __DIR__ . '/includes/layout_top.php';
 ?>
 <div class="card-box mb-3">
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-    <h2 class="mb-0">User accounts</h2>
+    <h2 class="mb-0">User accounts<?= help_link('accounts', 'User accounts') ?></h2>
     <?php if (!$showForm || $isEditing): ?>
       <a class="btn btn-teal px-3" href="users.php?add=1#user-form">+ Add user</a>
     <?php endif; ?>
   </div>
-  <p class="text-secondary small mb-3">One account per person, under the person’s real name. Accounts are disabled, never deleted, so the audit log keeps showing who did each action.</p>
+  <p class="text-secondary small mb-3">One account per person, under the person’s real name.</p>
   <div class="table-responsive">
     <table class="table-b users-table">
       <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Last sign-in</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
@@ -180,7 +180,7 @@ include __DIR__ . '/includes/layout_top.php';
                 <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="enable"><input type="hidden" name="id" value="<?= (int)$account['id'] ?>">
                   <button class="btn btn-sm btn-teal">Enable</button></form>
               <?php elseif (!$isSelf): ?>
-                <form method="post" onsubmit="return confirm('Disable <?= e($account['username']) ?>? They will not be able to sign in. Their records stay in the system.');"><?= csrf_field() ?><input type="hidden" name="action" value="disable"><input type="hidden" name="id" value="<?= (int)$account['id'] ?>">
+                <form method="post" data-confirm-title="Disable this account?" data-confirm-ok="Disable" data-confirm-tone="danger" data-confirm="<?= e($account['full_name'] . ' (' . $account['username'] . ')') ?> will not be able to sign in. Their records and audit-log entries stay in the system. You can enable the account again later."><?= csrf_field() ?><input type="hidden" name="action" value="disable"><input type="hidden" name="id" value="<?= (int)$account['id'] ?>">
                   <button class="btn btn-sm btn-outline-danger">Disable</button></form>
               <?php else: ?>
                 <span class="btn btn-sm invisible" aria-hidden="true">Disable</span>

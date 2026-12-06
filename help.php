@@ -1,185 +1,283 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/certificate_templates.php';
+require_once __DIR__ . '/includes/residents_import.php';
 require_login();
-$isAdmin = current_user()['role'] === 'admin';
+$role = current_user()['role'];
 $page_title = 'How to use BrgyTrace'; $page_sub = 'Support'; $active = 'help';
 include __DIR__ . '/includes/layout_top.php';
 ?>
-<?php if ($isAdmin): ?>
 <div class="help-guide">
-  <section class="help-guide-section">
-    <h2>Administrator process</h2>
-    <p>Set up access, confirm barangay details, and keep the system protected.</p>
+<?php if ($role === 'admin'): ?>
+  <nav class="card-box help-toc">
+    <strong>On this page:</strong>
+    <a href="#admin-steps">Setting up</a> · <a href="#settings-guide">Settings, section by section</a> · <a href="#accounts">User accounts</a> · <a href="#oversight">Reports and audit log</a>
+  </nav>
+
+  <section class="help-guide-section" id="admin-steps">
+    <h2>Setting up BrgyTrace</h2>
+    <p>Do these once, in this order, before the secretary starts issuing certificates.</p>
     <div class="help-guide-grid">
       <article class="card-box help-step-card">
-        <h3><span class="help-step-number">1</span>Review system status</h3>
-        <p>Check recent sign-ins, locked accounts, resident totals, and system checks when you open the dashboard.</p>
-        <a href="dashboard.php">Open the Dashboard &rarr;</a>
-      </article>
-      <article class="card-box help-step-card" id="barangay-info">
-        <h3><span class="help-step-number">2</span>Set up barangay information</h3>
-        <p>In Settings, choose the barangay and municipality, check the province, and enter the Punong Barangay. You can also upload a left logo (municipality), a right logo (barangay) and a watermark seal. Use PNG, JPEG or WebP files up to 2 MB each; a preview shows before you save.</p>
-    <p>Both logos print at the top of printed reports, and the right logo also prints on certificates. The watermark is saved but is not printed yet. If a Word template already has its own logos, the Word file is used for that part.</p>
-        <a href="settings.php">Open Settings &rarr;</a>
+        <h3><span class="help-step-number">1</span>Barangay information and officers</h3>
+        <p>Enter the Punong Barangay, secretary, treasurer and other signing officials, and upload the logos. <a href="#set-barangay">Details</a></p>
       </article>
       <article class="card-box help-step-card">
-        <h3><span class="help-step-number">3</span>Manage staff accounts</h3>
-        <p>Create or update Administrator and Secretary accounts. Secretaries handle certificate requests. Keep at least one Administrator account and use strong initial passwords.</p>
-        <p>A locked account shows as Locked in the list. It unlocks by itself after the lock time, or you can edit the user and set a new password to unlock it now.</p>
-        <a href="users.php">Manage Users &rarr;</a>
-      </article>
-      <article class="card-box help-step-card" id="import-residents">
-        <h3><span class="help-step-number">4</span>Import the residents list</h3>
-        <ol>
-          <li>In Settings, open Residents list (CSV) and choose Download CSV template.</li>
-          <li>Fill it in Excel. Required columns: last_name, first_name, birthdate (YYYY-MM-DD, for example 1990-01-31), sex (Male or Female) and purok. An empty civil_status becomes Single.</li>
-          <li>Save it as CSV UTF-8 (File &rarr; Save As &rarr; CSV UTF-8, Comma delimited), choose the file and press Import residents.</li>
-        </ol>
-        <p>New residents are added. People who are already listed (same name and birthdate) are skipped, or updated if you tick the update box. Rows with a problem are skipped and listed with the row number and the reason; fix them in Excel and import again. The file can be up to 5 MB. Imported residents show right away on the Secretary&rsquo;s Residents and Issue certificate screens.</p>
-        <a href="settings.php#resident-import">Open Residents list (CSV) &rarr;</a>
-      </article>
-      <article class="card-box help-step-card" id="security">
-        <h3><span class="help-step-number">5</span>Security and sign-in</h3>
-        <p>In Settings &rarr; Security choose how many minutes of inactivity sign a user out, how many wrong passwords lock an account, and how long the lock lasts. The sign-in page uses the saved values right away and shows the limit under the form.</p>
-        <ul>
-          <li>After a wrong password, the sign-in page shows how many attempts are left.</li>
-          <li>A locked account shows the minutes left before it can try again.</li>
-          <li>A username that does not exist shows &ldquo;Username not found&rdquo; and is not counted.</li>
-          <li>A user who is inactive for the chosen time is signed out automatically, and the sign-in page says so.</li>
-          <li>The eye icon in the password box shows or hides the password.</li>
-        </ul>
-        <a href="settings.php">Review Security settings &rarr;</a>
-      </article>
-      <article class="card-box help-step-card" id="backup">
-        <h3><span class="help-step-number">6</span>Back up and restore</h3>
-        <p>In Settings &rarr; Backup choose the daily backup time, how many days of daily backups to keep, the folder on this computer (use Browse to pick or create one) and an optional second copy folder. A USB drive works, and so does a folder inside OneDrive or Google Drive, which gives you a cloud copy through the sync program.</p>
-        <p>Each backup contains all records plus the logos and Word templates. One backup per month is also kept, the latest of that month. Daily backups older than the days you chose are deleted.</p>
-        <p>A backup starts by itself the first time anyone signs in after the daily time, if today&rsquo;s is not done yet. To run it even when nobody signs in, create a Windows Task Scheduler task. Open Command Prompt and run this, replacing YOUR-FOLDER with the project folder name:</p>
-        <p><code>schtasks /Create /TN "BrgyTrace Backup" /SC MINUTE /MO 30 /TR "\"C:\xampp\php\php.exe\" \"C:\xampp\htdocs\YOUR-FOLDER\backup_cron.php\"" /F</code></p>
-        <p>The computer and XAMPP&rsquo;s MySQL must be running at that time. The task only makes a backup when one is due.</p>
-        <p>On the Backup and download page, Back up now makes a backup immediately, Download saves any backup as a .zip you can keep on a USB stick, and Restore brings an old backup back.</p>
-        <p id="restore-backup"><strong>Before restoring a backup:</strong> restoring replaces the current data with the chosen backup and restores its logos and templates. Anything entered after that backup is lost. You must type RESTORE and confirm. A safety copy of the current data is saved first. Test a restore on a separate computer from time to time.</p>
-        <a href="backup.php">Open Backup and download &rarr;</a>
+        <h3><span class="help-step-number">2</span>Fee table</h3>
+        <p>Copy the fees from the barangay&rsquo;s revenue ordinance. <a href="#set-fees">Details</a></p>
       </article>
       <article class="card-box help-step-card">
-        <h3><span class="help-step-number">7</span>Upload certificate templates</h3>
-        <p>In Settings, open Certificate templates, enter a name, choose the matching certificate type, and upload a Word .docx file. You can upload as many templates as needed; each file can be up to 10 MB.</p>
-        <p>Put supported placeholders in the document, such as <code>{{resident_name}}</code>, <code>{{purpose}}</code>, <code>{{issue_date}}</code>, <code>{{reference_number}}</code>, and <code>{{barangay_name}}</code>. Keep each placeholder together in one piece of text. Paragraphs, tables, basic text formatting, page breaks, and inline PNG/JPEG/GIF images are supported; advanced Word layouts may look different.</p>
-        <p>A template used by a certificate cannot be removed.</p>
-        <a href="settings.php#certificate-templates">Manage Certificate templates &rarr;</a>
+        <h3><span class="help-step-number">3</span>Certificate templates</h3>
+        <p>Upload one Word template for every certificate type that is issued. <a href="#set-templates">Details</a></p>
+      </article>
+      <article class="card-box help-step-card">
+        <h3><span class="help-step-number">4</span>Residents list</h3>
+        <p>Import the barangay&rsquo;s resident list so the secretary does not type it. <a href="#set-residents">Details</a></p>
+      </article>
+      <article class="card-box help-step-card">
+        <h3><span class="help-step-number">5</span>Backup and passphrase</h3>
+        <p>Choose the backup time and folders and set the backup passphrase. <a href="#set-backup">Details</a></p>
+      </article>
+      <article class="card-box help-step-card">
+        <h3><span class="help-step-number">6</span>User accounts</h3>
+        <p>Create one account for each person and change the sample passwords. <a href="#accounts">Details</a></p>
       </article>
     </div>
   </section>
 
-  <section class="help-guide-section">
-    <h2>Records and oversight</h2>
-    <p>Keep resident information accurate and review important system activity.</p>
+  <section class="help-guide-section" id="settings-guide">
+    <h2>Settings, section by section</h2>
+    <p>Each section in Settings has a <span class="help-link" aria-hidden="true">?</span> button that opens its part below.</p>
+    <div class="help-guide-grid">
+      <article class="card-box help-step-card" id="set-barangay">
+        <h3>Barangay information</h3>
+        <ul>
+          <li><b>Barangay, municipality and province</b> print in the header of reports and certificates. The barangay list is available for Sulop.</li>
+          <li><b>Punong Barangay</b> is required. The name prints under &ldquo;Noted by&rdquo; on every report.</li>
+          <li><b>Secretary and treasurer</b> fill the <code>{{barangay_secretary}}</code> and <code>{{barangay_treasurer}}</code> placeholders.</li>
+          <li><b>Other signing officials</b>: one per line, written as <code>Name | Position</code>, for example <code>Juan Dela Cruz | Barangay Kagawad</code>. When printing, the secretary chooses the Punong Barangay or one of these.</li>
+          <li><b>Logos</b>: the left logo (municipality) and right logo (barangay) print at the top of reports; the right logo also prints on certificates. PNG, JPEG or WebP, up to 2 MB each. A preview shows before you save. If a Word template has its own logos, the template is used.</li>
+        </ul>
+      </article>
+      <article class="card-box help-step-card" id="set-fees">
+        <h3>Fee table and control number</h3>
+        <ul>
+          <li>Copy each fee from the barangay&rsquo;s revenue ordinance and type the ordinance number.</li>
+          <li><b>Issued</b>: only ticked types can be requested.</li>
+          <li><b>Fee with a pending case</b>: charged when the resident is a party in a pending blotter case.</li>
+          <li><b>Speaks of conduct</b>: for these types (such as a clearance), a pending case is flagged so the signing official decides whether to sign.</li>
+          <li>The secretary sees the suggested fee and can waive it only by choosing a reason. Every waiver is written to the audit log.</li>
+          <li><b>Control-number prefix</b>: certificates are numbered PREFIX-YEAR-000001, -000002, and so on. Tick <b>QR code</b> to print the control number as a QR code.</li>
+          <li>Before saving, a popup lists the old and new values. New requests use the new fees; requests already started keep their fee.</li>
+        </ul>
+      </article>
+      <article class="card-box help-step-card" id="set-templates">
+        <h3>Certificate templates</h3>
+        <ol>
+          <li>Make the certificate in Word and type placeholders where the details go.</li>
+          <li>In Settings, enter a name, choose the certificate type and upload the .docx file (up to 10 MB).</li>
+          <li>The first template of a type becomes its <b>default</b>. Use <b>Make default</b> to change it, and <b>Deactivate</b> to stop using one.</li>
+        </ol>
+        <p>A type with no active template cannot be printed. A template that was used by a certificate cannot be removed. Keep each placeholder in one piece of text, with the same formatting from <code>{{</code> to <code>}}</code>. Paragraphs, tables, basic formatting, page breaks and pictures are supported; complex Word layouts may look different, so check the preview.</p>
+        <details class="help-placeholders">
+          <summary>All placeholders</summary>
+          <table class="table table-sm mt-2 mb-0">
+            <?php foreach (certificate_template_placeholders() as $key => $label): ?>
+              <tr><td><code>{{<?= e($key) ?>}}</code></td><td><?= e($label) ?></td></tr>
+            <?php endforeach; ?>
+          </table>
+        </details>
+      </article>
+      <article class="card-box help-step-card" id="set-residents">
+        <h3>Residents list</h3>
+        <ol>
+          <li>Press <b>Download CSV template</b>, or use the Excel export of the barangay&rsquo;s DILG resident list.</li>
+          <li>Columns: <?= e(implode(', ', residents_import_columns())) ?>. Required: last_name, first_name, birthdate, sex and purok. Birthdate as YYYY-MM-DD, for example 1990-01-31.</li>
+          <li>In Excel: File &rarr; Save As &rarr; <b>CSV UTF-8 (Comma delimited)</b>. Choose the file and press Import residents (up to 5 MB).</li>
+        </ol>
+        <p>Residents already listed (same name and birthdate) are skipped. Tick <b>match-and-merge</b> when importing a newer DILG list: empty fields are filled, and different values or near-name matches are listed for the secretary to review. Rows with a problem are listed with their row number; fix them in Excel and import again.</p>
+      </article>
+      <article class="card-box help-step-card" id="set-backup">
+        <h3>Backup and restore</h3>
+        <ul>
+          <li><b>Daily backup time</b>: choose a time when the computer is on. A backup also starts when someone signs in after that time, if today&rsquo;s is not done yet.</li>
+          <li><b>Keep daily backups</b>: older daily backups are deleted; the last backup of each month is always kept.</li>
+          <li><b>Saved on this computer</b>: press Browse to choose or create a folder. Backups already made stay in the old folder.</li>
+          <li><b>Second copy folder</b>: a USB drive, or a folder inside OneDrive or Google Drive for a cloud copy. Copies there are always encrypted.</li>
+          <li><b>Backup passphrase</b> (at least 12 characters): encrypts the drive copies and downloads with AES-256. Write it down and give it to the custodian, kept apart from the computer. Without it, an encrypted backup cannot be restored.</li>
+        </ul>
+        <p>Each backup holds all records, the logos and the Word templates. On the Backup page, <b>Back up now</b> makes one at once and <b>Download</b> saves it as a file.</p>
+        <p id="restore-backup"><b>Restoring</b> replaces all current data with the chosen backup; anything recorded after it is lost. Type RESTORE (and the passphrase for an encrypted backup), then confirm in the popup. A safety copy of the current data is saved first. Test a restore on another computer from time to time.</p>
+        <p>To back up even when nobody signs in, create a Windows Task Scheduler task (replace YOUR-FOLDER with the project folder):</p>
+        <p><code>schtasks /Create /TN "BrgyTrace Backup" /SC MINUTE /MO 30 /TR "\"C:\xampp\php\php.exe\" \"C:\xampp\htdocs\YOUR-FOLDER\backup_cron.php\"" /F</code></p>
+      </article>
+      <article class="card-box help-step-card" id="set-security">
+        <h3>Security</h3>
+        <ul>
+          <li><b>Sign out after inactivity</b>: a user who does nothing for this many minutes is signed out.</li>
+          <li><b>Failed sign-in attempts</b> and <b>lock duration</b>: after that many wrong passwords within the lock window, the account is locked for that many minutes. A correct sign-in clears the count.</li>
+          <li>The sign-in page shows how many tries are left and how long a lock lasts.</li>
+        </ul>
+      </article>
+      <article class="card-box help-step-card" id="set-retention">
+        <h3>Blotter retention</h3>
+        <p>Settled, dismissed and closed cases are kept for the number of years in the barangay&rsquo;s records disposition schedule. Tick <b>Also remove</b> to delete older closed cases now; a popup shows how many will be removed. Pending cases are never removed. Every removal is written to the audit log and can be undone only by restoring a backup.</p>
+      </article>
+      <article class="card-box help-step-card" id="set-receipts">
+        <h3>Receipts</h3>
+        <p>Set the price of one cash ticket. The secretary then sees how many tickets a certificate needs. Each OR number and ticket can be recorded only once, and a resident with a pending blotter case always pays with an OR.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="help-guide-section" id="accounts">
+    <h2>User accounts</h2>
     <div class="help-guide-grid">
       <article class="card-box help-step-card">
-        <h3>Maintain resident records</h3>
-        <ol>
-          <li>Open Residents and search before adding a new record.</li>
-          <li>If the resident is not listed, add the record and enter the required details. To add many residents at once, import the list (step 4 above).</li>
-          <li>Review the information for accuracy before saving.</li>
-        </ol>
-        <a href="residents.php">Open Residents &rarr;</a>
-      </article>
-      <article class="card-box help-step-card" id="reports">
-        <h3>Read and print reports</h3>
-        <ol>
-          <li>Open Reports and choose a month, or press Use a date range for exact dates (up to 1 year).</li>
-          <li>Review the certificates issued per day and by type, the fees by receipt type, and the pending cases for that period.</li>
-        <li>Press Print report for a printed copy with the barangay header and both logos, page numbers, a detailed list of the certificates (no resident names) and signature lines. Set the Punong Barangay name in Settings first.</li>
-        </ol>
-        <p>Only certificates that were issued and confirmed as printed are counted.</p>
-        <a href="reports.php">Open Reports &rarr;</a>
+        <h3>Roles</h3>
+        <ul>
+          <li><b>Secretary</b>, the main user: residents, blotter, receipts and certificates.</li>
+          <li><b>Treasurer</b>: confirms or flags each receipt the secretary records. Cannot change records.</li>
+          <li><b>Administrator</b>: settings, templates, accounts, audit log and backups.</li>
+        </ul>
+        <p>Give each person their own account under their real name, so the audit log shows who did what. Do not give one person both the secretary and treasurer roles. Keep two administrator accounts so you are never locked out.</p>
       </article>
       <article class="card-box help-step-card">
-        <h3>Review the audit log</h3>
-        <p>Review sign-ins and system changes, including backups, downloads and restores. Open <b>View details</b> on an entry to see its recorded details. Certificate requests and printing are handled from a Secretary account.</p>
+        <h3>Add, edit, disable</h3>
+        <ul>
+          <li><b>+ Add user</b> opens the form below the list. Passwords need at least 8 characters with letters and numbers.</li>
+          <li><b>Edit</b> changes the name, role or password. A role change takes effect on the user&rsquo;s next click.</li>
+          <li><b>Unlock</b> appears on a locked account.</li>
+          <li><b>Disable</b> stops a person from signing in, for example when they leave office. Accounts are never deleted, because certificates, receipts and the audit log point to them. You cannot disable your own account or the last active administrator.</li>
+        </ul>
+        <a href="users.php">Open Users &rarr;</a>
+      </article>
+    </div>
+  </section>
+
+  <section class="help-guide-section" id="oversight">
+    <h2>Reports and audit log</h2>
+    <div class="help-guide-grid">
+      <article class="card-box help-step-card" id="reports">
+        <h3>Reports</h3>
+        <p>Choose a month or a date range (up to 1 year) to see certificates issued per day and by type, fees by receipt type, and pending cases. Print report gives a copy with the header, logos and signature lines. Only certificates confirmed as printed are counted.</p>
+        <a href="reports.php">Open Reports &rarr;</a>
+      </article>
+      <article class="card-box help-step-card" id="audit">
+        <h3>Audit log</h3>
+        <p>Every sign-in and change is recorded. Each entry is linked to the one before it, so a change made outside BrgyTrace breaks the chain. The Audit log page checks the chain every time it opens and shows whether it is intact. You can also compare it with the latest hash written to <code>backup-log.txt</code> with each backup.</p>
         <a href="audit.php">Open Audit log &rarr;</a>
       </article>
     </div>
   </section>
-</div>
+
+<?php elseif ($role === 'treasurer'): ?>
+  <section class="help-guide-section">
+    <h2>Treasurer</h2>
+    <p>Your account checks the receipts the secretary records. You cannot change any record.</p>
+    <div class="help-guide-grid">
+      <article class="card-box help-step-card" id="confirm-receipts">
+        <h3><span class="help-step-number">1</span>Confirm or flag receipts</h3>
+        <ol>
+          <li>Open <b>Receipts to confirm</b>. The boxes at the top show how many receipts are waiting, flagged and confirmed; click one to filter the list.</li>
+          <li>Compare each row with your OR or cash-ticket stub: number, amount, date and payor.</li>
+          <li>If it matches, press <b>Confirm</b>.</li>
+          <li>If not, press <b>Flag</b>, write what is wrong (for example &ldquo;stub shows 0001301&rdquo;) and press <b>Save flag</b>. The secretary sees it on her dashboard.</li>
+        </ol>
+        <p>You can flag a confirmed receipt later if you find a mistake, or confirm a flagged one once it is fixed. Every decision is written to the audit log.</p>
+        <a href="treasurer.php">Open Receipts to confirm &rarr;</a>
+      </article>
+      <article class="card-box help-step-card" id="collections">
+        <h3><span class="help-step-number">2</span>Collections report</h3>
+        <ol>
+          <li>Open <b>Collections report</b> and choose the dates, or press Today or This month.</li>
+          <li>The rows follow your Report of Collections and Deposits: date, OR or ticket number, payor, nature of collection and amount, with totals for ORs and cash tickets.</li>
+          <li>Check <b>Not yet confirmed</b>: confirm those receipts before you sign the RCD.</li>
+          <li>Press <b>Print report</b> for a paper copy.</li>
+        </ol>
+      </article>
+      <article class="card-box help-step-card" id="forms-gaps">
+        <h3><span class="help-step-number">3</span>Accountable forms and gaps</h3>
+        <p>The last table shows the first and last number used in each OR booklet and cash-ticket series, and how many were recorded. A <b>gap</b> means numbers in that range that were not recorded in BrgyTrace: spoiled, cancelled, or used for another collection. Compare it with your Report of Accountability for Accountable Forms.</p>
+      </article>
+    </div>
+  </section>
+
 <?php else: ?>
-<div class="help-guide">
   <section class="help-guide-section">
     <h2>Issue a certificate</h2>
     <p>From request to print.</p>
     <div class="help-guide-grid">
-      <article class="card-box help-step-card">
+      <article class="card-box help-step-card" id="issue">
         <h3><span class="help-step-number">1</span>Request, blotter check and fee</h3>
-        <p>Search for the resident and select the matching record. If the resident is not listed, add the resident and return to the request. Choose the certificate type and enter the purpose. BrgyTrace checks every party of every open case. If a party written by name only looks like the resident, answer <b>Same person</b> or <b>Not the same person</b>. The fee is suggested from the fee table; to waive it, tick Waive and choose a reason such as first-time jobseeker (RA 11261). Every waiver is written to the audit log.</p>
+        <p>Search for the resident and select the record; add the resident first if not listed. Choose the certificate type and enter the purpose. BrgyTrace checks every party of every open case. If a party written by name only looks like the resident, answer <b>Same person</b> or <b>Not the same person</b>. The fee comes from the fee table; to waive it, tick Waive and choose a reason such as first-time jobseeker (RA 11261). Every waiver is written to the audit log.</p>
         <a href="issue.php">Start a certificate request &rarr;</a>
       </article>
       <article class="card-box help-step-card" id="receipt">
         <h3><span class="help-step-number">2</span>Record the receipt</h3>
-        <p>The resident pays the treasurer first. Record the OR number and amount, or the cash-ticket booklet series with the first and last ticket number, and the date paid. A resident with a pending case always gets an OR. An OR number can be recorded only once, and a ticket range may not overlap an earlier range of the same series (a new booklet that starts again at 1 is fine). If one OR pays for several certificates of the same resident, choose &ldquo;The same OR also covers this certificate&rdquo;. Free and waived certificates skip this step. When the receipt is saved, the certificate gets its control number. The treasurer then confirms or flags the receipt.</p>
+        <p>The resident pays the treasurer first; BrgyTrace does not issue receipts. Copy the OR number and amount, or the cash-ticket series with the first and last ticket number, and the date paid. Before saving, a popup shows what you typed; compare it with the receipt.</p>
+        <ul>
+          <li>A resident with a pending case always gets an OR.</li>
+          <li>An OR number can be recorded only once, and a ticket range may not overlap an earlier range of the same series. A new booklet that starts again at 1 is fine.</li>
+          <li>If one OR pays for several certificates of the same resident, choose &ldquo;The same OR also covers this certificate&rdquo;.</li>
+          <li>Free and waived certificates skip this step.</li>
+        </ul>
+        <p>After saving, the certificate gets its control number and the treasurer confirms or flags the receipt. Flagged receipts show on your dashboard.</p>
       </article>
-      <article class="card-box help-step-card">
+      <article class="card-box help-step-card" id="template">
         <h3><span class="help-step-number">3</span>Template, signer and edits</h3>
-        <p>BrgyTrace loads the default active template for the certificate type and fills in the details from the records. The shaded fields (name, address, purpose, date, fee, receipt, signer and control number) are locked. Choose the signing official and edit only the other wording. If the type has no active template, ask the Administrator to add one in Settings; printing is blocked until then.</p>
+        <p>BrgyTrace loads the default template for the type and fills in the details. The shaded fields (name, address, purpose, date, fee, receipt, signer and control number) are locked. Choose the signing official and edit only the other wording. If the type has no active template, ask the administrator to add one.</p>
       </article>
       <article class="card-box help-step-card" id="print-confirm">
         <h3><span class="help-step-number">4</span>Print and confirm</h3>
-        <p>Review the preview and press Print. BrgyTrace first checks that no locked field was changed. Choose the printer and number of copies in the browser print dialog; the page is A4, portrait.</p>
-        <p>When the dialog closes, BrgyTrace asks: <b>Did the certificate print successfully?</b></p>
+        <p>Press Print. BrgyTrace checks that no locked field was changed and asks you to check the details once more. Choose the printer in the print dialog (A4, portrait). Afterwards BrgyTrace asks <b>Did the certificate print successfully?</b></p>
         <ul>
-          <li><b>Yes, it printed</b>: the certificate is saved as Issued with the print date and time. The generated text and your edited text are both saved, and the difference is written to the audit log.</li>
-          <li><b>No, it did not print</b>: nothing is saved as printed. Press Print again when you are ready.</li>
+          <li><b>Yes</b>: the certificate is saved as Issued and can no longer be edited. Your edits are compared with the generated text in the audit log.</li>
+          <li><b>No</b>: nothing is saved as printed. Press Print again.</li>
         </ul>
-        <p>The system cannot see the printer, so answer honestly. Check the printed certificate before handing it to the resident. To print an issued certificate again, open it from Certificates and press Reprint: you must give a reason, and the copy is marked &ldquo;REPRINT&rdquo; with the same control number.</p>
+        <p>To print an issued certificate again, open it from Certificates and press Reprint. Give the reason in the popup; the copy is marked &ldquo;REPRINT&rdquo; with the same control number.</p>
       </article>
     </div>
   </section>
 
   <section class="help-guide-section">
     <h2>Records</h2>
-    <p>Keep resident and incident records complete and accurate.</p>
     <div class="help-guide-grid">
       <article class="card-box help-step-card">
         <h3>Record a blotter case</h3>
         <ol>
           <li>Open Blotter and choose a new entry.</li>
           <li>Add every complainant and respondent. Choose the resident record when there is one, or type the name as written.</li>
-          <li>Enter the incident date, the stage and the summary.</li>
-          <li>Review the information and save the record.</li>
+          <li>Enter the incident date, the stage and the summary, then save.</li>
         </ol>
         <a href="blotter_add.php">Add a blotter entry &rarr;</a>
       </article>
       <article class="card-box help-step-card" id="blotter-status">
-        <h3>Update or find a blotter case</h3>
+        <h3>Update a blotter case</h3>
         <ol>
           <li>Open Blotter and click the case number.</li>
-          <li>Choose the Katarungang Pambarangay stage (Filed, Under Mediation, Under Conciliation, Under Arbitration, Settled, Dismissed or Certificate to File Action issued) and press Save. The first four count as pending.</li>
+          <li>Choose the Katarungang Pambarangay stage and press Save. Filed, Under Mediation, Under Conciliation and Under Arbitration count as pending.</li>
           <li>Add a party, or link a party written by name to the resident record.</li>
           <li>Print the Pending-Case List every week for use when the computer is down.</li>
         </ol>
-        <p>A party of a pending case pays the pending-case rate in the fee table and needs an OR. Once the case is settled, dismissed or closed, new requests use the regular fee. A request that was already started keeps its original fee.</p>
+        <p>A party of a pending case pays the pending-case fee and needs an OR. A request already started keeps its fee.</p>
         <a href="blotter.php">Open Blotter &rarr;</a>
       </article>
-      <article class="card-box help-step-card">
-        <h3>Find or add a resident</h3>
+      <article class="card-box help-step-card" id="residents">
+        <h3>Residents and the DILG list</h3>
         <ol>
-          <li>Open Residents and search before adding a new record. Residents imported by the Administrator are listed here.</li>
-          <li>If the resident is not listed, choose Add resident and enter the required details.</li>
-          <li>Review the information for accuracy before saving.</li>
+          <li>Search before adding a resident, to avoid duplicates.</li>
+          <li>On Residents, press <b>Export new residents for DILG</b>. That page lets you re-import a newer DILG list, review the differences it finds, and export the residents first registered in BrgyTrace for encoding in the DILG system.</li>
         </ol>
         <a href="residents.php">Open Residents &rarr;</a>
       </article>
       <article class="card-box help-step-card" id="reports">
-        <h3>Read and print reports</h3>
-        <ol>
-          <li>Open Reports and choose the date range.</li>
-          <li>Review the certificates issued per day and by type, the fees by receipt type, and the pending cases for that period.</li>
-          <li>Press Print report for a printed copy with the barangay header and logo.</li>
-        </ol>
-        <p>Only certificates that were issued and confirmed as printed are counted.</p>
+        <h3>Reports</h3>
+        <p>Open Reports and choose the dates to see certificates issued per day and by type, fees by receipt type and pending cases. Print report gives a copy with the barangay header. Only certificates confirmed as printed are counted.</p>
         <a href="reports.php">Open Reports &rarr;</a>
       </article>
     </div>
   </section>
-</div>
 <?php endif; ?>
+</div>
 <?php include __DIR__ . '/includes/layout_bottom.php'; ?>

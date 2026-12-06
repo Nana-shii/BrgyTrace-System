@@ -464,7 +464,12 @@ include __DIR__ . '/includes/layout_top.php';
       if (issued) {
         const isReprint = printCount > 0;
         if (isReprint) {
-          reprintReason = (prompt('Reason for reprinting this certificate (written to the audit log):') || '').trim();
+          const reason = window.BrgyConfirm
+            ? await BrgyConfirm.ask({ title: 'Reprint this certificate?', ok: 'Reprint',
+                text: 'The copy is marked “REPRINT” and keeps the same control number. The reason is written to the audit log.',
+                input: { label: 'Reason for reprinting' } })
+            : prompt('Reason for reprinting this certificate (written to the audit log):');
+          reprintReason = (reason || '').trim();
           if (!reprintReason) return;
         }
         openPrint(isReprint);
@@ -474,6 +479,8 @@ include __DIR__ . '/includes/layout_top.php';
       try {
         const check = await post('template.php?id=' + certificateId, finalizeForm, { action: 'check_template', certificate_html: editor.innerHTML });
         if (!check.ok) { showConfirm(check.result.error || 'Could not prepare the certificate.', 'done'); return; }
+        if (window.BrgyConfirm && await BrgyConfirm.ask({ title: 'Ready to print?', ok: 'Print',
+            text: 'Check the name, purpose and other details once more. After a successful print, the certificate is saved as Issued and can no longer be edited. A later copy is a reprint and needs a reason.' }) === null) { return; }
         openPrint(false);
       } catch (e) {
         showConfirm('Could not prepare the print page. Try again.', 'done');

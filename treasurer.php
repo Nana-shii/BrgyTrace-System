@@ -85,7 +85,7 @@ $active = $view === 'report' ? 'treasurer_report' : 'treasurer';
 include __DIR__ . '/includes/layout_top.php';
 ?>
 <?php if ($view === 'confirm'): ?>
-<p class="text-secondary mb-3">Check each receipt the secretary recorded against your OR and cash-ticket stubs. <strong>Confirm</strong> it if it matches, or <strong>Flag</strong> it with a note. The secretary sees flagged receipts on her dashboard.</p>
+<p class="text-secondary mb-3">Compare each receipt with your stub, then Confirm or Flag it.<?= help_link('confirm-receipts', 'Confirming receipts') ?></p>
 
 <div class="t-stats mb-3">
   <?php foreach (['Pending' => ['Waiting for you', 'amber'], 'Flagged' => ['Flagged', 'red'], 'Confirmed' => ['Confirmed', 'green']] as $k => [$label, $tone]): ?>
@@ -178,8 +178,8 @@ document.querySelectorAll('[data-flag-toggle]').forEach(btn => btn.addEventListe
 </div>
 
 <div class="card-box mb-3">
-  <h2 class="mb-1">Certificate collections</h2>
-  <p class="small text-secondary"><?= e(date('M j, Y', strtotime($from))) ?> to <?= e(date('M j, Y', strtotime($to))) ?> · arranged like the Report of Collections and Deposits. Compare it with your RCD.</p>
+  <h2 class="mb-1">Certificate collections<?= help_link('collections', 'Collections report') ?></h2>
+  <p class="small text-secondary"><?= e(date('M j, Y', strtotime($from))) ?> to <?= e(date('M j, Y', strtotime($to))) ?></p>
   <div class="table-responsive">
   <table class="table-b t-table">
     <thead><tr><th>Date</th><th>OR / ticket no.</th><th>Payor</th><th>Nature of collection</th><th class="text-end">Amount</th><th>Status</th></tr></thead>
@@ -207,8 +207,7 @@ document.querySelectorAll('[data-flag-toggle]').forEach(btn => btn.addEventListe
 </div>
 
 <div class="card-box">
-  <h2 class="mb-1">Accountable forms used</h2>
-  <p class="small text-secondary">First and last number of each booklet used in this period. A gap means numbers that were not recorded in BrgyTrace: spoiled, cancelled, or used for another collection.</p>
+  <h2 class="mb-3">Accountable forms used<?= help_link('forms-gaps', 'Accountable forms and gaps') ?></h2>
   <div class="table-responsive">
   <table class="table-b t-table">
     <thead><tr><th>Form</th><th>Series</th><th>First no.</th><th>Last no.</th><th class="text-end">Pieces recorded</th><th>Gaps</th></tr></thead>

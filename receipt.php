@@ -168,11 +168,12 @@ include __DIR__ . '/includes/layout_top.php';
     <span class="fw-semibold text-danger">· Pending blotter case — OR required</span>
   <?php endif; ?>
 </div>
-<form method="post" class="card-box receipt-entry-card" id="receipt-entry-form">
+<form method="post" class="card-box receipt-entry-card" id="receipt-entry-form" data-confirm-builder="receipt"
+      data-resident="<?= e(full_name($c)) ?>" data-cert="<?= e($c['cert_type']) ?>" data-fee="<?= e(number_format($fee, 2, '.', '')) ?>" data-pieces="<?= $fee / $ticketPrice == floor($fee / $ticketPrice) ? (int)($fee / $ticketPrice) : 0 ?>">
   <?= csrf_field() ?>
-  <h2>Record receipt</h2>
+  <h2>Record receipt<?= help_link('receipt', 'Recording a receipt') ?></h2>
   <?php if ($err): ?><div class="alert alert-warning py-2 small"><?= e($err) ?></div><?php endif; ?>
-  <p class="small text-secondary">The resident pays the treasurer first. BrgyTrace does not issue the receipt: copy the receipt details here. The treasurer confirms each receipt in her account. <a href="help.php#receipt">More in Help</a></p>
+  <p class="small text-secondary">Copy the details from the receipt the treasurer gave the resident.</p>
 
   <?php if ($shareablePayments): ?>
     <div class="mb-3">
@@ -232,6 +233,40 @@ include __DIR__ . '/includes/layout_top.php';
     <a class="btn btn-outline-teal" href="issue.php?draft_id=<?= $id ?>&amp;resident_id=<?= (int)$c['resident_id'] ?>&amp;cert_type=<?= rawurlencode($c['cert_type']) ?>&amp;purpose=<?= rawurlencode((string)$c['purpose']) ?>">Back</a>
   </div>
 </form>
+<script>
+(() => {
+  const B = window.BrgyConfirmBuilders = window.BrgyConfirmBuilders || {};
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const peso = v => '₱' + Number(v || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const day = v => v ? new Date(v + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+  B.receipt = form => {
+    const f = form.elements, d = form.dataset;
+    const mode = f.mode ? (f.mode.value || (form.querySelector('input[name=mode]:checked') || {}).value || 'new') : 'new';
+    const rows = [['Resident', d.resident], ['Certificate', d.cert + ' · fee ' + peso(d.fee)]];
+    if (mode === 'existing') {
+      const opt = f.payment_id && f.payment_id.selectedOptions[0];
+      rows.push(['Receipt', opt ? opt.textContent.trim().split(' · ')[0] : '']);
+      rows.push(['', 'The same OR also covers this certificate']);
+    } else {
+      const type = (form.querySelector('input[name=receipt_type]:checked') || {}).value || 'OR';
+      if (type === 'OR') {
+        if (!f.or_no.value.trim() || !f.amount.value) return null;
+        rows.push(['Receipt', 'OR ' + f.or_no.value.trim()], ['Amount on the OR', peso(f.amount.value)]);
+      } else {
+        if (!f.ticket_first.value.trim() || !f.ticket_last.value.trim()) return null;
+        rows.push(['Receipt', 'Cash tickets' + (f.series.value.trim() ? ' · series ' + f.series.value.trim().toUpperCase() : '')],
+                  ['Ticket numbers', f.ticket_first.value.trim() + ' to ' + f.ticket_last.value.trim() + (d.pieces !== '0' ? ' (' + d.pieces + ' pieces)' : '')]);
+      }
+      if (!f.date_paid.value) return null;
+      rows.push(['Date paid', day(f.date_paid.value)]);
+    }
+    return { title: 'Check the receipt before saving', ok: 'Save receipt', cancel: 'Go back',
+      html: '<p class="mb-1">Compare these with the receipt in your hand:</p><table class="confirm-summary">'
+        + rows.map(([a, b]) => `<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('') + '</table>'
+        + '<div class="confirm-warn">A receipt number can be recorded only once. If a number is wrong, press Go back and fix it.</div>' };
+  };
+})();
+</script>
 <script>
 (() => {
   const lastBySeries = <?= json_encode((object)$lastBySeries, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;

@@ -46,6 +46,11 @@ function save_app_setting(PDO $pdo, string $key, string $value): void {
     $st->execute([$key, $value, now()]);
 }
 
+/** Small "?" link next to a section title that opens the matching part of the Help page. */
+function help_link(string $anchor, string $topic): string {
+    return '<a class="help-link no-print" href="help.php#' . e($anchor) . '" title="Help: ' . e($topic) . '" aria-label="Help: ' . e($topic) . '">?</a>';
+}
+
 function csrf_token() {
     if (empty($_SESSION['csrf'])) { $_SESSION['csrf'] = bin2hex(random_bytes(16)); }
     return $_SESSION['csrf'];
