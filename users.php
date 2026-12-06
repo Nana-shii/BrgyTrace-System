@@ -139,84 +139,97 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $users = $pdo->query('SELECT id, username, full_name, role, is_active, failed_attempts, locked_until, last_login FROM users ORDER BY is_active DESC, full_name, username')->fetchAll();
+$showForm = $isEditing || isset($_GET['add']) || $error !== '';
 $page_title = 'Users'; $page_sub = 'Admin'; $active = 'users';
 include __DIR__ . '/includes/layout_top.php';
 ?>
-<div class="row g-3">
-  <div class="col-lg-5">
-    <form method="post" class="card-box">
-      <?= csrf_field() ?>
-      <input type="hidden" name="action" value="<?= $isEditing ? 'update' : 'create' ?>">
-      <?php if ($isEditing): ?><input type="hidden" name="id" value="<?= (int)$editingId ?>"><?php endif; ?>
-      <h2><?= $isEditing ? 'Edit user' : 'Add user' ?></h2>
-      <?php if ($error): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
-      <div class="mb-3">
-        <label class="form-label" for="full_name">Full name</label>
-        <input class="form-control" id="full_name" name="full_name" maxlength="100" value="<?= e($form['full_name']) ?>" required>
-      </div>
-      <div class="mb-3">
-        <label class="form-label" for="username">Username</label>
-        <input class="form-control" id="username" name="username" maxlength="50" pattern="[A-Za-z0-9._-]{3,50}" value="<?= e($form['username']) ?>" required>
-      </div>
-      <div class="mb-3">
-        <label class="form-label" for="role">Role</label>
-        <select class="form-select" id="role" name="role" required>
-          <?php foreach (['secretary' => 'Secretary', 'treasurer' => 'Treasurer (confirms receipts, read-only)', 'admin' => 'Administrator'] as $roleValue => $roleLabel): ?>
-            <option value="<?= e($roleValue) ?>" <?= $form['role'] === $roleValue ? 'selected' : '' ?>><?= e($roleLabel) ?></option>
-          <?php endforeach; ?>
-        </select>
-      </div>
-      <div class="mb-3">
-        <label class="form-label" for="password"><?= $isEditing ? 'New password (optional)' : 'Initial password' ?></label>
-        <input class="form-control" type="password" id="password" name="password" minlength="8" <?= $isEditing ? '' : 'required' ?> autocomplete="new-password">
-        <div class="form-text">At least 8 characters, including letters and numbers. Leave blank when keeping the current password.</div>
-      </div>
-      <div class="d-flex gap-2">
-        <button class="btn btn-teal px-4"><?= $isEditing ? 'Save changes' : 'Create user' ?></button>
-        <?php if ($isEditing): ?><a class="btn btn-outline-teal" href="users.php">Cancel</a><?php endif; ?>
-      </div>
-    </form>
+<div class="card-box mb-3">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+    <h2 class="mb-0">User accounts</h2>
+    <?php if (!$showForm || $isEditing): ?>
+      <a class="btn btn-teal px-3" href="users.php?add=1#user-form">+ Add user</a>
+    <?php endif; ?>
   </div>
-  <div class="col-lg-7">
-    <div class="card-box">
-      <h2>User accounts</h2>
-      <div class="table-responsive">
-        <table class="table-b">
-          <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Last sign-in</th><th>Status</th><th></th></tr></thead>
-          <tbody>
-          <?php foreach ($users as $account): ?>
-            <?php $isLocked = $account['locked_until'] && strtotime($account['locked_until']) > time(); ?>
-            <tr>
-              <td class="fw-semibold"><?= e($account['full_name']) ?></td>
-              <td><?= e($account['username']) ?></td>
-              <td><?= e(ucfirst($account['role'])) ?></td>
-              <td><?= $account['last_login'] ? e(date('M j, Y g:i A', strtotime($account['last_login']))) : 'Never' ?></td>
-              <td><?php if (!(int)$account['is_active']): ?><span class="pill pill-grey">Disabled</span>
-                  <?php elseif ($isLocked): ?><span class="pill pill-red">Locked</span>
-                  <?php else: ?><span class="pill pill-green">Active</span><?php endif; ?></td>
-              <td class="text-nowrap">
-                <a class="btn btn-sm btn-outline-teal" href="users.php?edit=<?= (int)$account['id'] ?>">Edit</a>
-                <?php $isSelf = (int)$account['id'] === (int)current_user()['id']; ?>
-                <?php if ($isLocked && (int)$account['is_active']): ?>
-                  <form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="action" value="unlock"><input type="hidden" name="id" value="<?= (int)$account['id'] ?>">
-                    <button class="btn btn-sm btn-outline-teal">Unlock</button></form>
-                <?php endif; ?>
-                <?php if (!(int)$account['is_active']): ?>
-                  <form method="post" class="d-inline"><?= csrf_field() ?><input type="hidden" name="action" value="enable"><input type="hidden" name="id" value="<?= (int)$account['id'] ?>">
-                    <button class="btn btn-sm btn-teal">Enable</button></form>
-                <?php elseif (!$isSelf): ?>
-                  <form method="post" class="d-inline" onsubmit="return confirm('Disable <?= e($account['username']) ?>? They will not be able to sign in. Their records stay in the system.');"><?= csrf_field() ?><input type="hidden" name="action" value="disable"><input type="hidden" name="id" value="<?= (int)$account['id'] ?>">
-                    <button class="btn btn-sm btn-outline-danger">Disable</button></form>
-                <?php endif; ?>
-              </td>
-            </tr>
-          <?php endforeach; if (!$users): ?>
-            <tr><td colspan="6" class="text-center text-secondary py-4">No user accounts found.</td></tr>
-          <?php endif; ?>
-          </tbody>
-        </table>
-      </div>
-    </div>
+  <p class="text-secondary small mb-3">One account per person, under the person’s real name. Accounts are disabled, never deleted, so the audit log keeps showing who did each action.</p>
+  <div class="table-responsive">
+    <table class="table-b users-table">
+      <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Last sign-in</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+      <tbody>
+      <?php foreach ($users as $account): ?>
+        <?php
+          $isLocked = $account['locked_until'] && strtotime($account['locked_until']) > time();
+          $isSelf = (int)$account['id'] === (int)current_user()['id'];
+          $isRowEditing = $isEditing && (int)$account['id'] === (int)$editingId;
+        ?>
+        <tr class="<?= $isRowEditing ? 'row-editing' : '' ?><?= !(int)$account['is_active'] ? ' row-disabled' : '' ?>">
+          <td class="fw-semibold"><?= e($account['full_name']) ?><?= $isSelf ? ' <span class="text-secondary small fw-normal">(you)</span>' : '' ?></td>
+          <td><?= e($account['username']) ?></td>
+          <td><?= e(['admin' => 'Administrator', 'secretary' => 'Secretary', 'treasurer' => 'Treasurer'][$account['role']] ?? ucfirst($account['role'])) ?></td>
+          <td><?= $account['last_login'] ? e(date('M j, Y g:i A', strtotime($account['last_login']))) : 'Never' ?></td>
+          <td><?php if (!(int)$account['is_active']): ?><span class="pill pill-grey">Disabled</span>
+              <?php elseif ($isLocked): ?><span class="pill pill-red">Locked</span>
+              <?php else: ?><span class="pill pill-green">Active</span><?php endif; ?></td>
+          <td>
+            <div class="user-actions">
+              <a class="btn btn-sm btn-outline-teal" href="users.php?edit=<?= (int)$account['id'] ?>#user-form">Edit</a>
+              <?php if ($isLocked && (int)$account['is_active']): ?>
+                <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="unlock"><input type="hidden" name="id" value="<?= (int)$account['id'] ?>">
+                  <button class="btn btn-sm btn-outline-teal">Unlock</button></form>
+              <?php endif; ?>
+              <?php if (!(int)$account['is_active']): ?>
+                <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="enable"><input type="hidden" name="id" value="<?= (int)$account['id'] ?>">
+                  <button class="btn btn-sm btn-teal">Enable</button></form>
+              <?php elseif (!$isSelf): ?>
+                <form method="post" onsubmit="return confirm('Disable <?= e($account['username']) ?>? They will not be able to sign in. Their records stay in the system.');"><?= csrf_field() ?><input type="hidden" name="action" value="disable"><input type="hidden" name="id" value="<?= (int)$account['id'] ?>">
+                  <button class="btn btn-sm btn-outline-danger">Disable</button></form>
+              <?php else: ?>
+                <span class="btn btn-sm invisible" aria-hidden="true">Disable</span>
+              <?php endif; ?>
+            </div>
+          </td>
+        </tr>
+      <?php endforeach; if (!$users): ?>
+        <tr><td colspan="6" class="text-center text-secondary py-4">No user accounts found.</td></tr>
+      <?php endif; ?>
+      </tbody>
+    </table>
   </div>
 </div>
+
+<?php if ($showForm): ?>
+<form method="post" class="card-box" id="user-form">
+  <?= csrf_field() ?>
+  <input type="hidden" name="action" value="<?= $isEditing ? 'update' : 'create' ?>">
+  <?php if ($isEditing): ?><input type="hidden" name="id" value="<?= (int)$editingId ?>"><?php endif; ?>
+  <h2><?= $isEditing ? 'Edit user: ' . e($form['username']) : 'Add user' ?></h2>
+  <?php if ($error): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
+  <div class="row g-3 mb-3">
+    <div class="col-md-6">
+      <label class="form-label" for="full_name">Full name</label>
+      <input class="form-control" id="full_name" name="full_name" maxlength="100" value="<?= e($form['full_name']) ?>" placeholder="e.g. Maria Santos" required>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label" for="username">Username</label>
+      <input class="form-control" id="username" name="username" maxlength="50" pattern="[A-Za-z0-9._-]{3,50}" value="<?= e($form['username']) ?>" required>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label" for="role">Role</label>
+      <select class="form-select" id="role" name="role" required>
+        <?php foreach (['secretary' => 'Secretary (main user)', 'treasurer' => 'Treasurer (confirms receipts, read-only)', 'admin' => 'Administrator (setup and accounts)'] as $roleValue => $roleLabel): ?>
+          <option value="<?= e($roleValue) ?>" <?= $form['role'] === $roleValue ? 'selected' : '' ?>><?= e($roleLabel) ?></option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+    <div class="col-md-6">
+      <label class="form-label" for="password"><?= $isEditing ? 'New password (optional)' : 'Initial password' ?></label>
+      <input class="form-control" type="password" id="password" name="password" minlength="8" <?= $isEditing ? '' : 'required' ?> autocomplete="new-password">
+      <div class="form-text">At least 8 characters, including letters and numbers.<?= $isEditing ? ' Leave blank to keep the current password.' : '' ?></div>
+    </div>
+  </div>
+  <div class="d-flex gap-2">
+    <button class="btn btn-teal px-4"><?= $isEditing ? 'Save changes' : 'Create user' ?></button>
+    <a class="btn btn-outline-teal" href="users.php">Cancel</a>
+  </div>
+</form>
+<?php endif; ?>
 <?php include __DIR__ . '/includes/layout_bottom.php'; ?>

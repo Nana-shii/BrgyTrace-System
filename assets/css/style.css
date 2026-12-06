@@ -2914,3 +2914,10 @@ button[onclick*="print"] {
 .help-step-card ol + p {
   margin-top: 8px;
 }
+
+/* Users page: action buttons in one line, same size; edited and disabled rows */
+.users-table .user-actions { display: flex; gap: .4rem; justify-content: flex-end; flex-wrap: nowrap; }
+.users-table .user-actions form { margin: 0; }
+.users-table .user-actions .btn { min-width: 78px; }
+.users-table tr.row-editing td { background: #e8f3f1; }
+.users-table tr.row-disabled td { color: #8a8f8d; }
