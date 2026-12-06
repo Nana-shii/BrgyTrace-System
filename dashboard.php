@@ -10,7 +10,7 @@ $isAdmin = $user['role'] === 'admin';
 if ($isAdmin) {
     $activeUserCount = (int)$pdo->query('SELECT COUNT(*) FROM users WHERE locked_until IS NULL OR locked_until <= NOW()')->fetchColumn();
     $auditCount = (int)$pdo->query('SELECT COUNT(*) FROM audit_log')->fetchColumn();
-    $activeAdmins = (int)$pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn();
+    $activeAdmins = (int)$pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin' AND is_active = 1")->fetchColumn();
 
     $todayStart = date('Y-m-d 00:00:00');
     $tomorrowStart = date('Y-m-d 00:00:00', strtotime('+1 day'));

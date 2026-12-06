@@ -2921,3 +2921,30 @@ button[onclick*="print"] {
 .users-table .user-actions .btn { min-width: 78px; }
 .users-table tr.row-editing td { background: #e8f3f1; }
 .users-table tr.row-disabled td { color: #8a8f8d; }
+
+/* ---------- Treasurer pages ---------- */
+.t-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 900px) { .t-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.t-stat { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; background: #fff; border: 1px solid #e3ebe9;
+  border-left: 5px solid #c9d3d1; border-radius: 14px; color: inherit; text-decoration: none; }
+a.t-stat:hover { border-color: var(--teal-soft); background: #f7fbfa; }
+.t-stat.active { outline: 2px solid var(--teal); outline-offset: -1px; }
+.t-stat-amber { border-left-color: #e0a526; }
+.t-stat-red { border-left-color: #d64545; }
+.t-stat-green { border-left-color: #2f9e6e; }
+.t-stat-label { font-size: .8rem; font-weight: 600; color: #5c6b68; text-transform: uppercase; letter-spacing: .03em; }
+.t-stat-value { font-size: 1.6rem; font-weight: 800; color: var(--teal-dark); line-height: 1.2; }
+.t-stat-sub { font-size: .85rem; color: #6b7775; }
+.t-table th, .t-table td { text-align: left; vertical-align: middle; }
+.t-table th.text-end, .t-table td.text-end { text-align: right; }
+.t-note { margin-top: 4px; color: #a33; }
+.t-action { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.t-buttons { display: flex; gap: 6px; justify-content: flex-end; }
+.t-buttons[hidden], .t-flag-box[hidden] { display: none; }
+.t-buttons .btn { min-width: 76px; }
+.t-flag-box { display: flex; flex-direction: column; gap: 6px; width: 240px; }
+.t-filter { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.t-quick { display: flex; gap: 6px; align-self: flex-end; padding-bottom: 4px; }
+.t-totals td { font-weight: 600; border-top: 0; }
+.t-totals tr.t-grand td { font-weight: 800; font-size: 1.05rem; border-top: 2px solid var(--teal); }
+@media print { .t-stats { grid-template-columns: repeat(4, 1fr); } a.t-stat { pointer-events: none; } }
