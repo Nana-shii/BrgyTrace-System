@@ -3126,3 +3126,24 @@ form > input[type=hidden] + .settings-sub { border-top: 0; padding-top: 0; margi
   .rp-sign span{font-size:9pt;color:#52615e}
   .rp-printed{display:block;margin:0;font-size:8.5pt;color:#52615e;text-align:right;white-space:nowrap}
 }
+
+/* ---------- Audit log: status, hash check, action tags, details, pages ---------- */
+.audit-status{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:10px 0 6px}
+.audit-tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;line-height:1.5;white-space:nowrap;border:1px solid transparent}
+.audit-tag-plain{color:#1c2b29;background:#f1f5f4;border-color:#e3e9e7}
+.audit-tag-muted{color:#5c6b69;background:#fff;border-color:#e3e9e7;font-weight:500}
+.audit-tag-warn{color:#7a4b00;background:#fdf0d2;border-color:#f3d796}
+.audit-tag-danger{color:#9b1c1c;background:#fde2e2;border-color:#f5b5b5}
+.audit-tag-ok{color:#0f5a54;background:#dff3ee;border-color:#a9d9cf}
+.audit-row-danger td{background:#fff8f8}
+.audit-anchor{margin-top:6px}
+.audit-anchor > summary{display:inline-block;color:#17645c;font-size:13px;font-weight:600;cursor:pointer}
+.audit-anchor > summary:hover{text-decoration:underline}
+.audit-anchor-body{margin-top:10px;padding:12px 14px;border:1px solid #e3eeec;border-radius:10px;background:#f7fbfa}
+.audit-log-table td.audit-when{white-space:nowrap}
+.audit-log-table td.audit-detail-cell{min-width:240px;max-width:520px}
+.audit-detail{font-size:13px;color:#33433f;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.audit-detail.open{display:block;-webkit-line-clamp:unset}
+.audit-more{padding:0;margin-top:2px;border:0;background:none;color:#17645c;font-size:12px;font-weight:600}
+.audit-more:hover{text-decoration:underline}
+.audit-pager{display:flex;justify-content:center;align-items:center;gap:14px;margin-top:14px}
