@@ -179,6 +179,7 @@ include __DIR__ . '/includes/layout_top.php';
   <section class="help-guide-section">
     <h2>Treasurer</h2>
     <p>Your account checks the receipts the secretary records. You cannot change any record.</p>
+    <p>After you sign in, the <strong>Dashboard</strong> shows what was collected today and this month, how many receipts are waiting for you, the receipts you flagged that are not yet fixed, and the latest receipts the secretary recorded. A yellow note appears when a receipt paid more than 3 days ago is still not confirmed.</p>
     <div class="help-guide-grid">
       <article class="card-box help-step-card" id="confirm-receipts">
         <h3><span class="help-step-number">1</span>Confirm or flag receipts</h3>

@@ -4,7 +4,8 @@ require_login();
 
 $user = current_user();
 if ($user['role'] === 'treasurer') {
-    redirect('treasurer.php');
+    include __DIR__ . '/includes/dashboard_treasurer.php';
+    exit;
 }
 $isAdmin = $user['role'] === 'admin';
 if ($isAdmin) {
