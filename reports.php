@@ -92,7 +92,7 @@ $byType = $typeStmt->fetchAll();
 // By receipt type; cash tickets also count pieces (last - first + 1)
 $receiptStmt = $pdo->prepare(
     "SELECT receipt_type, COUNT(*) AS n, COALESCE(SUM(fee), 0) AS fees,
-            COALESCE(SUM(CASE WHEN receipt_type = \"Cash ticket\" THEN CAST(COALESCE(receipt_no_end, receipt_no) AS UNSIGNED) - CAST(receipt_no AS UNSIGNED) + 1 ELSE 0 END), 0) AS pieces
+            COALESCE(SUM(CASE WHEN receipt_type = \"Cash ticket\" THEN (SELECT COALESCE(p.no_end, p.no_start) - p.no_start + 1 FROM payments p WHERE p.id = certificates.payment_id) ELSE 0 END), 0) AS pieces
      FROM certificates WHERE $certWhere AND receipt_type IS NOT NULL
      GROUP BY receipt_type"
 );
@@ -313,6 +313,9 @@ include __DIR__ . '/includes/layout_top.php';
       Ask the Administrator to set it in Settings.
     <?php endif; ?>
   </div>
+<?php endif; ?>
+<?php if ((current_user()['role'] ?? '') === 'admin'): ?>
+  <div class="alert alert-light border small no-print">The treasurer&rsquo;s monthly <a href="treasurer.php?view=report">RCD and RAAF</a> and her <a href="treasurer_forms.php">forms and deposits</a> (view only).</div>
 <?php endif; ?>
 <!-- FILTERS -->
 <form class="card-box no-print rp-filter" method="get">
@@ -607,14 +610,7 @@ include __DIR__ . '/includes/layout_top.php';
           <tbody>
           <?php foreach ($issuedList as $i => $item): ?>
             <?php
-              if ($item['receipt_type'] === 'OR') {
-                  $receiptText = 'OR No. ' . $item['receipt_no'];
-              } elseif ($item['receipt_type'] === 'Cash ticket') {
-                  $receiptText = 'Cash ticket ' . $item['receipt_no']
-                      . ((($item['receipt_no_end'] ?? '') !== '' && $item['receipt_no_end'] !== $item['receipt_no']) ? ' to ' . $item['receipt_no_end'] : '');
-              } else {
-                  $receiptText = 'Free';
-              }
+              $receiptText = cert_receipt_text($item) ?: 'Free';
             ?>
             <tr>
               <td style="text-align:left"><?= $i + 1 ?></td>

@@ -9,6 +9,9 @@ function certificate_document_values(PDO $pdo, array $certificate): array {
     $municipality = app_setting($pdo, 'barangay_municipality', BRGY_MUNI);
     $province = app_setting($pdo, 'barangay_province', BRGY_PROVINCE);
 
+    $female = strtolower((string)$certificate['sex']) === 'female';
+    $signerPosition = (string)($certificate['signer_position'] ?? '');
+
     return [
         'resident_name' => full_name($certificate),
         'resident_first_name' => (string)$certificate['first_name'],
@@ -25,11 +28,14 @@ function certificate_document_values(PDO $pdo, array $certificate): array {
         'reference_number' => ref_no($certificate['cid']),
         'control_number' => (string)($certificate['control_no'] ?? ''),
         'issue_date' => date('F j, Y', $issueTimestamp),
+        'issue_day' => ordinal_day((int)date('j', $issueTimestamp)),
+        'issue_month_year' => date('F Y', $issueTimestamp),
+        'he_she' => $female ? 'she' : 'he',
+        'him_her' => $female ? 'her' : 'him',
+        'his_her' => $female ? 'her' : 'his',
         'fee' => 'PHP ' . number_format((float)$certificate['fee'], 2),
-        'receipt_type' => (string)($certificate['receipt_type'] ?? ''),
-        'receipt_number' => (!empty($certificate['receipt_series']) ? $certificate['receipt_series'] . ' · ' : '')
-            . (string)($certificate['receipt_no'] ?? '')
-            . (!empty($certificate['receipt_no_end']) ? ' to ' . $certificate['receipt_no_end'] : ''),
+        'receipt_type' => ($certificate['receipt_type'] ?? '') === 'Cash ticket' ? 'Cash tickets' : (string)($certificate['receipt_type'] ?? ''),
+        'receipt_number' => cert_receipt_text($certificate, false),
         'receipt_date' => !empty($certificate['receipt_date'])
             ? date('F j, Y', strtotime($certificate['receipt_date']))
             : '',
@@ -38,10 +44,17 @@ function certificate_document_values(PDO $pdo, array $certificate): array {
         'province' => (string)$province,
         'punong_barangay' => (string)app_setting($pdo, 'barangay_punong_barangay', ''),
         'signer_name' => (string)($certificate['signer_name'] ?? ''),
-        'signer_position' => (string)($certificate['signer_position'] ?? ''),
+        'signer_position' => $signerPosition,
+        'by_authority' => certificate_by_authority($signerPosition),
         'barangay_secretary' => (string)app_setting($pdo, 'barangay_secretary', ''),
         'barangay_treasurer' => (string)app_setting($pdo, 'barangay_treasurer', ''),
     ];
+}
+
+/** Line placed above the signature when an official other than the Punong Barangay signs. */
+function certificate_by_authority(string $signerPosition): string {
+    return ($signerPosition === '' || strcasecmp($signerPosition, 'Punong Barangay') === 0)
+        ? '' : 'BY AUTHORITY OF THE PUNONG BARANGAY:';
 }
 
 function certificate_uploaded_document_html(PDO $pdo, array $certificate, string $fileName): string {
@@ -97,12 +110,18 @@ function certificate_standard_document_html(PDO $pdo, array $certificate): strin
     }
     $issuedTimestamp = !empty($certificate['issued_at']) ? strtotime($certificate['issued_at']) : time();
     $sealMarkup = $sealUrl !== '' ? '<img class="certificate-seal" src="' . e($sealUrl) . '" alt="Barangay seal">' : '';
-    $officialMarkup = $punongBarangay !== ''
-        ? '<b>' . e($punongBarangay) . '</b><br>Punong Barangay'
+    $signerName = (string)($certificate['signer_name'] ?? '');
+    $signerPosition = (string)($certificate['signer_position'] ?? '');
+    if ($signerName === '' && $punongBarangay !== '') {
+        $signerName = $punongBarangay;
+        $signerPosition = 'Punong Barangay';
+    }
+    $byAuthority = certificate_by_authority($signerPosition);
+    $officialMarkup = $signerName !== ''
+        ? ($byAuthority !== '' ? e($byAuthority) . '<br><br><br>' : '') . '<b>' . e(strtoupper($signerName)) . '</b><br>' . e($signerPosition)
         : '<b>[NAME OF OFFICIAL ON DUTY]</b><br>[Position]';
     $receiptMarkup = !empty($certificate['receipt_no'])
-        ? e($certificate['receipt_type']) . ' No. ' . e($certificate['receipt_no'])
-            . (!empty($certificate['receipt_no_end']) ? ' to ' . e($certificate['receipt_no_end']) : '') . ' · ' . peso($certificate['fee'])
+        ? e(cert_receipt_text($certificate)) . ' · ' . peso($certificate['fee'])
         : 'Free of charge';
 
     return $sealMarkup
@@ -111,7 +130,7 @@ function certificate_standard_document_html(PDO $pdo, array $certificate): strin
         . '<b style="font-size:20px">BARANGAY ' . e(strtoupper($barangayName)) . '</b><br>Office of the Punong Barangay</div>'
         . '<hr><h2>' . e(strtoupper((string)$certificate['cert_type'])) . '</h2>'
         . '<p><b>TO WHOM IT MAY CONCERN:</b></p><p>' . $body . '</p>'
-        . '<p>Issued this ' . e(date('jS \d\a\y \o\f F Y', $issuedTimestamp)) . ' at the Barangay Hall of Barangay '
+        . '<p>Issued this ' . e(ordinal_day((int)date('j', $issuedTimestamp)) . ' day of ' . date('F Y', $issuedTimestamp)) . ' at the Barangay Hall of Barangay '
         . e($barangayName) . '.</p>'
         . '<p class="certificate-signature" style="margin-top:50px;text-align:right">' . $officialMarkup . '</p>'
         . '<p class="certificate-reference" style="font-size:12px;text-align:left;margin-top:30px">'

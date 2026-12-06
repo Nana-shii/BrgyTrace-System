@@ -27,7 +27,8 @@ if ($user['role'] === 'admin') {
 } elseif ($user['role'] === 'treasurer') {
   array_push($nav, ['section', 'Receipts'],
     ['treasurer', 'Receipts to confirm', 'shield', 'treasurer.php'],
-    ['treasurer_report', 'Collections report', 'audit', 'treasurer.php?view=report']);
+    ['treasurer_forms', 'Forms and deposits', 'book', 'treasurer_forms.php'],
+    ['treasurer_report', 'Monthly reports', 'audit', 'treasurer.php?view=report']);
 } else {
   array_push($nav, ['issue', 'Issue certificate', 'doc', 'issue.php'],
     ['section', 'Records'],

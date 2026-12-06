@@ -16,6 +16,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON brgytrace_legacy.certificate_templates T
 GRANT SELECT, INSERT, UPDATE         ON brgytrace_legacy.payments              TO 'brgytrace_app'@'localhost';
 GRANT SELECT, INSERT, UPDATE         ON brgytrace_legacy.certificates          TO 'brgytrace_app'@'localhost';
 GRANT SELECT, INSERT                 ON brgytrace_legacy.certificate_prints    TO 'brgytrace_app'@'localhost';
+GRANT SELECT, INSERT, DELETE         ON brgytrace_legacy.form_movements        TO 'brgytrace_app'@'localhost';
+GRANT SELECT, INSERT, DELETE         ON brgytrace_legacy.bank_deposits         TO 'brgytrace_app'@'localhost';
 
 -- The audit log is insert-only for the application: no UPDATE and no DELETE.
 GRANT SELECT, INSERT ON brgytrace_legacy.audit_log TO 'brgytrace_app'@'localhost';

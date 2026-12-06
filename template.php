@@ -136,7 +136,8 @@ if ($selectedSigner < 0) {
     }
 }
 if (!isset($signers[$selectedSigner])) {
-    $selectedSigner = $signers ? 0 : -1;
+    // Suggest today's officer of the day, or the Punong Barangay when the person has a pending case.
+    $selectedSigner = signer_suggestion($signers, !empty($certificate['has_pending_case']));
 }
 
 $printCount = 0;
@@ -191,7 +192,7 @@ include __DIR__ . '/includes/layout_top.php';
   <span>·</span>
   <span>Fee: <?= $certificate['fee'] > 0 ? peso($certificate['fee']) : (!empty($certificate['waiver_reason']) ? 'Waived (' . e($certificate['waiver_reason']) . ')' : 'Free') ?></span>
   <?php if (!empty($certificate['receipt_no'])): ?>
-    <span>·</span> <span><?= e($certificate['receipt_type'] === 'OR' ? 'OR ' . $certificate['receipt_no'] : 'Tickets ' . ($certificate['receipt_series'] ? $certificate['receipt_series'] . ' · ' : '') . $certificate['receipt_no'] . ' to ' . $certificate['receipt_no_end']) ?></span>
+    <span>·</span> <span><?= e(cert_receipt_text($certificate)) ?></span>
   <?php endif; ?>
   <?php if ($issued): ?>
     <span>·</span> <span class="pill pill-green">Issued <?= e(date('M j, Y', strtotime($certificate['issued_at']))) ?> · printed <?= $printCount ?>×</span>
@@ -219,7 +220,7 @@ include __DIR__ . '/includes/layout_top.php';
           <label class="form-label" for="signer-choice">Signing official</label>
           <select class="form-select" id="signer-choice" name="signer" <?= $signers ? '' : 'disabled' ?>>
             <?php foreach ($signers as $i => $s): ?>
-              <option value="<?= $i ?>" <?= $i === $selectedSigner ? 'selected' : '' ?>><?= e($s['name'] . ' — ' . $s['position']) ?></option>
+              <option value="<?= $i ?>" <?= $i === $selectedSigner ? 'selected' : '' ?>><?= e($s['name'] . ' — ' . $s['position'] . (in_array(date('D'), $s['days'] ?? [], true) ? ' · on duty today' : '')) ?></option>
             <?php endforeach; ?>
           </select>
         </div>

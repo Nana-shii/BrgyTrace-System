@@ -93,11 +93,11 @@ include __DIR__ . '/includes/layout_top.php';
       <article class="card-box help-step-card" id="set-residents">
         <h3>Residents list</h3>
         <ol>
-          <li>Press <b>Download CSV template</b>, or use the Excel export of the barangay&rsquo;s DILG resident list.</li>
+          <li>Press <b>Download CSV template</b>, or use the Excel export of the barangay&rsquo;s BIMS resident list.</li>
           <li>Columns: <?= e(implode(', ', residents_import_columns())) ?>. Required: last_name, first_name, birthdate, sex and purok. Birthdate as YYYY-MM-DD, for example 1990-01-31.</li>
           <li>In Excel: File &rarr; Save As &rarr; <b>CSV UTF-8 (Comma delimited)</b>. Choose the file and press Import residents (up to 5 MB).</li>
         </ol>
-        <p>Residents already listed (same name and birthdate) are skipped. Tick <b>This is an updated list</b> when importing a newer DILG list: empty fields are filled, and different values or near-name matches are listed for the secretary to review. Rows with a problem are listed with their row number; fix them in Excel and import again.</p>
+        <p>Residents already listed (same name and birthdate) are skipped. Tick <b>This is an updated list</b> when importing a newer BIMS list: empty fields are filled, and different values or near-name matches are listed for the secretary to review. Rows with a problem are listed with their row number; fix them in Excel and import again.</p>
       </article>
       <article class="card-box help-step-card" id="set-backup">
         <h3>Backup and restore</h3>
@@ -178,32 +178,39 @@ include __DIR__ . '/includes/layout_top.php';
 <?php elseif ($role === 'treasurer'): ?>
   <section class="help-guide-section">
     <h2>Treasurer</h2>
-    <p>Your account checks the receipts the secretary records. You cannot change any record.</p>
+    <p>Your account checks the receipts the secretary records, keeps your own records of accountable forms and deposits, and prints your monthly RCD and RAAF. You cannot change the secretary&rsquo;s records.</p>
     <p>After you sign in, the <strong>Dashboard</strong> shows what was collected today and this month, how many receipts are waiting for you, the receipts you flagged that are not yet fixed, and the latest receipts the secretary recorded. A yellow note appears when a receipt paid more than 3 days ago is still not confirmed.</p>
     <div class="help-guide-grid">
       <article class="card-box help-step-card" id="confirm-receipts">
         <h3><span class="help-step-number">1</span>Confirm or flag receipts</h3>
         <ol>
           <li>Open <b>Receipts to confirm</b>. The boxes at the top show how many receipts are waiting, flagged and confirmed; click one to filter the list.</li>
-          <li>Compare each row with your OR or cash-ticket stub: number, amount, date and payor.</li>
+          <li>Compare each row with your OR stub, or with your count of cash tickets: OR number or pieces, amount, date and payor.</li>
           <li>If it matches, press <b>Confirm</b>.</li>
-          <li>If not, press <b>Flag</b>, write what is wrong (for example &ldquo;stub shows 0001301&rdquo;) and press <b>Save flag</b>. The secretary sees it on her dashboard.</li>
+          <li>If not, press <b>Flag</b>, write what is wrong (for example &ldquo;stub shows 2026 26513&rdquo;) and press <b>Save flag</b>. The secretary sees it on her dashboard.</li>
         </ol>
         <p>You can flag a confirmed receipt later if you find a mistake, or confirm a flagged one once it is fixed. Every decision is written to the audit log.</p>
         <a href="treasurer.php">Open Receipts to confirm &rarr;</a>
       </article>
-      <article class="card-box help-step-card" id="collections">
-        <h3><span class="help-step-number">2</span>Collections report</h3>
+      <article class="card-box help-step-card" id="forms-deposits">
+        <h3><span class="help-step-number">2</span>Forms and deposits</h3>
         <ol>
-          <li>Open <b>Collections report</b> and choose the dates, or press Today or This month.</li>
-          <li>The rows follow your Report of Collections and Deposits: date, OR or ticket number, payor, nature of collection and amount, with totals for ORs and cash tickets.</li>
-          <li>Check <b>Not yet confirmed</b>: confirm those receipts before you sign the RCD.</li>
-          <li>Press <b>Print report</b> for a paper copy.</li>
+          <li><b>First month only:</b> enter your beginning balance: cash-ticket pieces on hand, and the OR and check serial numbers not yet used.</li>
+          <li><b>Stock received:</b> when the municipality gives you new cash tickets, an OR booklet or checks, enter the date, the pieces and, for ORs and checks, the first and last serial number.</li>
+          <li><b>Other fees:</b> BrgyTrace records only certificate fees. When you use cash tickets, ORs or checks for another fee, enter them here with the amount and the nature of collection, so your monthly reports are complete.</li>
+          <li><b>Bank deposit:</b> enter the date, the deposit slip number and the amount.</li>
         </ol>
+        <p>An entry made by mistake can be deleted; the deletion is written to the audit log.</p>
+        <a href="treasurer_forms.php">Open Forms and deposits &rarr;</a>
       </article>
-      <article class="card-box help-step-card" id="forms-gaps">
-        <h3><span class="help-step-number">3</span>Accountable forms and gaps</h3>
-        <p>The last table shows the first and last number used in each OR booklet and cash-ticket series, and how many were recorded. A <b>gap</b> means numbers in that range that were not recorded in BrgyTrace: spoiled, cancelled, or used for another collection. Compare it with your Report of Accountability for Accountable Forms.</p>
+      <article class="card-box help-step-card" id="collections">
+        <h3><span class="help-step-number">3</span>Monthly RCD and RAAF</h3>
+        <ol>
+          <li>Open <b>Monthly reports</b> and choose the month.</li>
+          <li>Check the note at the top: confirm the receipts still waiting before you sign. Flagged receipts are left out until they are fixed.</li>
+          <li>Press <b>Print RCD</b> or <b>Print RAAF</b>. Both print in portrait, in the same layout as your paper forms.</li>
+        </ol>
+        <p>Cash tickets are counted by piece (one stub has 200 pieces). The ending balance of a month becomes the beginning balance of the next.</p>
       </article>
     </div>
   </section>
@@ -220,11 +227,11 @@ include __DIR__ . '/includes/layout_top.php';
       </article>
       <article class="card-box help-step-card" id="receipt">
         <h3><span class="help-step-number">2</span>Record the receipt</h3>
-        <p>The resident pays the treasurer first; BrgyTrace does not issue receipts. Copy the OR number and amount, or the cash-ticket series with the first and last ticket number, and the date paid. Before saving, a popup shows what you typed; compare it with the receipt.</p>
+        <p>The resident pays the treasurer first; BrgyTrace does not issue receipts. Each certificate has its own OR or cash tickets. Copy the OR number (for example 2026 26512), or choose Cash tickets, and the date paid. Before saving, a popup shows what you typed; compare it with the receipt.</p>
         <ul>
           <li>A resident with a pending case always gets an OR.</li>
-          <li>An OR number can be recorded only once, and a ticket range may not overlap an earlier range of the same series. A new booklet that starts again at 1 is fine.</li>
-          <li>If one OR pays for several certificates of the same resident, choose &ldquo;The same OR also covers this certificate&rdquo;.</li>
+          <li>An OR number can be recorded only once.</li>
+          <li>Cash tickets have no printed numbers. BrgyTrace counts the pieces in each stub of 200 and continues from the last certificate: if 20 pieces were used, a ₱100 certificate takes pieces 21 to 30. Change the stub or first piece only if the treasurer used tickets for other fees in between.</li>
           <li>Free and waived certificates skip this step.</li>
         </ul>
         <p>After saving, the certificate gets its control number and the treasurer confirms or flags the receipt. Flagged receipts show on your dashboard.</p>
@@ -269,10 +276,11 @@ include __DIR__ . '/includes/layout_top.php';
         <a href="blotter.php">Open Blotter &rarr;</a>
       </article>
       <article class="card-box help-step-card" id="residents">
-        <h3>Residents and the DILG list</h3>
+        <h3>Residents and the BIMS list</h3>
+        <p class="small">BIMS is the Barangay Inhabitants Monitoring System the barangay already uses for its resident list. BrgyTrace reminds you to re-import its export every 6 months.</p>
         <ol>
           <li>Search before adding a resident, to avoid duplicates.</li>
-          <li>On Residents, press <b>Export new residents for DILG</b>. That page lets you re-import a newer DILG list, review the differences it finds, and export the residents first registered in BrgyTrace for encoding in the DILG system.</li>
+          <li>On Residents, press <b>Export new residents for BIMS</b>. That page lets you re-import a newer BIMS list, review the differences it finds, and export the residents first registered in BrgyTrace for encoding in BIMS.</li>
         </ol>
         <a href="residents.php">Open Residents &rarr;</a>
       </article>

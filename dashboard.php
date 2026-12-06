@@ -106,12 +106,12 @@ if ($isAdmin) {
     $todayIdx = (int)date('N') - 1;
     $days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 
-    // Receipts the treasurer flagged, and reminders for the DILG resident list exchange
+    // Receipts the treasurer flagged, and reminders for the BIMS resident list exchange
     $flagged = $pdo->query('SELECT p.*, r.first_name, r.last_name FROM payments p JOIN residents r ON r.id = p.resident_id
                             WHERE p.treasurer_status = "Flagged" ORDER BY p.confirmed_at DESC LIMIT 10')->fetchAll();
     $lastImport = app_setting($pdo, 'dilg_last_import_at', '');
     $lastExport = app_setting($pdo, 'dilg_last_export_at', '');
-    $syncDays = max(1, (int)app_setting($pdo, 'dilg_sync_days', '30'));
+    $syncDays = max(1, (int)app_setting($pdo, 'dilg_sync_days', '180'));
     $toExport = (int)$pdo->query("SELECT COUNT(*) FROM residents WHERE source = 'BrgyTrace' AND exported_at IS NULL")->fetchColumn();
     $importDue = $lastImport === '' || strtotime($lastImport) < strtotime('-' . $syncDays . ' days');
 
@@ -248,11 +248,11 @@ include __DIR__ . '/includes/layout_top.php';
 <?php endif; ?>
 <?php if ($importDue || $toExport): ?>
   <div class="alert alert-warning small">
-    <strong>DILG resident list.</strong>
+    <strong>BIMS resident list.</strong>
     Last import: <?= $lastImport !== '' ? e(date('M j, Y', strtotime($lastImport))) : 'never' ?> ·
     last export: <?= $lastExport !== '' ? e(date('M j, Y', strtotime($lastExport))) : 'never' ?>.
-    <?php if ($importDue): ?> A re-import of the DILG export is due (every <?= $syncDays ?> days): <a href="residents_export.php">import it</a>.<?php endif; ?>
-    <?php if ($toExport): ?> <?= $toExport ?> resident<?= $toExport === 1 ? ' was' : 's were' ?> registered in BrgyTrace and not yet exported: <a href="residents_export.php">export for DILG</a>.<?php endif; ?>
+    <?php if ($importDue): ?> A re-import of the BIMS export is due (every <?= $syncDays ?> days): <a href="residents_export.php">import it</a>.<?php endif; ?>
+    <?php if ($toExport): ?> <?= $toExport ?> resident<?= $toExport === 1 ? ' was' : 's were' ?> registered in BrgyTrace and not yet exported: <a href="residents_export.php">export for BIMS</a>.<?php endif; ?>
   </div>
 <?php endif; ?>
 <section class="dash-grid">

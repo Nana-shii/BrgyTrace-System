@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 
-const BRGYTRACE_SCHEMA_VERSION = 4;
+const BRGYTRACE_SCHEMA_VERSION = 5;
 
 function db_connect(string $user, string $pass): PDO {
     return new PDO('mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4', $user, $pass, [
@@ -143,7 +143,7 @@ function db_migrate(PDO $db): void {
                    WHERE complainant IS NOT NULL AND complainant <> ''");
     }
 
-    // ---- payments: one OR or one cash-ticket range, linked to one or more certificates ----
+    // ---- payments: one OR, or cash-ticket pieces counted per stub, for one certificate ----
     $db->exec("CREATE TABLE IF NOT EXISTS payments (
         id INT AUTO_INCREMENT PRIMARY KEY,
         resident_id INT NOT NULL,
@@ -164,6 +164,32 @@ function db_migrate(PDO $db): void {
         UNIQUE KEY uq_payment_receipt (receipt_type, series, no_start),
         INDEX (resident_id),
         INDEX (treasurer_status)
+    ) ENGINE=InnoDB");
+
+    // ---- treasurer's own records: stock of accountable forms, forms used for other fees, bank deposits ----
+    $db->exec("CREATE TABLE IF NOT EXISTS form_movements (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        form_type ENUM('Cash ticket','OR','LBP check') NOT NULL,
+        movement ENUM('Beginning balance','Received','Issued for other fees') NOT NULL,
+        move_date DATE NOT NULL,
+        qty INT NOT NULL,
+        serial_from VARCHAR(40) NULL,
+        serial_to VARCHAR(40) NULL,
+        amount DECIMAL(10,2) NULL,
+        nature VARCHAR(120) NULL,
+        recorded_by INT NULL,
+        recorded_at DATETIME NOT NULL,
+        INDEX (move_date)
+    ) ENGINE=InnoDB");
+    $db->exec("CREATE TABLE IF NOT EXISTS bank_deposits (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        deposit_date DATE NOT NULL,
+        slip_no VARCHAR(40) NOT NULL,
+        amount DECIMAL(10,2) NOT NULL,
+        recorded_by INT NULL,
+        recorded_at DATETIME NOT NULL,
+        UNIQUE KEY uq_slip_no (slip_no),
+        INDEX (deposit_date)
     ) ENGINE=InnoDB");
 
     // ---- templates: default and active flags (one default per type) ----

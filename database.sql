@@ -108,6 +108,32 @@ CREATE TABLE payments (
   INDEX (treasurer_status)
 ) ENGINE=InnoDB;
 
+CREATE TABLE form_movements (                -- treasurer: beginning balance, stock received, forms used for other fees
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  form_type ENUM('Cash ticket','OR','LBP check') NOT NULL,
+  movement ENUM('Beginning balance','Received','Issued for other fees') NOT NULL,
+  move_date DATE NOT NULL,
+  qty INT NOT NULL,
+  serial_from VARCHAR(40) NULL,                -- ORs and checks; cash tickets have no printed numbers
+  serial_to VARCHAR(40) NULL,
+  amount DECIMAL(10,2) NULL,                   -- other fees only
+  nature VARCHAR(120) NULL,                    -- nature of collection (other fees only)
+  recorded_by INT NULL,
+  recorded_at DATETIME NOT NULL,
+  INDEX (move_date)
+) ENGINE=InnoDB;
+
+CREATE TABLE bank_deposits (                 -- treasurer: each deposit with its deposit slip number
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  deposit_date DATE NOT NULL,
+  slip_no VARCHAR(40) NOT NULL,
+  amount DECIMAL(10,2) NOT NULL,
+  recorded_by INT NULL,
+  recorded_at DATETIME NOT NULL,
+  UNIQUE KEY uq_slip_no (slip_no),
+  INDEX (deposit_date)
+) ENGINE=InnoDB;
+
 CREATE TABLE certificates (
   id INT AUTO_INCREMENT PRIMARY KEY,
   control_no VARCHAR(30) NULL,           -- printed on the certificate, e.g. TWL-2026-000001
@@ -168,7 +194,7 @@ CREATE TRIGGER audit_log_no_update BEFORE UPDATE ON audit_log FOR EACH ROW
 CREATE TRIGGER audit_log_no_delete BEFORE DELETE ON audit_log FOR EACH ROW
   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_log is insert-only';
 
-INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version', '4', NOW());
+INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version', '5', NOW());
 
 -- Accounts (change the passwords after the first sign-in):
 --   secretary / secretary123    treasurer / treasurer123    admin / admin123
@@ -198,14 +224,19 @@ INSERT INTO blotter_parties (blotter_id, party_role, resident_id, party_name) VA
 (2,'Respondent',NULL,'Ana L. Reyez');
 
 INSERT INTO payments (resident_id, receipt_type, series, no_start, no_end, no_text, no_end_text, amount, date_paid, recorded_by, recorded_at, treasurer_status) VALUES
-(4,'OR','',1246,NULL,'0001246',NULL,100,CURDATE(),1,NOW(),'Pending'),
-(1,'OR','',1201,NULL,'0001201',NULL,100,DATE_SUB(CURDATE(),INTERVAL 1 DAY),1,DATE_SUB(NOW(),INTERVAL 1 DAY),'Confirmed'),
-(4,'Cash ticket','A',1,10,'0001','0010',100,DATE_SUB(CURDATE(),INTERVAL 3 DAY),1,DATE_SUB(NOW(),INTERVAL 3 DAY),'Confirmed');
+(4,'OR','',2626512,NULL,'2626512',NULL,100,CURDATE(),1,NOW(),'Pending'),
+(1,'OR','',2626511,NULL,'2626511',NULL,100,DATE_SUB(CURDATE(),INTERVAL 1 DAY),1,DATE_SUB(NOW(),INTERVAL 1 DAY),'Confirmed'),
+(4,'Cash ticket','1',1,10,'Stub 1 · pcs 1–10',NULL,100,DATE_SUB(CURDATE(),INTERVAL 3 DAY),1,DATE_SUB(NOW(),INTERVAL 3 DAY),'Confirmed');
 
 INSERT INTO certificates (control_no, resident_id, cert_type, purpose, fee, has_pending_case, status, receipt_type, receipt_no, receipt_no_end, receipt_series, receipt_date, payment_id, created_by, created_at, issued_at) VALUES
 (NULL,1,'Barangay Clearance','Employment',100,0,'Waiting for receipt',NULL,NULL,NULL,NULL,NULL,NULL,1,NOW(),NULL),
 (NULL,3,'Barangay Clearance','Employment',200,1,'Waiting for receipt',NULL,NULL,NULL,NULL,NULL,NULL,1,NOW(),NULL),
-(CONCAT('TWL-',YEAR(CURDATE()),'-000001'),4,'Barangay Certification','Employment',100,0,'Ready to print','OR','0001246',NULL,NULL,CURDATE(),1,1,NOW(),NULL),
+(CONCAT('TWL-',YEAR(CURDATE()),'-000001'),4,'Barangay Certification','Employment',100,0,'Ready to print','OR','2626512',NULL,NULL,CURDATE(),1,1,NOW(),NULL),
 (CONCAT('TWL-',YEAR(CURDATE()),'-000002'),5,'Certificate of Indigency','Medical assistance',0,0,'Ready to print',NULL,NULL,NULL,NULL,NULL,NULL,1,NOW(),NULL),
-(CONCAT('TWL-',YEAR(CURDATE()),'-000003'),1,'Barangay Certification','Bank',100,0,'Issued','OR','0001201',NULL,NULL,DATE_SUB(CURDATE(),INTERVAL 1 DAY),2,1,DATE_SUB(NOW(),INTERVAL 1 DAY),DATE_SUB(NOW(),INTERVAL 1 DAY)),
-(CONCAT('TWL-',YEAR(CURDATE()),'-000004'),4,'Barangay Clearance','Travel',100,0,'Issued','Cash ticket','0001','0010','A',DATE_SUB(CURDATE(),INTERVAL 3 DAY),3,1,DATE_SUB(NOW(),INTERVAL 3 DAY),DATE_SUB(NOW(),INTERVAL 3 DAY));
+(CONCAT('TWL-',YEAR(CURDATE()),'-000003'),1,'Barangay Certification','Bank',100,0,'Issued','OR','2626511',NULL,NULL,DATE_SUB(CURDATE(),INTERVAL 1 DAY),2,1,DATE_SUB(NOW(),INTERVAL 1 DAY),DATE_SUB(NOW(),INTERVAL 1 DAY)),
+(CONCAT('TWL-',YEAR(CURDATE()),'-000004'),4,'Barangay Clearance','Travel',100,0,'Issued','Cash ticket','Stub 1 · pcs 1–10',NULL,NULL,DATE_SUB(CURDATE(),INTERVAL 3 DAY),3,1,DATE_SUB(NOW(),INTERVAL 3 DAY),DATE_SUB(NOW(),INTERVAL 3 DAY));
+
+-- The treasurer's beginning balance of accountable forms (sample)
+INSERT INTO form_movements (form_type, movement, move_date, qty, serial_from, serial_to, amount, nature, recorded_by, recorded_at) VALUES
+('Cash ticket','Beginning balance',DATE_FORMAT(DATE_SUB(CURDATE(),INTERVAL 1 MONTH),'%Y-%m-01'),200,NULL,NULL,NULL,NULL,3,NOW()),
+('OR','Beginning balance',DATE_FORMAT(DATE_SUB(CURDATE(),INTERVAL 1 MONTH),'%Y-%m-01'),50,'2626501','2626550',NULL,NULL,3,NOW());

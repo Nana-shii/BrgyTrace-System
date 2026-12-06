@@ -168,10 +168,10 @@ function residents_import_csv(PDO $pdo, string $path, bool $updateExisting): arr
         return $result;
     }
 
-    // Match-and-merge rules for the DILG export (Table 19 of the paper):
+    // Match-and-merge rules for the BIMS export (Table 19 of the paper):
     //  1. same last name, first name and birthdate  -> same person: empty fields are filled, differing fields go to review
     //  2. same birthdate and a near match of the name -> possible match: the secretary merges or keeps both
-    //  3. no match                                   -> added with source = DILG
+    //  3. no match                                   -> added with source = BIMS
     //  4. residents registered in BrgyTrace that are not in the export stay, and are included in the next export
     $keyOf = static function (string $last, string $first, string $birth): string {
         return mb_strtolower($last . '|' . $first . '|' . $birth);
@@ -249,7 +249,7 @@ function residents_import_csv(PDO $pdo, string $path, bool $updateExisting): arr
     return $result;
 }
 
-/** CSV in the same columns as the DILG export, for residents first registered in BrgyTrace. */
+/** CSV in the same columns as the BIMS export, for residents first registered in BrgyTrace. */
 function residents_export_csv(array $rows): string {
     $handle = fopen('php://temp', 'r+');
     fputcsv($handle, residents_import_columns(), ',', '"', '');

@@ -1,6 +1,6 @@
 <?php
-// Treasurer: confirms or flags each receipt the secretary recorded, and reads the collections report.
-// The treasurer cannot change any record; only the confirmation status and note of a payment.
+// Treasurer: confirms or flags each receipt the secretary recorded, and reads the monthly RCD and RAAF.
+// The treasurer cannot change the secretary's records; only the confirmation status and note of a payment.
 require_once __DIR__ . '/includes/auth.php';
 require_role('treasurer', 'admin');
 $isTreasurer = current_user()['role'] === 'treasurer';
@@ -54,32 +54,11 @@ if ($view === 'confirm') {
         $sums[$row['treasurer_status']] = (float)$row['total'];
     }
 } else {
-    $from = preg_match('/\A\d{4}-\d{2}-\d{2}\z/', (string)($_GET['from'] ?? '')) ? $_GET['from'] : date('Y-m-01');
-    $to = preg_match('/\A\d{4}-\d{2}-\d{2}\z/', (string)($_GET['to'] ?? '')) ? $_GET['to'] : date('Y-m-d');
-    $st = $pdo->prepare('SELECT p.*, r.first_name, r.middle_name, r.last_name, r.suffix
-                         FROM payments p JOIN residents r ON r.id = p.resident_id
-                         WHERE p.date_paid BETWEEN ? AND ? ORDER BY p.receipt_type, p.series, p.no_start');
-    $st->execute([$from, $to]);
-    $payments = $st->fetchAll();
-    $certs = $certsFor($pdo, array_column($payments, 'id'));
-    $totals = ['OR' => 0.0, 'Cash ticket' => 0.0];
-    $ranges = [];   // form type + series => first, last, pieces (accountable forms used)
-    $countByType = ['OR' => 0, 'Cash ticket' => 0];
-    $notConfirmed = 0;
-    foreach ($payments as $p) {
-        $countByType[$p['receipt_type']]++;
-        if ($p['treasurer_status'] !== 'Confirmed') { $notConfirmed++; }
-        $totals[$p['receipt_type']] += (float)$p['amount'];
-        $key = $p['receipt_type'] . '|' . $p['series'];
-        $end = (int)($p['no_end'] ?? $p['no_start']);
-        if (!isset($ranges[$key])) { $ranges[$key] = ['type' => $p['receipt_type'], 'series' => $p['series'], 'first' => (int)$p['no_start'], 'last' => $end, 'pieces' => 0, 'width' => strlen($p['no_text'])]; }
-        $ranges[$key]['first'] = min($ranges[$key]['first'], (int)$p['no_start']);
-        $ranges[$key]['last'] = max($ranges[$key]['last'], $end);
-        $ranges[$key]['pieces'] += $end - (int)$p['no_start'] + 1;
-    }
+    $month = preg_match('/\A\d{4}-(0[1-9]|1[0-2])\z/', (string)($_GET['month'] ?? '')) ? $_GET['month'] : date('Y-m');
+    $data = treasury_month($pdo, $month);
 }
 
-$page_title = $view === 'report' ? 'Collections report' : 'Receipts to confirm';
+$page_title = $view === 'report' ? 'Monthly reports (RCD and RAAF)' : 'Receipts to confirm';
 $page_sub = 'Treasurer';
 $active = $view === 'report' ? 'treasurer_report' : 'treasurer';
 include __DIR__ . '/includes/layout_top.php';
@@ -156,75 +135,41 @@ document.querySelectorAll('[data-flag-toggle]').forEach(btn => btn.addEventListe
 }));
 </script>
 <?php else: ?>
-<div class="card-box mb-3 no-print">
+<div class="card-box mb-3">
   <form class="t-filter" method="get">
     <input type="hidden" name="view" value="report">
-    <div><label class="form-label small mb-1" for="from">From</label><input class="form-control" id="from" type="date" name="from" value="<?= e($from) ?>"></div>
-    <div><label class="form-label small mb-1" for="to">To</label><input class="form-control" id="to" type="date" name="to" value="<?= e($to) ?>"></div>
+    <div><label class="form-label small mb-1" for="month">Month</label><input class="form-control" id="month" type="month" name="month" value="<?= e($month) ?>" max="<?= date('Y-m') ?>"></div>
     <button class="btn btn-teal">Show</button>
-    <div class="t-quick">
-      <a class="btn btn-sm btn-outline-teal" href="treasurer.php?view=report&amp;from=<?= date('Y-m-d') ?>&amp;to=<?= date('Y-m-d') ?>">Today</a>
-      <a class="btn btn-sm btn-outline-teal" href="treasurer.php?view=report&amp;from=<?= date('Y-m-01') ?>&amp;to=<?= date('Y-m-d') ?>">This month</a>
+    <div class="ms-auto d-flex gap-2">
+      <a class="btn btn-outline-teal" target="_blank" href="treasurer_print.php?r=rcd&amp;month=<?= e($month) ?>">Print RCD</a>
+      <a class="btn btn-outline-teal" target="_blank" href="treasurer_print.php?r=raaf&amp;month=<?= e($month) ?>">Print RAAF</a>
     </div>
-    <button class="btn btn-outline-teal ms-auto" type="button" onclick="window.print()">Print report</button>
   </form>
 </div>
 
+<?php if ($data['unconfirmed'] || $data['flagged']): ?>
+<div class="alert alert-warning small">
+  <?php if ($data['unconfirmed']): ?><b><?= $data['unconfirmed'] ?> receipt<?= $data['unconfirmed'] === 1 ? '' : 's' ?></b> of this month <?= $data['unconfirmed'] === 1 ? 'is' : 'are' ?> still waiting for your confirmation. <a href="treasurer.php?status=Pending">Check <?= $data['unconfirmed'] === 1 ? 'it' : 'them' ?></a> before you sign.<?php endif; ?>
+  <?php if ($data['flagged']): ?> <b><?= $data['flagged'] ?> flagged receipt<?= $data['flagged'] === 1 ? ' is' : 's are' ?></b> left out of the reports until fixed.<?php endif; ?>
+</div>
+<?php endif; ?>
+
 <div class="t-stats mb-3">
-  <div class="t-stat"><span class="t-stat-label">Official receipts</span><span class="t-stat-value"><?= peso($totals['OR']) ?></span><span class="t-stat-sub"><?= $countByType['OR'] ?> receipt<?= $countByType['OR'] === 1 ? '' : 's' ?></span></div>
-  <div class="t-stat"><span class="t-stat-label">Cash tickets</span><span class="t-stat-value"><?= peso($totals['Cash ticket']) ?></span><span class="t-stat-sub"><?= $countByType['Cash ticket'] ?> payment<?= $countByType['Cash ticket'] === 1 ? '' : 's' ?></span></div>
-  <div class="t-stat t-stat-green"><span class="t-stat-label">Total collected</span><span class="t-stat-value"><?= peso($totals['OR'] + $totals['Cash ticket']) ?></span><span class="t-stat-sub"><?= count($payments) ?> payment<?= count($payments) === 1 ? '' : 's' ?></span></div>
-  <a class="t-stat <?= $notConfirmed ? 't-stat-amber' : '' ?>" href="treasurer.php?status=Pending"><span class="t-stat-label">Not yet confirmed</span><span class="t-stat-value"><?= $notConfirmed ?></span><span class="t-stat-sub"><?= $notConfirmed ? 'Check before you sign the RCD' : 'All confirmed' ?></span></a>
+  <div class="t-stat"><span class="t-stat-label">Beginning balance</span><span class="t-stat-value"><?= peso($data['beginning_cash']) ?></span><span class="t-stat-sub">Cash not yet deposited</span></div>
+  <div class="t-stat"><span class="t-stat-label">Collections</span><span class="t-stat-value"><?= peso($data['collected']) ?></span><span class="t-stat-sub"><?= count($data['collections']) ?> line<?= count($data['collections']) === 1 ? '' : 's' ?> in Part A</span></div>
+  <div class="t-stat"><span class="t-stat-label">Deposits</span><span class="t-stat-value"><?= peso($data['deposited']) ?></span><span class="t-stat-sub"><?= count($data['deposits']) ?> deposit slip<?= count($data['deposits']) === 1 ? '' : 's' ?></span></div>
+  <div class="t-stat t-stat-green"><span class="t-stat-label">Balance</span><span class="t-stat-value"><?= peso($data['ending_cash']) ?></span><span class="t-stat-sub">Cash on hand at month end</span></div>
 </div>
 
 <div class="card-box mb-3">
-  <h2 class="mb-1">Certificate collections<?= help_link('collections', 'Collections report') ?></h2>
-  <p class="small text-secondary"><?= e(date('M j, Y', strtotime($from))) ?> to <?= e(date('M j, Y', strtotime($to))) ?></p>
-  <div class="table-responsive">
-  <table class="table-b t-table">
-    <thead><tr><th>Date</th><th>OR / ticket no.</th><th>Payor</th><th>Nature of collection</th><th class="text-end">Amount</th><th>Status</th></tr></thead>
-    <tbody>
-    <?php foreach ($payments as $p): ?>
-      <tr>
-        <td><?= e(date('m/d/Y', strtotime($p['date_paid']))) ?></td>
-        <td class="fw-semibold"><?= e(payment_label($p)) ?></td>
-        <td><?= e(full_name($p)) ?></td>
-        <td class="small">Certificate fee<?php foreach ($certs[(int)$p['id']] ?? [] as $c): ?> · <?= e($c['cert_type']) ?><?php endforeach; ?></td>
-        <td class="text-end"><?= number_format((float)$p['amount'], 2) ?></td>
-        <td><?= treasurer_status_pill($p['treasurer_status']) ?></td>
-      </tr>
-    <?php endforeach; if (!$payments): ?><tr><td colspan="6" class="text-center text-secondary py-4">No collections in this period.</td></tr><?php endif; ?>
-    </tbody>
-    <?php if ($payments): ?>
-    <tfoot class="t-totals">
-      <tr><td colspan="4" class="text-end">Official receipts</td><td class="text-end"><?= number_format($totals['OR'], 2) ?></td><td></td></tr>
-      <tr><td colspan="4" class="text-end">Cash tickets</td><td class="text-end"><?= number_format($totals['Cash ticket'], 2) ?></td><td></td></tr>
-      <tr class="t-grand"><td colspan="4" class="text-end">Total</td><td class="text-end"><?= number_format($totals['OR'] + $totals['Cash ticket'], 2) ?></td><td></td></tr>
-    </tfoot>
-    <?php endif; ?>
-  </table>
-  </div>
+  <h2 class="mb-1">Report on Collections and Deposits<?= help_link('collections', 'Monthly RCD and RAAF') ?></h2>
+  <p class="small text-secondary">Preview. Press Print RCD for the portrait copy you sign.</p>
+  <div class="tf-preview"><?php render_rcd($pdo, $data); ?></div>
 </div>
-
 <div class="card-box">
-  <h2 class="mb-3">Accountable forms used<?= help_link('forms-gaps', 'Accountable forms and gaps') ?></h2>
-  <div class="table-responsive">
-  <table class="table-b t-table">
-    <thead><tr><th>Form</th><th>Series</th><th>First no.</th><th>Last no.</th><th class="text-end">Pieces recorded</th><th>Gaps</th></tr></thead>
-    <tbody>
-    <?php foreach ($ranges as $r): $span = $r['last'] - $r['first'] + 1; ?>
-      <tr>
-        <td><?= e($r['type'] === 'OR' ? 'Official receipt' : 'Cash ticket') ?></td>
-        <td><?= e($r['series'] !== '' ? $r['series'] : '—') ?></td>
-        <td><?= e(str_pad((string)$r['first'], $r['width'], '0', STR_PAD_LEFT)) ?></td>
-        <td><?= e(str_pad((string)$r['last'], $r['width'], '0', STR_PAD_LEFT)) ?></td>
-        <td class="text-end"><?= $r['pieces'] ?></td>
-        <td><?= $span > $r['pieces'] ? '<span class="pill pill-amber">' . ($span - $r['pieces']) . ' not recorded</span>' : '<span class="pill pill-green">None</span>' ?></td>
-      </tr>
-    <?php endforeach; if (!$ranges): ?><tr><td colspan="6" class="text-center text-secondary py-4">None.</td></tr><?php endif; ?>
-    </tbody>
-  </table>
-  </div>
+  <h2 class="mb-1">Report of Accountability for Accountable Forms</h2>
+  <p class="small text-secondary">Enter stock received, forms used for other fees, and deposits in <a href="treasurer_forms.php">Forms and deposits</a>.</p>
+  <div class="tf-preview"><?php render_raaf($pdo, $data); ?></div>
 </div>
 <?php endif; ?>
 <?php include __DIR__ . '/includes/layout_bottom.php'; ?>

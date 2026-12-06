@@ -48,8 +48,8 @@ include __DIR__ . '/layout_top.php';
 ?>
 <section class="tiles">
   <a class="tile" href="treasurer.php"><span class="b"><?= icon('shield') ?></span>Receipts to confirm<?php if ($byStatus['Pending'][0]): ?> <span class="td-badge"><?= $byStatus['Pending'][0] ?></span><?php endif; ?></a>
-  <a class="tile" href="treasurer.php?view=report"><span class="b"><?= icon('audit') ?></span>Collections report</a>
-  <a class="tile" href="help.php#confirm-receipts"><span class="b"><?= icon('help') ?></span>How to confirm receipts</a>
+  <a class="tile" href="treasurer_forms.php"><span class="b"><?= icon('book') ?></span>Forms and deposits</a>
+  <a class="tile" href="treasurer.php?view=report"><span class="b"><?= icon('audit') ?></span>Monthly RCD and RAAF</a>
 </section>
 
 <?php if ($oldWaiting): ?>

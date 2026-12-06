@@ -64,6 +64,7 @@ $backupDrive = app_setting($pdo, 'backup_drive_folder', '');
 $backupCloud = app_setting($pdo, 'backup_cloud_account', '');
 $lastBackup = app_setting($pdo, 'backup_last_run', '');
 $cashTicketPrice = max(1, (int)app_setting($pdo, 'cash_ticket_price', '10'));
+$ticketStubSize = ticket_stub_size($pdo);
 $templateName = '';
 $templateCertType = array_key_first(cert_enabled_types($pdo)) ?? array_key_first(cert_fee_table($pdo));
 $error = '';
@@ -101,6 +102,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset($_POST['signer_row_name']) && is_array($_POST['signer_row_name'])) {
             $signerLines = [];
             $positions = is_array($_POST['signer_row_position'] ?? null) ? $_POST['signer_row_position'] : [];
+            $dayRows = is_array($_POST['signer_row_days'] ?? null) ? $_POST['signer_row_days'] : [];
             foreach ($_POST['signer_row_name'] as $i => $signerName) {
                 $signerName = trim(str_replace('|', ' ', (string)$signerName));
                 $signerPosition = trim(str_replace('|', ' ', (string)($positions[$i] ?? '')));
@@ -109,7 +111,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $error = 'Enter both the name and the position of each signing official, or remove the row.';
                     break;
                 }
-                $signerLines[] = mb_substr($signerName, 0, 100) . ' | ' . mb_substr($signerPosition, 0, 100);
+                $signerDays = implode(',', duty_days_parse((string)($dayRows[$i] ?? '')));
+                $signerLines[] = mb_substr($signerName, 0, 100) . ' | ' . mb_substr($signerPosition, 0, 100)
+                    . ($signerDays !== '' ? ' | ' . $signerDays : '');
             }
             $barangay['signers'] = implode("\n", $signerLines);
         }
@@ -176,6 +180,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'barangay_secretary' => $barangay['secretary'],
                     'barangay_treasurer' => $barangay['treasurer'],
                     'signing_officials' => $barangay['signers'],
+                    'punong_barangay_days' => implode(',', duty_days_parse((string)($_POST['punong_barangay_days'] ?? ''))),
                     'barangay_contact' => '',
                     'barangay_email' => '',
                 ];
@@ -328,6 +333,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $ticketInput = isset($_POST['cash_ticket_price']) ? filter_var($postString('cash_ticket_price'), FILTER_VALIDATE_INT) : $cashTicketPrice;
         if ($error === '' && ($ticketInput === false || $ticketInput < 1 || $ticketInput > 1000)) {
             $error = 'The cash ticket price must be a whole number from 1 to 1000.';
+        }
+        $stubInput = isset($_POST['cash_ticket_stub_size']) ? filter_var($postString('cash_ticket_stub_size'), FILTER_VALIDATE_INT) : $ticketStubSize;
+        if ($error !== '') {
+            // keep the first error
+        } elseif (($stubInput === false || $stubInput < 10 || $stubInput > 5000)) {
+            $error = 'The pieces per cash-ticket stub must be a whole number from 10 to 5000.';
         } elseif ($error === '' && !array_filter($table, static fn($r) => $r['enabled'])) {
             $error = 'Turn on at least one certificate type.';
         } elseif ($error === '' && ($prefix === '' || strlen($prefix) > 8 || mb_strlen($ordinance) > 200)) {
@@ -339,14 +350,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'control_prefix' => $prefix,
                 'certificate_qr' => !empty($_POST['certificate_qr']) ? '1' : '0',
                 'cash_ticket_price' => (string)(int)$ticketInput,
+                'cash_ticket_stub_size' => (string)(int)$stubInput,
             ];
             $cashTicketPrice = (int)$ticketInput;
+            $ticketStubSize = (int)$stubInput;
             $parts = [];
             foreach ($table as $type => $r) {
                 if ($r['enabled']) { $parts[] = $type . ' ' . $r['regular'] . '/' . $r['pending']; }
             }
             $auditAction = $typeNotes ? 'Certificate types changed' : 'Fee table updated';
-            $auditDetail = mb_substr(($typeNotes ? implode('; ', $typeNotes) . ' · ' : '') . ($ordinance !== '' ? $ordinance . ' · ' : '') . implode('; ', $parts) . ' · prefix ' . $prefix . ' · cash ticket ' . (int)$ticketInput, 0, 900);
+            $auditDetail = mb_substr(($typeNotes ? implode('; ', $typeNotes) . ' · ' : '') . ($ordinance !== '' ? $ordinance . ' · ' : '') . implode('; ', $parts) . ' · prefix ' . $prefix . ' · cash ticket ' . (int)$ticketInput . ' · ' . (int)$stubInput . ' pcs per stub', 0, 900);
         }
     } elseif ($section === 'retention') {
         $years = filter_var($_POST['retention_years'] ?? '', FILTER_VALIDATE_INT);
@@ -598,10 +611,18 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
   $signerRows = [];
   foreach (preg_split('/\n/', (string)$barangay['signers']) as $line) {
       if (trim($line) === '') { continue; }
-      $parts = array_map('trim', explode('|', $line, 2));
-      $signerRows[] = ['name' => $parts[0], 'position' => $parts[1] ?? ''];
+      $parts = array_map('trim', explode('|', $line, 3));
+      $signerRows[] = ['name' => $parts[0], 'position' => $parts[1] ?? '', 'days' => duty_days_parse($parts[2] ?? '')];
   }
-  if (!$signerRows) { $signerRows[] = ['name' => '', 'position' => '']; }
+  if (!$signerRows) { $signerRows[] = ['name' => '', 'position' => '', 'days' => []]; }
+  $captainDays = duty_days_parse(app_setting($pdo, 'punong_barangay_days', ''));
+  $dayPicker = function (array $chosen, string $label): string {
+      $html = '<div class="duty-days" role="group" aria-label="' . e($label) . '">';
+      foreach (['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as $d) {
+          $html .= '<label class="duty-day"><input type="checkbox" value="' . $d . '"' . (in_array($d, $chosen, true) ? ' checked' : '') . '><span>' . $d . '</span></label>';
+      }
+      return $html . '</div>';
+  };
   $retentionYears = (int)app_setting($pdo, 'blotter_retention_years', '5');
   $openListSql = "'" . implode("','", BLOTTER_OPEN_STAGES) . "'";
   $purgeCount = $pdo->prepare("SELECT COUNT(*) FROM blotters WHERE stage NOT IN ($openListSql) AND incident_date < ?");
@@ -678,13 +699,21 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
         </div>
       </div>
       <div class="mt-3">
+        <span class="form-label d-block">Punong Barangay is officer of the day on</span>
+        <div class="captain-days mb-3">
+          <input type="hidden" name="punong_barangay_days" value="<?= e(implode(',', $captainDays)) ?>">
+          <?= $dayPicker($captainDays, 'Punong Barangay is officer of the day on') ?>
+        </div>
         <span class="form-label d-block">Other officials who may sign certificates <span class="fw-normal text-secondary">(optional)</span></span>
+        <p class="small text-secondary mb-2">Tick the days each official is officer of the day. When printing, BrgyTrace suggests today's officer, or the Punong Barangay when the person has a pending case. A certificate signed by anyone else carries “BY AUTHORITY OF THE PUNONG BARANGAY”.</p>
         <div id="signer-rows">
           <?php foreach ($signerRows as $row): ?>
             <div class="signer-row">
               <input class="form-control" name="signer_row_name[]" maxlength="100" value="<?= e($row['name']) ?>" placeholder="Name, e.g. Juan Dela Cruz" aria-label="Name">
               <input class="form-control" name="signer_row_position[]" maxlength="100" value="<?= e($row['position']) ?>" placeholder="Position, e.g. Barangay Kagawad" aria-label="Position">
               <button type="button" class="btn btn-outline-danger signer-remove" aria-label="Remove this official">&times;</button>
+              <input type="hidden" name="signer_row_days[]" value="<?= e(implode(',', $row['days'])) ?>">
+              <?= $dayPicker($row['days'], 'Officer of the day on') ?>
             </div>
           <?php endforeach; ?>
         </div>
@@ -794,6 +823,11 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
           <div class="input-group"><span class="input-group-text">₱</span>
             <input class="form-control" id="cash_ticket_price" name="cash_ticket_price" type="number" min="1" max="1000" step="1" value="<?= (int)$cashTicketPrice ?>" required></div>
           <p class="form-text mb-0">A ₱100 certificate is <strong id="ticket-preview"><?= (int)floor(100 / $cashTicketPrice) ?></strong> tickets.</p>
+        </div>
+        <div>
+          <label class="form-label" for="cash_ticket_stub_size">Pieces per cash-ticket stub</label>
+          <input class="form-control" id="cash_ticket_stub_size" name="cash_ticket_stub_size" type="number" min="10" max="5000" step="1" value="<?= (int)$ticketStubSize ?>" required>
+          <p class="form-text mb-0">Cash tickets have no printed numbers; BrgyTrace counts the pieces in each stub.</p>
         </div>
         <div class="d-flex align-items-center">
           <div class="form-check form-switch mt-3">
@@ -1045,13 +1079,21 @@ $lastBackup = app_setting($pdo, 'backup_last_run', '');
 (() => {
   const rows = document.getElementById('signer-rows');
   const bind = row => row.querySelector('.signer-remove').addEventListener('click', () => {
-    if (rows.children.length > 1) { row.remove(); } else { row.querySelectorAll('input').forEach(i => { i.value = ''; }); }
+    if (rows.children.length > 1) { row.remove(); } else { row.querySelectorAll('input').forEach(i => { if (i.type === 'checkbox') { i.checked = false; } else { i.value = ''; } }); }
   });
   rows.querySelectorAll('.signer-row').forEach(bind);
   document.getElementById('signer-add').addEventListener('click', () => {
     const row = rows.firstElementChild.cloneNode(true);
-    row.querySelectorAll('input').forEach(i => { i.value = ''; });
+    row.querySelectorAll('input').forEach(i => { if (i.type === 'checkbox') { i.checked = false; } else { i.value = ''; } });
     rows.appendChild(row); bind(row); row.querySelector('input').focus();
+  });
+  // Duty-day ticks are copied into the hidden field next to them ("Mon,Tue").
+  document.addEventListener('change', ev => {
+    const box = ev.target.closest('.duty-days input[type=checkbox]');
+    if (!box) { return; }
+    const group = box.closest('.duty-days');
+    const hidden = group.parentElement.querySelector('input[type=hidden]');
+    hidden.value = [...group.querySelectorAll('input:checked')].map(i => i.value).join(',');
   });
   const newRow = document.getElementById('fee-new-row'), openNew = document.getElementById('fee-new-open');
   const showNew = on => { newRow.hidden = !on; openNew.hidden = on;

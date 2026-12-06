@@ -306,19 +306,51 @@ function cert_locked_values(string $html): array {
 }
 
 /** Officials who may sign certificates (Settings), each ['name' => ..., 'position' => ...]. */
+const DUTY_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/** Turns "Mon,Wed" into a clean list of duty days. */
+function duty_days_parse(string $text): array {
+    $days = [];
+    foreach (explode(',', $text) as $d) {
+        $d = ucfirst(strtolower(trim($d)));
+        if (in_array($d, DUTY_DAYS, true) && !in_array($d, $days, true)) { $days[] = $d; }
+    }
+    return array_values(array_intersect(DUTY_DAYS, $days));
+}
+
+/** Officials who may sign: the Punong Barangay first, then the rows set in Settings ("Name | Position | Mon,Tue"). */
 function signing_officials(PDO $pdo): array {
     $list = [];
     $captain = trim(app_setting($pdo, 'barangay_punong_barangay', ''));
     if ($captain !== '') {
-        $list[] = ['name' => $captain, 'position' => 'Punong Barangay'];
+        $list[] = ['name' => $captain, 'position' => 'Punong Barangay',
+            'days' => duty_days_parse(app_setting($pdo, 'punong_barangay_days', ''))];
     }
     foreach (preg_split('/\R/', app_setting($pdo, 'signing_officials', '')) as $line) {
-        $parts = array_map('trim', explode('|', $line, 2));
+        $parts = array_map('trim', explode('|', $line, 3));
         if ($parts[0] !== '') {
-            $list[] = ['name' => mb_substr($parts[0], 0, 100), 'position' => mb_substr($parts[1] ?? 'Barangay Kagawad', 0, 100)];
+            $list[] = ['name' => mb_substr($parts[0], 0, 100), 'position' => mb_substr($parts[1] ?? 'Barangay Kagawad', 0, 100),
+                'days' => duty_days_parse($parts[2] ?? '')];
         }
     }
     return $list;
+}
+
+/** Index of the official to suggest: the Punong Barangay when the person has a pending case, else the first officer of the day. */
+function signer_suggestion(array $signers, bool $pendingCase, ?int $timestamp = null): int {
+    if (!$signers) { return -1; }
+    if ($pendingCase) { return 0; }
+    $today = date('D', $timestamp ?? time());
+    foreach ($signers as $i => $s) {
+        if (in_array($today, $s['days'] ?? [], true)) { return $i; }
+    }
+    return 0;
+}
+
+/** Ordinal day of the month, e.g. 1st, 2nd, 23rd. */
+function ordinal_day(int $n): string {
+    $suffix = ($n % 100 >= 11 && $n % 100 <= 13) ? 'th' : (['th', 'st', 'nd', 'rd'][$n % 10] ?? 'th');
+    return $n . $suffix;
 }
 
 function locked_span(string $field, string $escapedValue): string {
@@ -369,10 +401,19 @@ function cert_text_diff(string $generatedHtml, string $finalHtml, int $limit = 9
 
 function payment_label(array $p): string {
     if (($p['receipt_type'] ?? '') === 'Cash ticket') {
-        return 'Cash tickets ' . ($p['series'] !== '' ? $p['series'] . ' · ' : '') . $p['no_text']
-            . (!empty($p['no_end_text']) ? ' to ' . $p['no_end_text'] : '');
+        $pcs = (int)($p['no_end'] ?? $p['no_start']) - (int)$p['no_start'] + 1;
+        return 'Cash tickets · ' . $p['no_text'] . ' (' . $pcs . ' pcs)';
     }
     return 'OR ' . $p['no_text'];
+}
+
+/** Receipt of a certificate as printed in lists and on the certificate ("OR 2026 26512", "Cash tickets · Stub 1 · pcs 1–10"). */
+/** Receipt of a certificate as text; without the type for the {{receipt_number}} field, which sits after {{receipt_type}}. */
+function cert_receipt_text(array $c, bool $withType = true): string {
+    if (empty($c['receipt_no'])) { return ''; }
+    if (($c['receipt_type'] ?? '') === 'OR') { return ($withType ? 'OR ' : '') . $c['receipt_no']; }
+    return ($withType ? 'Cash tickets · ' : '') . (!empty($c['receipt_series']) ? $c['receipt_series'] . ' · ' : '') . $c['receipt_no']
+        . (!empty($c['receipt_no_end']) ? ' to ' . $c['receipt_no_end'] : '');
 }
 
 function treasurer_status_pill(string $status): string {
