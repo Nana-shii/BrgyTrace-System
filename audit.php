@@ -2,51 +2,36 @@
 require_once __DIR__ . '/includes/auth.php';
 require_admin();
 
-// ---- Filters (month + action + user + search) ----
-$month  = trim((string)($_GET['month'] ?? ''));    // format: YYYY-MM
-$action = trim((string)($_GET['action'] ?? ''));
-$user   = trim((string)($_GET['user'] ?? ''));     // user id, or "none"
-$q      = trim((string)($_GET['q'] ?? ''));
-if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) { $month = ''; }
-if ($user !== 'none' && !ctype_digit($user)) { $user = ''; }
-if (mb_strlen($q) > 80) { $q = mb_substr($q, 0, 80); }
+require_once __DIR__ . '/includes/audit_filter.php';
+require_once __DIR__ . '/includes/print_header.php';
 
-$where = [];
-$params = [];
-if ($month !== '') {
-    $start = $month . '-01 00:00:00';
-    $end   = date('Y-m-d H:i:s', strtotime($start . ' +1 month'));
-    $where[] = 'a.created_at >= ? AND a.created_at < ?';
-    array_push($params, $start, $end);
-}
-if ($action !== '') {
-    $where[] = 'a.action = ?';
-    $params[] = $action;
-}
-if ($user === 'none') {
-    $where[] = 'a.user_id IS NULL';
-} elseif ($user !== '') {
-    $where[] = 'a.user_id = ?';
-    $params[] = (int)$user;
-}
-if ($q !== '') {
-    $like = '%' . addcslashes($q, '%_\\') . '%';
-    $where[] = '(a.action LIKE ? OR a.detail LIKE ?)';
-    array_push($params, $like, $like);
-}
-$hasFilter = $month !== '' || $action !== '' || $user !== '' || $q !== '';
-$limit = $hasFilter ? 1000 : 200;   // no filter = latest 200 only
+// ---- Filters (month + action + user + search), shared with audit_print.php ----
+$f = audit_filter_from_get($pdo);
+['month' => $month, 'action' => $action, 'user' => $user, 'q' => $q, 'has_filter' => $hasFilter] = $f;
+$limit = $hasFilter ? 1000 : 200;   // the screen shows the latest 200 (1000 when filtered); "Print log" prints all
 
-$sql = 'SELECT a.*, u.username FROM audit_log a LEFT JOIN users u ON u.id = a.user_id'
-     . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
-     . ' ORDER BY a.id DESC LIMIT ' . $limit;
-$st = $pdo->prepare($sql);
-$st->execute($params);
+$st = $pdo->prepare('SELECT a.*, u.username FROM audit_log a LEFT JOIN users u ON u.id = a.user_id'
+     . $f['sql_where'] . ' ORDER BY a.id DESC LIMIT ' . $limit);
+$st->execute($f['params']);
 $rows = $st->fetchAll();
+$ct = $pdo->prepare('SELECT COUNT(*) FROM audit_log a' . $f['sql_where']);
+$ct->execute($f['params']);
+$totalMatching = (int)$ct->fetchColumn();
+
+// "Print log" with no filter prints the current month.
+$printQuery = $hasFilter ? $f['query'] : ['month' => date('Y-m')];
+if ($hasFilter) {
+    $printCount = $totalMatching;
+} else {
+    $pc = $pdo->prepare('SELECT COUNT(*) FROM audit_log WHERE created_at >= ? AND created_at < ?');
+    $pc->execute([date('Y-m-01 00:00:00'), date('Y-m-01 00:00:00', strtotime('first day of next month'))]);
+    $printCount = (int)$pc->fetchColumn();
+}
 
 $actions = $pdo->query('SELECT DISTINCT action FROM audit_log ORDER BY action')->fetchAll(PDO::FETCH_COLUMN);
 $userList = $pdo->query('SELECT id, username FROM users ORDER BY username')->fetchAll();
-$monthLabel = $month !== '' ? date('F Y', strtotime($month . '-01')) : '';
+$monthLabel = $f['month_label'];
+$printInfo = print_header_info($pdo);
 
 // ---- Audit Verification Report (hash chain, Section 5.7.2) ----
 $verify = audit_verify($pdo);
@@ -64,16 +49,19 @@ $anchors = array_slice(array_reverse(json_decode(app_setting($pdo, 'audit_anchor
 $page_title = 'Audit log'; $page_sub = 'Admin'; $active = 'audit';
 include __DIR__ . '/includes/layout_top.php';
 ?>
-<div class="card-box mb-3">
-  <div class="d-flex justify-content-between flex-wrap gap-2">
+<div class="card-box mb-3 audit-verify-card">
+  <?php render_print_header($printInfo, 'OFFICIAL REPORT', 'AUDIT VERIFICATION REPORT', ['As of ' . date('F j, Y, g:i A')]); ?>
+  <div class="d-flex justify-content-between flex-wrap gap-2 audit-verify-title">
     <h2 class="m-0">Audit verification report</h2>
-    <button class="btn btn-sm btn-outline-teal no-print" type="button" onclick="window.print()">Print</button>
+    <button class="btn btn-sm btn-outline-teal no-print" type="button" onclick="window.print()" title="Prints this verification report only. Use Print log below for the entries.">Print report</button>
   </div>
   <?php if (!$verify['broken']): ?>
     <div class="alert alert-success small mt-2 mb-2"><strong>Hash chain intact.</strong> <?= number_format($verify['checked']) ?> entries checked; no entry was changed or removed between entries.</div>
   <?php else: ?>
     <div class="alert alert-danger small mt-2 mb-2"><strong>Hash chain broken.</strong> <?= count($verify['broken']) ?> entr<?= count($verify['broken']) === 1 ? 'y does' : 'ies do' ?> not match the chain: no. <?= e(implode(', ', array_slice($verify['broken'], 0, 30))) ?><?= count($verify['broken']) > 30 ? '…' : '' ?>. An entry was edited or deleted outside the application (for example in phpMyAdmin). Report this to the Punong Barangay.</div>
   <?php endif; ?>
+  <p class="audit-chain-print mb-1"><strong>Hash chain: <?= !$verify['broken'] ? 'INTACT' : 'BROKEN' ?>.</strong>
+    <?= !$verify['broken'] ? number_format($verify['checked']) . ' entries checked; no entry was changed or removed.' : count($verify['broken']) . ' entr' . (count($verify['broken']) === 1 ? 'y does' : 'ies do') . ' not match the chain: no. ' . e(implode(', ', array_slice($verify['broken'], 0, 30))) . (count($verify['broken']) > 30 ? '…' : '') . '.' ?></p>
   <p class="small mb-1">Latest entry no. <strong><?= (int)$verify['last_id'] ?></strong> · hash <code class="text-break"><?= e($verify['last_hash']) ?></code></p>
   <p class="small text-secondary">Daily anchor: the latest hash is written in the backup log each day. Compare a hash from the signed paper log below; if the whole chain were rewritten after an edit, the hash of that entry would no longer match.</p>
   <form class="d-flex flex-wrap gap-2 align-items-end no-print" method="get">
@@ -89,8 +77,10 @@ include __DIR__ . '/includes/layout_top.php';
       <?php foreach ($anchors as $a): ?><tr><td><?= e($a['at'] ?? '') ?></td><td><?= (int)($a['id'] ?? 0) ?></td><td><code><?= e($a['hash'] ?? '') ?></code></td></tr><?php endforeach; ?>
     </tbody></table>
   <?php endif; ?>
+  <div class="rp-foot"><span></span><span class="rp-printed">Date printed: <?= e(date('F j, Y, g:i A')) ?></span></div>
+  <?php render_print_signatures($printInfo); ?>
 </div>
-<div class="card-box">
+<div class="card-box audit-log-card">
    <style>
     .audit-filter > div { flex: 1 1 150px; min-width: 0; }
     .audit-filter > div:nth-child(4) { flex: 2 1 240px; }   /* Search box is the widest */
@@ -128,11 +118,19 @@ include __DIR__ . '/includes/layout_top.php';
       <a class="btn btn-outline-teal" href="audit.php">Clear</a>
     <?php endif; ?>
   </form>
-  <div class="small text-secondary mb-2">
-    <?= count($rows) ?> entr<?= count($rows) === 1 ? 'y' : 'ies' ?>
-    <?= $monthLabel !== '' ? ' in ' . e($monthLabel) : (!$hasFilter ? ' (latest 200)' : '') ?>
-    <?= $action !== '' ? ' for “' . e($action) . '”' : '' ?>
-    <?= $q !== '' ? ' matching “' . e($q) . '”' : '' ?>
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+    <div class="small text-secondary">
+      <?php if (count($rows) < $totalMatching): ?>Showing the latest <?= count($rows) ?> of <?= number_format($totalMatching) ?> entries<?php else: ?><?= count($rows) ?> entr<?= count($rows) === 1 ? 'y' : 'ies' ?><?php endif; ?>
+      <?= $monthLabel !== '' ? ' in ' . e($monthLabel) : '' ?>
+      <?= $action !== '' ? ' for “' . e($action) . '”' : '' ?>
+      <?= $q !== '' ? ' matching “' . e($q) . '”' : '' ?>
+    </div>
+    <form method="get" action="audit_print.php" target="_blank" class="no-print" data-confirm-builder="audit-print"
+          data-count="<?= (int)$printCount ?>" data-filtered="<?= $hasFilter ? '1' : '0' ?>" data-month-label="<?= e(date('F Y')) ?>">
+      <?php foreach ($printQuery as $k => $v): ?><input type="hidden" name="<?= e($k) ?>" value="<?= e($v) ?>"><?php endforeach; ?>
+      <input type="hidden" name="autoprint" value="1">
+      <button class="btn btn-sm btn-outline-teal" type="submit">Print log</button>
+    </form>
   </div>
   <div class="table-responsive">
     <table class="table-b audit-log-table">
@@ -167,4 +165,28 @@ include __DIR__ . '/includes/layout_top.php';
     </table>
   </div>
 </div>
+<style>
+@page{margin:12mm 12mm 14mm 12mm;@bottom-center{content:"Page " counter(page) " of " counter(pages);font-size:8pt;color:#52615e}}
+.audit-chain-print{display:none}
+@media print { .audit-chain-print{display:block;font-size:10pt} .audit-log-card { display: none !important; } .audit-verify-title { display: none !important; } .audit-verify-card { border: 0 !important; box-shadow: none !important; padding: 0 !important; } }
+</style>
+<script>
+window.BrgyConfirmBuilders = window.BrgyConfirmBuilders || {};
+window.BrgyConfirmBuilders['audit-print'] = (form) => {
+  const count = Number(form.dataset.count || 0);
+  const pages = Math.max(1, Math.ceil(count / 28));
+  const filtered = form.dataset.filtered === '1';
+  if (count === 0) {
+    BrgyConfirm.ask({ title: 'Nothing to print', text: filtered ? 'No entries match this filter.' : 'There are no entries this month yet.', ok: 'OK', cancel: 'Close' });
+    return false;
+  }
+  const what = filtered ? 'all ' + count.toLocaleString() + ' entries that match the filter'
+                        : 'this month\u2019s log (' + form.dataset.monthLabel + ', ' + count.toLocaleString() + ' entries). To print another month, choose it in Month and press Filter first';
+  if (!filtered || count > 500) {
+    return { title: 'Print the audit log?', ok: 'Open print view',
+             text: 'This prints ' + what + '. About ' + pages + ' page' + (pages === 1 ? '' : 's') + '.' + (count > 500 ? ' That is a lot of paper; narrow the filter if you need less.' : '') };
+  }
+  return null;
+};
+</script>
 <?php include __DIR__ . '/includes/layout_bottom.php'; ?>

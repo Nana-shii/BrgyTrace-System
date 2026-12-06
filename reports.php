@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/print_header.php';
 require_role('secretary', 'admin');   // secretary and admin can both read the report; it never changes data
 
 $validDate = static function ($value): bool {
@@ -104,33 +105,12 @@ $printStmt->execute($printParams);
 $printed = (int)$printStmt->fetchColumn();
 $pendingCases = (int)$pdo->query("SELECT COUNT(*) FROM blotters WHERE stage IN ('" . implode("','", BLOTTER_OPEN_STAGES) . "')")->fetchColumn();
 
-// Barangay information from Admin Settings
-$reportBarangayName = app_setting($pdo, 'barangay_name', BRGY_NAME);
-$reportMunicipality = app_setting($pdo, 'barangay_municipality', BRGY_MUNI);
-$reportProvince = app_setting($pdo, 'barangay_province', BRGY_PROVINCE);
-$reportPunong = app_setting($pdo, 'barangay_punong_barangay', '');
-$reportPreparedBy = (string)(current_user()['full_name'] ?? '');
-$reportPreparedRole = (current_user()['role'] ?? '') === 'admin' ? 'Administrator' : 'Barangay Secretary';
-
-// Barangay logo from Admin Settings
-$reportSealFile = app_setting($pdo, 'barangay_seal', '');
-$reportSealUrl = '';
-if (
-    preg_match('/\A[a-f0-9]{32}\.(?:png|jpg|webp)\z/i', $reportSealFile)
-    && is_file(__DIR__ . '/assets/uploads/barangay-seals/' . $reportSealFile)
-) {
-    $reportSealUrl = 'assets/uploads/barangay-seals/' . $reportSealFile;
-}
-
-// Left logo (municipality) from Admin Settings
-$reportLeftLogoFile = app_setting($pdo, 'barangay_municipality_logo', '');
-$reportLeftLogoUrl = '';
-if (
-    preg_match('/\A[a-f0-9]{32}\.(?:png|jpg|webp)\z/i', $reportLeftLogoFile)
-    && is_file(__DIR__ . '/assets/uploads/barangay-seals/' . $reportLeftLogoFile)
-) {
-    $reportLeftLogoUrl = 'assets/uploads/barangay-seals/' . $reportLeftLogoFile;
-}
+// Barangay information and logos from Admin Settings (shared with the Audit log print)
+$printInfo = print_header_info($pdo);
+$reportBarangayName = $printInfo['barangay'];
+$reportMunicipality = $printInfo['municipality'];
+$reportProvince = $printInfo['province'];
+$reportPunong = $printInfo['punong'];
 
 // Detailed list of certificates issued (no resident names)
 $listStmt = $pdo->prepare(
@@ -285,16 +265,10 @@ include __DIR__ . '/includes/layout_top.php';
 .rp-weekend td{background:#fbf8f1}
 .report-sheet .rp-zero td{color:#a0abb3}
 .rp-peak{display:inline-block;margin-left:6px;padding:1px 7px;font-size:10px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:#7a4b00;background:#fde9b8;border-radius:999px}
-.rp-sign{display:none}
-.rp-printed{display:none}
 .rp-panel,.rp-kpi,.rp-bar,.rp-bar i,.rp-tile,.rp-chip,.rp-dot,.rp-peak,.rp-chart svg *{print-color-adjust:exact;-webkit-print-color-adjust:exact}
 
 /* ---------- Print: compact, 2 pages, nothing cut or overlapping ---------- */
 @page{margin:10mm 10mm 14mm 10mm;@bottom-center{content:"Page " counter(page) " of " counter(pages);font-size:8pt;color:#52615e}}
-.rp-head-row{display:grid;grid-template-columns:72px minmax(0,1fr) 72px;align-items:center;gap:8px}
-.rp-head-row .report-print-government{text-align:center}
-.rp-head-logo{display:flex;justify-content:center}
-.rp-head-logo img{width:62px;height:62px;object-fit:contain}
 @media print{
   html,body{background:#fff !important}
   .content{display:block !important;padding:0 !important}
@@ -325,14 +299,8 @@ include __DIR__ . '/includes/layout_top.php';
   .report-sheet .rp-daily thead{display:table-header-group !important}
   .rp-daily tr{break-inside:avoid;page-break-inside:avoid}
   .rp-tile span{font-size:7pt;letter-spacing:.2px}
-  .rp-sign{display:flex;justify-content:space-between;gap:40px;margin-top:6mm;break-inside:avoid}
-  .rp-sign > div{flex:1;text-align:center}
-  .rp-sign-line{height:26px;margin-bottom:4px;border-bottom:1px solid #172a32}
-  .rp-sign strong{display:block;font-size:11pt;text-transform:uppercase}
-  .rp-sign span{font-size:9pt;color:#52615e}
   .rp-foot{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;break-inside:avoid}
   .rp-foot p{font-size:8.5pt}
-  .rp-printed{display:block;margin:0;font-size:8.5pt;color:#52615e;text-align:right;white-space:nowrap}
 }
 </style>
 
@@ -433,23 +401,11 @@ include __DIR__ . '/includes/layout_top.php';
 <div class="card-box report-sheet">
 
   <!-- OFFICIAL HEADER: PRINT ONLY -->
-  <div class="report-print-header">
-         <div class="rp-head-row">
-      <div class="rp-head-logo"><?php if ($reportLeftLogoUrl !== ''): ?><img src="<?= e($reportLeftLogoUrl) ?>" alt="Municipality Logo"><?php endif; ?></div>
-      <div class="report-print-government">
-        <div>REPUBLIC OF THE PHILIPPINES</div>
-        <div>Province of <?= e($reportProvince) ?></div>
-        <div>Municipality of <?= e($reportMunicipality) ?></div>
-        <h2>BARANGAY <?= e(strtoupper($reportBarangayName)) ?></h2>
-      </div>
-      <div class="rp-head-logo"><?php if ($reportSealUrl !== ''): ?><img src="<?= e($reportSealUrl) ?>" alt="Barangay Logo"><?php endif; ?></div>
-    </div>
-    <div class="report-print-divider"></div>
-    <h1>OFFICIAL REPORT</h1>
-    <h2><?= $showBlotter ? 'CERTIFICATE AND BLOTTER REPORT' : 'CERTIFICATE REPORT' ?></h2>
-    <p>Reporting Period: <?= e($title) ?></p>
-    <?php if ($hasTypeFilter): ?><p>Filter: <?= e($filterLabel) ?> only</p><?php endif; ?>
-  </div>
+  <?php
+    $headLines = ['Reporting Period: ' . $title];
+    if ($hasTypeFilter) { $headLines[] = 'Filter: ' . $filterLabel . ' only'; }
+    render_print_header($printInfo, 'OFFICIAL REPORT', $showBlotter ? 'CERTIFICATE AND BLOTTER REPORT' : 'CERTIFICATE REPORT', $headLines);
+  ?>
 
   <!-- SCREEN HEADER -->
   <div class="text-center mb-3 report-heading">
@@ -692,18 +648,7 @@ include __DIR__ . '/includes/layout_top.php';
     </div>
 
     <!-- SIGNATURES: PRINT ONLY -->
-    <div class="rp-sign">
-      <div>
-        <div class="rp-sign-line"></div>
-        <strong><?= e($reportPreparedBy !== '' ? $reportPreparedBy : ' ') ?></strong>
-        <span>Prepared by &middot; <?= e($reportPreparedRole) ?></span>
-      </div>
-      <div>
-        <div class="rp-sign-line"></div>
-        <strong><?= e($reportPunong !== '' ? $reportPunong : ' ') ?></strong>
-        <span>Punong Barangay · Noted by</span>
-      </div>
-    </div>
+    <?php render_print_signatures($printInfo); ?>
   </div>
 </div>
 <style>
@@ -719,117 +664,11 @@ include __DIR__ . '/includes/layout_top.php';
         box-shadow: none !important;
     }
 
-    /* Show official barangay header */
-    .report-print-header {
-        display: block !important;
-        margin-bottom: 10mm;
-    }
-
-    .report-print-logo {
-    width: 85px;
-    height: 85px;
-    object-fit: contain;
-    display: block;
-    margin: 0 auto 8px;
-}
-
-    .report-print-government {
-        font-size: 11pt;
-        line-height: 1.5;
-    }
-
-    .report-print-government h2 {
-        font-size: 14pt;
-        margin-top: 2mm;
-    }
-
-    .report-print-divider {
-        margin: 4mm auto;
-        background: #155b51 !important;
-        print-color-adjust: exact;
-        -webkit-print-color-adjust: exact;
-    }
-
-    .report-print-header h1 {
-        font-size: 17pt;
-        margin-bottom: 2mm;
-    }
-
-    .report-print-header > h2 {
-        font-size: 13pt;
-        margin-bottom: 2mm;
-    }
-
-    .report-print-header > p {
-        font-size: 10pt;
-        margin-bottom: 6mm;
-    }
-
     /* Hide normal header during printing */
     .report-heading {
         display: none !important;
     }
 }
 
-/* Official Report Header - Hidden on Screen */
-.report-print-header {
-    display: none;
-}
-
-.report-print-logo {
-    display: flex;
-    justify-content: center;
-    margin-bottom: 12px;
-}
-
-.report-print-logo img {
-    width: 85px;
-    height: 85px;
-    object-fit: contain;
-}
-
-.report-print-government {
-    text-align: center;
-    color: #26342f;
-    line-height: 1.6;
-    font-size: 13px;
-}
-
-.report-print-government h2 {
-    margin: 4px 0;
-    font-size: 17px;
-    font-weight: 800;
-    letter-spacing: 0.5px;
-}
-
-.report-print-divider {
-    width: 100%;
-    height: 2px;
-    background: #0f5a54;
-    margin: 15px auto;
-}
-
-.report-print-header h1 {
-    text-align: center;
-    font-size: 20px;
-    font-weight: 800;
-    margin: 0 0 5px;
-    color: #172a32;
-}
-
-.report-print-header > h2 {
-    text-align: center;
-    font-size: 15px;
-    font-weight: 700;
-    margin: 0 0 8px;
-    color: #172a32;
-}
-
-.report-print-header > p {
-    text-align: center;
-    font-size: 12px;
-    margin-bottom: 18px;
-    color: #52615e;
-}
 </style>
 <?php include __DIR__ . '/includes/layout_bottom.php'; ?>

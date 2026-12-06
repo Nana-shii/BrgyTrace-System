@@ -168,6 +168,7 @@ include __DIR__ . '/includes/layout_top.php';
       <article class="card-box help-step-card" id="audit">
         <h3>Audit log</h3>
         <p>Every sign-in and change is recorded. Each entry is linked to the one before it, so a change made outside BrgyTrace breaks the chain. The Audit log page checks the chain every time it opens and shows whether it is intact. You can also compare it with the latest hash written to <code>backup-log.txt</code> with each backup.</p>
+        <p><strong>Printing.</strong> <em>Print report</em> prints the verification report only (chain status and latest hash), with the barangay header and signature lines. <em>Print log</em> prints every entry that matches the filter, oldest first, with the details written out. The screen shows only the latest 200 entries, but Print log prints all of them. With no filter, it prints the current month; choose a month in the filter to print another one. Each printout is recorded in the log as &ldquo;Audit log printed&rdquo;.</p>
         <a href="audit.php">Open Audit log &rarr;</a>
       </article>
     </div>
