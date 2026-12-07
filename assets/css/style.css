@@ -2932,6 +2932,7 @@ a.t-stat:hover { border-color: var(--teal-soft); background: #f7fbfa; }
 .t-stat-amber { border-left-color: #e0a526; }
 .t-stat-red { border-left-color: #d64545; }
 .t-stat-green { border-left-color: #2f9e6e; }
+.t-stats-even .t-stat { border-left-color: var(--teal); }  /* treasurer dashboard: the four totals look alike */
 .t-stat-label { font-size: .8rem; font-weight: 600; color: #5c6b68; text-transform: uppercase; letter-spacing: .03em; }
 .t-stat-value { font-size: 1.6rem; font-weight: 800; color: var(--teal-dark); line-height: 1.2; }
 .t-stat-sub { font-size: .85rem; color: #6b7775; }

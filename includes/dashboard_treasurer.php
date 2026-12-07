@@ -58,11 +58,11 @@ include __DIR__ . '/layout_top.php';
   </div>
 <?php endif; ?>
 
-<div class="t-stats mb-3">
-  <div class="t-stat t-stat-green"><span class="t-stat-label">Collected today</span><span class="t-stat-value"><?= peso($todayTotal) ?></span><span class="t-stat-sub"><?= $todayCount ?> receipt<?= $todayCount === 1 ? '' : 's' ?></span></div>
+<div class="t-stats t-stats-even mb-3">
+  <div class="t-stat"><span class="t-stat-label">Collected today</span><span class="t-stat-value"><?= peso($todayTotal) ?></span><span class="t-stat-sub"><?= $todayCount ?> receipt<?= $todayCount === 1 ? '' : 's' ?></span></div>
   <a class="t-stat" href="treasurer.php?view=report"><span class="t-stat-label">This month</span><span class="t-stat-value"><?= peso($monthTotal) ?></span><span class="t-stat-sub"><?= $monthCount ?> receipt<?= $monthCount === 1 ? '' : 's' ?> &middot; <?= e(date('F')) ?></span></a>
-  <a class="t-stat t-stat-amber" href="treasurer.php?status=Pending"><span class="t-stat-label">Waiting for you</span><span class="t-stat-value"><?= $byStatus['Pending'][0] ?></span><span class="t-stat-sub"><?= peso($byStatus['Pending'][1]) ?> to check</span></a>
-  <a class="t-stat t-stat-red" href="treasurer.php?status=Flagged"><span class="t-stat-label">Flagged</span><span class="t-stat-value"><?= $byStatus['Flagged'][0] ?></span><span class="t-stat-sub"><?= $byStatus['Flagged'][0] ? 'Waiting to be fixed' : 'None' ?></span></a>
+  <a class="t-stat" href="treasurer.php?status=Pending"><span class="t-stat-label">Waiting for you</span><span class="t-stat-value"><?= $byStatus['Pending'][0] ?></span><span class="t-stat-sub"><?= peso($byStatus['Pending'][1]) ?> to check</span></a>
+  <a class="t-stat" href="treasurer.php?status=Flagged"><span class="t-stat-label">Flagged</span><span class="t-stat-value"><?= $byStatus['Flagged'][0] ?></span><span class="t-stat-sub"><?= $byStatus['Flagged'][0] ? 'Waiting to be fixed' : 'None' ?></span></a>
 </div>
 
 <section class="dash-grid">
