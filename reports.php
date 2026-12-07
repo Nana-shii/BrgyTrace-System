@@ -315,7 +315,7 @@ include __DIR__ . '/includes/layout_top.php';
   </div>
 <?php endif; ?>
 <?php if ((current_user()['role'] ?? '') === 'admin'): ?>
-  <div class="alert alert-light border small no-print">The treasurer&rsquo;s monthly <a href="treasurer.php?view=report">RCD and RAAF</a> and her <a href="treasurer_forms.php">forms and deposits</a> (view only).</div>
+  <div class="alert alert-light border small no-print">The treasurer&rsquo;s <a href="treasurer.php?view=report">certificate receipts of the month</a> (view only).</div>
 <?php endif; ?>
 <!-- FILTERS -->
 <form class="card-box no-print rp-filter" method="get">

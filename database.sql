@@ -1,6 +1,7 @@
 -- BrgyTrace database (MySQL / MariaDB in XAMPP) — schema version 3
 -- Import this file in phpMyAdmin for a new installation. An older BrgyTrace database is
 -- upgraded automatically the first time the system is opened (see includes/db.php).
+SET NAMES utf8mb4;
 CREATE DATABASE IF NOT EXISTS brgytrace_legacy CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE brgytrace_legacy;
 
@@ -108,32 +109,6 @@ CREATE TABLE payments (
   INDEX (treasurer_status)
 ) ENGINE=InnoDB;
 
-CREATE TABLE form_movements (                -- treasurer: beginning balance, stock received, forms used for other fees
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  form_type ENUM('Cash ticket','OR','LBP check') NOT NULL,
-  movement ENUM('Beginning balance','Received','Issued for other fees') NOT NULL,
-  move_date DATE NOT NULL,
-  qty INT NOT NULL,
-  serial_from VARCHAR(40) NULL,                -- ORs and checks; cash tickets have no printed numbers
-  serial_to VARCHAR(40) NULL,
-  amount DECIMAL(10,2) NULL,                   -- other fees only
-  nature VARCHAR(120) NULL,                    -- nature of collection (other fees only)
-  recorded_by INT NULL,
-  recorded_at DATETIME NOT NULL,
-  INDEX (move_date)
-) ENGINE=InnoDB;
-
-CREATE TABLE bank_deposits (                 -- treasurer: each deposit with its deposit slip number
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  deposit_date DATE NOT NULL,
-  slip_no VARCHAR(40) NOT NULL,
-  amount DECIMAL(10,2) NOT NULL,
-  recorded_by INT NULL,
-  recorded_at DATETIME NOT NULL,
-  UNIQUE KEY uq_slip_no (slip_no),
-  INDEX (deposit_date)
-) ENGINE=InnoDB;
-
 CREATE TABLE certificates (
   id INT AUTO_INCREMENT PRIMARY KEY,
   control_no VARCHAR(30) NULL,           -- printed on the certificate, e.g. TWL-2026-000001
@@ -236,7 +211,3 @@ INSERT INTO certificates (control_no, resident_id, cert_type, purpose, fee, has_
 (CONCAT('TWL-',YEAR(CURDATE()),'-000003'),1,'Barangay Certification','Bank',100,0,'Issued','OR','2626511',NULL,NULL,DATE_SUB(CURDATE(),INTERVAL 1 DAY),2,1,DATE_SUB(NOW(),INTERVAL 1 DAY),DATE_SUB(NOW(),INTERVAL 1 DAY)),
 (CONCAT('TWL-',YEAR(CURDATE()),'-000004'),4,'Barangay Clearance','Travel',100,0,'Issued','Cash ticket','Stub 1 · pcs 1–10',NULL,NULL,DATE_SUB(CURDATE(),INTERVAL 3 DAY),3,1,DATE_SUB(NOW(),INTERVAL 3 DAY),DATE_SUB(NOW(),INTERVAL 3 DAY));
 
--- The treasurer's beginning balance of accountable forms (sample)
-INSERT INTO form_movements (form_type, movement, move_date, qty, serial_from, serial_to, amount, nature, recorded_by, recorded_at) VALUES
-('Cash ticket','Beginning balance',DATE_FORMAT(DATE_SUB(CURDATE(),INTERVAL 1 MONTH),'%Y-%m-01'),200,NULL,NULL,NULL,NULL,3,NOW()),
-('OR','Beginning balance',DATE_FORMAT(DATE_SUB(CURDATE(),INTERVAL 1 MONTH),'%Y-%m-01'),50,'2626501','2626550',NULL,NULL,3,NOW());

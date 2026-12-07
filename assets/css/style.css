@@ -3156,43 +3156,11 @@ form > input[type=hidden] + .settings-sub { border-top: 0; padding-top: 0; margi
 .td-empty{padding:18px 0}
 .td-table td,.td-table th{vertical-align:top}
 
-/* ===== Treasurer: forms and deposits, monthly RCD and RAAF (portrait) ===== */
-.tf-forms{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
-.tf-forms .card-box{margin:0}
-.tf-preview{overflow-x:auto;border:1px solid #e6e0d2;border-radius:10px;padding:18px;background:#fff}
-.tf-preview .tf-sheet{max-width:760px;margin:0 auto}
-.tf-sheet{font-family:"Times New Roman",Times,serif;color:#111;font-size:12px}
-.tf-sheet .text-end{text-align:right}
-.tf-head{text-align:center;position:relative;margin-bottom:6px}
-.tf-logo{position:absolute;left:0;top:0;width:58px;height:58px;object-fit:contain}
-.tf-title{font-weight:700;font-size:15px;text-transform:uppercase;letter-spacing:.3px}
-.tf-brgy{font-size:15px;font-weight:700;color:#2e7d4f}
-.tf-month{font-size:13px;font-weight:600;margin-top:2px}
-.tf-meta{width:100%;border-collapse:collapse;margin:8px 0 6px;font-size:12px}
-.tf-meta td{padding:2px 0}
-.tf-blank{display:inline-block;min-width:110px;border-bottom:1px solid #111}
-.tf-table{width:100%;border-collapse:collapse;margin-bottom:8px}
-.tf-table th,.tf-table td{border:1px solid #333;padding:3px 5px;vertical-align:middle}
-.tf-table th{font-weight:600;text-align:center;background:#f3f3f3}
-.tf-table .tf-group td{font-weight:700;background:#fafafa;text-transform:uppercase;font-size:11px}
-.tf-table .tf-total td{font-weight:700}
-.tf-raaf .tf-table td{text-align:center}
-.tf-raaf .tf-table td:first-child{text-align:left}
-.tf-sign{width:100%;border-collapse:collapse;margin-top:6px}
-.tf-sign td{border:1px solid #333;padding:8px 10px;width:50%;vertical-align:top}
-.tf-sign p{margin:4px 0 26px;text-indent:24px;text-align:justify}
-.tf-sigline{display:inline-block;width:64%;text-align:center;font-size:11px}
-.tf-sigline span{display:block;border-bottom:1px solid #111;min-height:16px;font-weight:700;font-size:12px}
-.tf-sigline.tf-date{width:30%;margin-left:5%}
-.tf-print-body{background:#fff;margin:0;padding:16px}
-.tf-print-body .tf-sheet{max-width:190mm;margin:0 auto}
-.tf-toolbar{display:flex;gap:12px;align-items:center;margin:0 auto 14px;max-width:190mm;font-family:system-ui,sans-serif;font-size:13px;color:#555}
-.tf-toolbar button{background:#1f5f5b;color:#fff;border:0;border-radius:8px;padding:7px 16px;font-weight:600;cursor:pointer}
+/* ===== Treasurer: certificate receipts of the month ===== */
+.t-filter{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.t-table tfoot th{border-top:2px solid #d9e3e1;padding-top:8px}
 @media print{
-  .tf-print-body{padding:0}
-  .tf-toolbar{display:none!important}
-  .tf-sheet{font-size:11px}
-  .tf-table th{background:#f3f3f3!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .t-table .pill{border:0;padding:0;background:none!important;color:#111!important}
 }
 
 /* Officer-of-the-day duty days in Settings */

@@ -166,32 +166,6 @@ function db_migrate(PDO $db): void {
         INDEX (treasurer_status)
     ) ENGINE=InnoDB");
 
-    // ---- treasurer's own records: stock of accountable forms, forms used for other fees, bank deposits ----
-    $db->exec("CREATE TABLE IF NOT EXISTS form_movements (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        form_type ENUM('Cash ticket','OR','LBP check') NOT NULL,
-        movement ENUM('Beginning balance','Received','Issued for other fees') NOT NULL,
-        move_date DATE NOT NULL,
-        qty INT NOT NULL,
-        serial_from VARCHAR(40) NULL,
-        serial_to VARCHAR(40) NULL,
-        amount DECIMAL(10,2) NULL,
-        nature VARCHAR(120) NULL,
-        recorded_by INT NULL,
-        recorded_at DATETIME NOT NULL,
-        INDEX (move_date)
-    ) ENGINE=InnoDB");
-    $db->exec("CREATE TABLE IF NOT EXISTS bank_deposits (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        deposit_date DATE NOT NULL,
-        slip_no VARCHAR(40) NOT NULL,
-        amount DECIMAL(10,2) NOT NULL,
-        recorded_by INT NULL,
-        recorded_at DATETIME NOT NULL,
-        UNIQUE KEY uq_slip_no (slip_no),
-        INDEX (deposit_date)
-    ) ENGINE=InnoDB");
-
     // ---- templates: default and active flags (one default per type) ----
     if (!db_has_column($db, 'certificate_templates', 'is_active')) {
         $db->exec('ALTER TABLE certificate_templates ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER file_name');

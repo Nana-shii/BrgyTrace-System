@@ -33,7 +33,7 @@
 |------|--------------|
 | `issue.php` → `receipt.php` → `template.php` | Type, purpose, blotter check of every party of every open case (with near-name matches to confirm), fee from the fee table or waiver with reason → OR or cash-ticket range (booklet series), shared OR, control number → template with locked record fields, signer, edit, print; reprint with reason |
 | `print.php` | Records each print (print no. 1, then reprints with reason) |
-| `treasurer.php` | Treasurer: confirm or flag each receipt; collections report in RCD order with accountable forms used |
+| `treasurer.php` | Treasurer: confirm or flag each receipt; monthly list of certificate receipts to check against the treasurer's own RCD |
 | `blotter.php`, `blotter_add.php`, `blotter_case.php`, `blotter_pending_print.php` | Cases with several complainants and respondents, KP stage, linking parties to residents, weekly printed pending-case list |
 | `residents.php`, `resident_add.php`, `resident_view.php`, `residents_export.php` | Residents; DILG re-import with match-and-merge rules and export of residents first registered in BrgyTrace |
 | `certificates.php` | All certificates; search by name, receipt or control number |

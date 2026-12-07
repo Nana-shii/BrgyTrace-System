@@ -48,14 +48,13 @@ include __DIR__ . '/layout_top.php';
 ?>
 <section class="tiles">
   <a class="tile" href="treasurer.php"><span class="b"><?= icon('shield') ?></span>Receipts to confirm<?php if ($byStatus['Pending'][0]): ?> <span class="td-badge"><?= $byStatus['Pending'][0] ?></span><?php endif; ?></a>
-  <a class="tile" href="treasurer_forms.php"><span class="b"><?= icon('book') ?></span>Forms and deposits</a>
-  <a class="tile" href="treasurer.php?view=report"><span class="b"><?= icon('audit') ?></span>Monthly RCD and RAAF</a>
+  <a class="tile" href="treasurer.php?view=report"><span class="b"><?= icon('audit') ?></span>Receipts of the month</a>
 </section>
 
 <?php if ($oldWaiting): ?>
   <div class="alert alert-warning small">
     <strong><?= $oldWaiting ?> receipt<?= $oldWaiting === 1 ? ' was' : 's were' ?> paid more than <?= $oldDays ?> days ago and <?= $oldWaiting === 1 ? 'is' : 'are' ?> not yet confirmed.</strong>
-    Check <?= $oldWaiting === 1 ? 'it' : 'them' ?> against your stubs before you prepare the RCD. <a href="treasurer.php?status=Pending">Check now</a>
+    Check <?= $oldWaiting === 1 ? 'it' : 'them' ?> against your stubs before you prepare your RCD. <a href="treasurer.php?status=Pending">Check now</a>
   </div>
 <?php endif; ?>
 

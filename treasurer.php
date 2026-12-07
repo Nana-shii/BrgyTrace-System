@@ -1,5 +1,6 @@
 <?php
-// Treasurer: confirms or flags each receipt the secretary recorded, and reads the monthly RCD and RAAF.
+// Treasurer: confirms or flags each receipt the secretary recorded, and prints the month's list of certificate receipts
+// to check against her own RCD. BrgyTrace keeps only certificate receipts; the RCD and RAAF stay with the treasurer.
 // The treasurer cannot change the secretary's records; only the confirmation status and note of a payment.
 require_once __DIR__ . '/includes/auth.php';
 require_role('treasurer', 'admin');
@@ -55,10 +56,25 @@ if ($view === 'confirm') {
     }
 } else {
     $month = preg_match('/\A\d{4}-(0[1-9]|1[0-2])\z/', (string)($_GET['month'] ?? '')) ? $_GET['month'] : date('Y-m');
-    $data = treasury_month($pdo, $month);
+    $from = $month . '-01';
+    $to = date('Y-m-t', strtotime($from));
+    $st = $pdo->prepare('SELECT p.*, r.first_name, r.last_name FROM payments p JOIN residents r ON r.id = p.resident_id
+                         WHERE p.date_paid BETWEEN ? AND ? ORDER BY p.date_paid, p.receipt_type DESC, p.no_start, p.id');
+    $st->execute([$from, $to]);
+    $receipts = $st->fetchAll();
+    $certs = $certsFor($pdo, array_column($receipts, 'id'));
+    $tot = ['Confirmed' => [0, 0.0], 'Pending' => [0, 0.0], 'Flagged' => [0, 0.0]];
+    $byType = ['OR' => [0, 0.0], 'Cash ticket' => [0, 0.0]];
+    foreach ($receipts as $p) {
+        $tot[$p['treasurer_status']][0]++; $tot[$p['treasurer_status']][1] += (float)$p['amount'];
+        $k = $p['receipt_type'] === 'Cash ticket' ? 'Cash ticket' : 'OR';
+        $byType[$k][0] += $k === 'OR' ? 1 : (int)($p['no_end'] ?? $p['no_start']) - (int)$p['no_start'] + 1;
+        $byType[$k][1] += (float)$p['amount'];
+    }
+    $printInfo = print_header_info($pdo);
 }
 
-$page_title = $view === 'report' ? 'Monthly reports (RCD and RAAF)' : 'Receipts to confirm';
+$page_title = $view === 'report' ? 'Certificate receipts of the month' : 'Receipts to confirm';
 $page_sub = 'Treasurer';
 $active = $view === 'report' ? 'treasurer_report' : 'treasurer';
 include __DIR__ . '/includes/layout_top.php';
@@ -135,41 +151,55 @@ document.querySelectorAll('[data-flag-toggle]').forEach(btn => btn.addEventListe
 }));
 </script>
 <?php else: ?>
-<div class="card-box mb-3">
+<p class="text-secondary mb-3 no-print">Every receipt the secretary recorded for a certificate this month. Use it to check your own RCD: BrgyTrace keeps only certificate receipts, so other collections are not here.<?= help_link('receipt-list', 'Certificate receipts of the month') ?></p>
+<div class="card-box mb-3 no-print">
   <form class="t-filter" method="get">
     <input type="hidden" name="view" value="report">
     <div><label class="form-label small mb-1" for="month">Month</label><input class="form-control" id="month" type="month" name="month" value="<?= e($month) ?>" max="<?= date('Y-m') ?>"></div>
     <button class="btn btn-teal">Show</button>
-    <div class="ms-auto d-flex gap-2">
-      <a class="btn btn-outline-teal" target="_blank" href="treasurer_print.php?r=rcd&amp;month=<?= e($month) ?>">Print RCD</a>
-      <a class="btn btn-outline-teal" target="_blank" href="treasurer_print.php?r=raaf&amp;month=<?= e($month) ?>">Print RAAF</a>
-    </div>
+    <div class="ms-auto"><button type="button" class="btn btn-outline-teal" onclick="window.print()">Print list</button></div>
   </form>
 </div>
 
-<?php if ($data['unconfirmed'] || $data['flagged']): ?>
-<div class="alert alert-warning small">
-  <?php if ($data['unconfirmed']): ?><b><?= $data['unconfirmed'] ?> receipt<?= $data['unconfirmed'] === 1 ? '' : 's' ?></b> of this month <?= $data['unconfirmed'] === 1 ? 'is' : 'are' ?> still waiting for your confirmation. <a href="treasurer.php?status=Pending">Check <?= $data['unconfirmed'] === 1 ? 'it' : 'them' ?></a> before you sign.<?php endif; ?>
-  <?php if ($data['flagged']): ?> <b><?= $data['flagged'] ?> flagged receipt<?= $data['flagged'] === 1 ? ' is' : 's are' ?></b> left out of the reports until fixed.<?php endif; ?>
+<?php if ($tot['Pending'][0] || $tot['Flagged'][0]): ?>
+<div class="alert alert-warning small no-print">
+  <?php if ($tot['Pending'][0]): ?><b><?= $tot['Pending'][0] ?> receipt<?= $tot['Pending'][0] === 1 ? '' : 's' ?></b> of this month <?= $tot['Pending'][0] === 1 ? 'is' : 'are' ?> still waiting for your confirmation. <a href="treasurer.php?status=Pending">Check <?= $tot['Pending'][0] === 1 ? 'it' : 'them' ?></a>.<?php endif; ?>
+  <?php if ($tot['Flagged'][0]): ?> <b><?= $tot['Flagged'][0] ?> flagged receipt<?= $tot['Flagged'][0] === 1 ? ' is' : 's are' ?></b> not yet fixed.<?php endif; ?>
 </div>
 <?php endif; ?>
 
-<div class="t-stats mb-3">
-  <div class="t-stat"><span class="t-stat-label">Beginning balance</span><span class="t-stat-value"><?= peso($data['beginning_cash']) ?></span><span class="t-stat-sub">Cash not yet deposited</span></div>
-  <div class="t-stat"><span class="t-stat-label">Collections</span><span class="t-stat-value"><?= peso($data['collected']) ?></span><span class="t-stat-sub"><?= count($data['collections']) ?> line<?= count($data['collections']) === 1 ? '' : 's' ?> in Part A</span></div>
-  <div class="t-stat"><span class="t-stat-label">Deposits</span><span class="t-stat-value"><?= peso($data['deposited']) ?></span><span class="t-stat-sub"><?= count($data['deposits']) ?> deposit slip<?= count($data['deposits']) === 1 ? '' : 's' ?></span></div>
-  <div class="t-stat t-stat-green"><span class="t-stat-label">Balance</span><span class="t-stat-value"><?= peso($data['ending_cash']) ?></span><span class="t-stat-sub">Cash on hand at month end</span></div>
+<div class="t-stats mb-3 no-print">
+  <div class="t-stat"><span class="t-stat-label">Official receipts</span><span class="t-stat-value"><?= $byType['OR'][0] ?></span><span class="t-stat-sub"><?= peso($byType['OR'][1]) ?></span></div>
+  <div class="t-stat"><span class="t-stat-label">Cash tickets</span><span class="t-stat-value"><?= $byType['Cash ticket'][0] ?> pcs</span><span class="t-stat-sub"><?= peso($byType['Cash ticket'][1]) ?></span></div>
+  <div class="t-stat t-stat-green"><span class="t-stat-label">Confirmed</span><span class="t-stat-value"><?= peso($tot['Confirmed'][1]) ?></span><span class="t-stat-sub"><?= $tot['Confirmed'][0] ?> receipt<?= $tot['Confirmed'][0] === 1 ? '' : 's' ?></span></div>
+  <div class="t-stat"><span class="t-stat-label">Total</span><span class="t-stat-value"><?= peso($byType['OR'][1] + $byType['Cash ticket'][1]) ?></span><span class="t-stat-sub"><?= count($receipts) ?> receipt<?= count($receipts) === 1 ? '' : 's' ?></span></div>
 </div>
 
-<div class="card-box mb-3">
-  <h2 class="mb-1">Report on Collections and Deposits<?= help_link('collections', 'Monthly RCD and RAAF') ?></h2>
-  <p class="small text-secondary">Preview. Press Print RCD for the portrait copy you sign.</p>
-  <div class="tf-preview"><?php render_rcd($pdo, $data); ?></div>
-</div>
 <div class="card-box">
-  <h2 class="mb-1">Report of Accountability for Accountable Forms</h2>
-  <p class="small text-secondary">Enter stock received, forms used for other fees, and deposits in <a href="treasurer_forms.php">Forms and deposits</a>.</p>
-  <div class="tf-preview"><?php render_raaf($pdo, $data); ?></div>
+  <?php render_print_header($printInfo, 'CERTIFICATE RECEIPTS', strtoupper(date('F Y', strtotime($from))), ['Receipts recorded in BrgyTrace for certificate fees only']); ?>
+  <div class="table-responsive">
+  <table class="table-b t-table">
+    <thead><tr><th>Date paid</th><th>Receipt</th><th>Payor</th><th>Certificates</th><th class="text-end">Amount</th><th>Status</th></tr></thead>
+    <tbody>
+    <?php foreach ($receipts as $p): ?>
+      <tr>
+        <td class="small"><?= e(date('M j, Y', strtotime($p['date_paid']))) ?></td>
+        <td class="fw-semibold"><?= e(payment_label($p)) ?></td>
+        <td><?= e($p['first_name'] . ' ' . $p['last_name']) ?></td>
+        <td class="small">
+          <?php foreach ($certs[(int)$p['id']] ?? [] as $c): ?><div><?= e($c['cert_type']) ?> <span class="text-secondary"><?= e($c['control_no'] ?: '') ?></span></div><?php endforeach; ?>
+          <?php if (empty($certs[(int)$p['id']])): ?><span class="text-secondary">—</span><?php endif; ?>
+        </td>
+        <td class="text-end fw-semibold"><?= peso($p['amount']) ?></td>
+        <td class="small"><?= treasurer_status_pill($p['treasurer_status']) ?><?php if ($p['treasurer_note']): ?><div class="t-note"><?= e($p['treasurer_note']) ?></div><?php endif; ?></td>
+      </tr>
+    <?php endforeach; if (!$receipts): ?><tr><td colspan="6" class="text-center text-secondary py-4">No certificate receipts in <?= e(date('F Y', strtotime($from))) ?>.</td></tr><?php endif; ?>
+    </tbody>
+    <?php if ($receipts): ?><tfoot><tr><th colspan="4">Total &middot; <?= $byType['OR'][0] ?> OR, <?= $byType['Cash ticket'][0] ?> cash-ticket pieces</th><th class="text-end"><?= peso($byType['OR'][1] + $byType['Cash ticket'][1]) ?></th><th class="small"><?= $tot['Confirmed'][0] ?> confirmed, <?= $tot['Pending'][0] ?> waiting, <?= $tot['Flagged'][0] ?> flagged</th></tr></tfoot><?php endif; ?>
+  </table>
+  </div>
+  <div class="rp-foot"><span></span><span class="rp-printed">Date printed: <?= e(date('F j, Y, g:i A')) ?></span></div>
+  <?php render_print_signatures($printInfo); ?>
 </div>
 <?php endif; ?>
 <?php include __DIR__ . '/includes/layout_bottom.php'; ?>

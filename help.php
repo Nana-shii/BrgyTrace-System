@@ -178,7 +178,7 @@ include __DIR__ . '/includes/layout_top.php';
 <?php elseif ($role === 'treasurer'): ?>
   <section class="help-guide-section">
     <h2>Treasurer</h2>
-    <p>Your account checks the receipts the secretary records, keeps your own records of accountable forms and deposits, and prints your monthly RCD and RAAF. You cannot change the secretary&rsquo;s records.</p>
+    <p>Your account checks that each receipt the secretary records for a certificate matches your OR stub or your count of cash tickets. You cannot change the secretary&rsquo;s records. Your RCD, RAAF, stock of accountable forms and bank deposits are not kept in BrgyTrace: they cover all the barangay&rsquo;s collections, not only certificates.</p>
     <p>After you sign in, the <strong>Dashboard</strong> shows what was collected today and this month, how many receipts are waiting for you, the receipts you flagged that are not yet fixed, and the latest receipts the secretary recorded. A yellow note appears when a receipt paid more than 3 days ago is still not confirmed.</p>
     <div class="help-guide-grid">
       <article class="card-box help-step-card" id="confirm-receipts">
@@ -192,25 +192,15 @@ include __DIR__ . '/includes/layout_top.php';
         <p>You can flag a confirmed receipt later if you find a mistake, or confirm a flagged one once it is fixed. Every decision is written to the audit log.</p>
         <a href="treasurer.php">Open Receipts to confirm &rarr;</a>
       </article>
-      <article class="card-box help-step-card" id="forms-deposits">
-        <h3><span class="help-step-number">2</span>Forms and deposits</h3>
+      <article class="card-box help-step-card" id="receipt-list">
+        <h3><span class="help-step-number">2</span>Certificate receipts of the month</h3>
         <ol>
-          <li><b>First month only:</b> enter your beginning balance: cash-ticket pieces on hand, and the OR and check serial numbers not yet used.</li>
-          <li><b>Stock received:</b> when the municipality gives you new cash tickets, an OR booklet or checks, enter the date, the pieces and, for ORs and checks, the first and last serial number.</li>
-          <li><b>Other fees:</b> BrgyTrace records only certificate fees. When you use cash tickets, ORs or checks for another fee, enter them here with the amount and the nature of collection, so your monthly reports are complete.</li>
-          <li><b>Bank deposit:</b> enter the date, the deposit slip number and the amount.</li>
+          <li>Open <b>Receipts of the month</b> and choose the month.</li>
+          <li>The list shows every OR and cash ticket recorded for a certificate, with the total. Confirm the receipts still waiting first.</li>
+          <li>Press <b>Print list</b> and check it against the certificate fees in your own RCD.</li>
         </ol>
-        <p>An entry made by mistake can be deleted; the deletion is written to the audit log.</p>
-        <a href="treasurer_forms.php">Open Forms and deposits &rarr;</a>
-      </article>
-      <article class="card-box help-step-card" id="collections">
-        <h3><span class="help-step-number">3</span>Monthly RCD and RAAF</h3>
-        <ol>
-          <li>Open <b>Monthly reports</b> and choose the month.</li>
-          <li>Check the note at the top: confirm the receipts still waiting before you sign. Flagged receipts are left out until they are fixed.</li>
-          <li>Press <b>Print RCD</b> or <b>Print RAAF</b>. Both print in portrait, in the same layout as your paper forms.</li>
-        </ol>
-        <p>Cash tickets are counted by piece (one stub has 200 pieces). The ending balance of a month becomes the beginning balance of the next.</p>
+        <p>Cash tickets are counted by piece (one stub has 200 pieces). Collections other than certificate fees are not in BrgyTrace.</p>
+        <a href="treasurer.php?view=report">Open Receipts of the month &rarr;</a>
       </article>
     </div>
   </section>
