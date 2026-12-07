@@ -105,6 +105,18 @@ $flash = flash();
         </div>
       <?php endif; ?>
     </header>
-    <?php if ($flash): ?>
-      <div class="alert alert-<?= e($flash[1]) ?> py-2"><?= e($flash[0]) ?></div>
+    <?php if ($flash): $ft = in_array($flash[1], ['danger', 'warning'], true) ? $flash[1] : 'success'; ?>
+      <div class="flash-toast flash-<?= $ft ?>" role="<?= $ft === 'success' ? 'status' : 'alert' ?>" data-autohide="<?= $ft === 'success' ? '1' : '0' ?>">
+        <span class="flash-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><?= $ft === 'success' ? '<path d="M5 12.5l4.5 4.5L19 7.5"/>' : '<path d="M12 7v6M12 17h.01"/>' ?></svg></span>
+        <span class="flash-text alert-<?= e($flash[1]) ?>"><?= e($flash[0]) ?></span>
+        <button type="button" class="flash-close" aria-label="Close">&times;</button>
+      </div>
+      <script>
+      (() => {
+        const t = document.currentScript.previousElementSibling;
+        const close = () => { t.classList.add('flash-hide'); setTimeout(() => t.remove(), 300); };
+        t.querySelector('.flash-close').addEventListener('click', close);
+        if (t.dataset.autohide === '1') setTimeout(close, 5000);
+      })();
+      </script>
     <?php endif; ?>

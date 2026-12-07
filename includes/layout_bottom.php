@@ -37,11 +37,12 @@
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content confirm-modal">
       <div class="modal-header">
+        <span class="cm-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path class="cm-warn" d="M12 3.5 2.8 19.5h18.4z"/><path class="cm-warn" d="M12 10v4.5M12 17h.01"/><circle class="cm-info" cx="12" cy="12" r="9"/><path class="cm-info" d="M9 12.5l2 2 4-4.5"/></svg></span>
         <h2 class="modal-title h5" id="confirm-modal-title">Please confirm</h2>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cancel"></button>
       </div>
       <div class="modal-body">
-        <div id="confirm-modal-body"></div>
+        <div id="confirm-modal-body" class="cm-text"></div>
         <div id="confirm-modal-input" class="mt-3" hidden>
           <label class="form-label" for="confirm-modal-field" id="confirm-modal-label"></label>
           <textarea class="form-control" id="confirm-modal-field" rows="2" maxlength="255"></textarea>
@@ -83,6 +84,7 @@ window.BrgyConfirm = (() => {
       ok.textContent = o.ok || 'Continue';
       document.getElementById('confirm-modal-cancel').textContent = o.cancel || 'Cancel';
       ok.className = 'btn ' + (o.tone === 'danger' ? 'btn-danger' : 'btn-teal');
+      el.querySelector('.confirm-modal').dataset.tone = o.tone === 'danger' ? 'danger' : (o.tone === 'warning' ? 'warning' : 'info');
       pending = { resolve, result: null, input: !!o.input };
       el.addEventListener('hidden.bs.modal', () => { const p = pending; pending = null; if (p) p.resolve(p.result); }, { once: true });
       modal.show();

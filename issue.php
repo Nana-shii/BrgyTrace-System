@@ -371,7 +371,8 @@ include __DIR__ . '/includes/layout_top.php';
   purpose.addEventListener('input', updateAddResidentLink);
   certType.addEventListener('change', () => { updateAddResidentLink(); updateFee(); });
   waive.addEventListener('change', updateFee);
-  form.addEventListener('submit', event => {
+  form.addEventListener('submit', async event => {
+    if (form.dataset.feeConfirmed === '1') { delete form.dataset.feeConfirmed; return; }
     if (!residentId.value) {
       event.preventDefault();
       search.setCustomValidity('Choose a resident from the search results.');
@@ -383,7 +384,14 @@ include __DIR__ . '/includes/layout_top.php';
     const row = types[certType.value];
     if (row && !waive.checked) {
       const fee = hasPendingCase() ? row.pending : row.regular;
-      if (!confirm('Charge ' + peso(fee) + ' for this ' + certType.value + '?')) event.preventDefault();
+      event.preventDefault();
+      const submitter = event.submitter && event.submitter.form === form ? event.submitter : null;
+      const answer = window.BrgyConfirm
+        ? await BrgyConfirm.ask({ title: 'Charge ' + peso(fee) + '?', text: 'The fee for this ' + certType.value + (hasPendingCase() ? ' is the fee for a resident with a pending case.' : ' is the regular fee.') + ' The resident pays the treasurer, and you record the receipt in the next step.', ok: 'Charge ' + peso(fee), tone: 'warning' })
+        : (confirm('Charge ' + peso(fee) + ' for this ' + certType.value + '?') ? '' : null);
+      if (answer === null) return;
+      form.dataset.feeConfirmed = '1';
+      submitter ? form.requestSubmit(submitter) : form.requestSubmit();
     }
   });
   document.addEventListener('click', event => {

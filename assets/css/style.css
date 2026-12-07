@@ -2957,9 +2957,35 @@ a.t-stat:hover { border-color: var(--teal-soft); background: #f7fbfa; }
   border-radius: 50%; border: 1.5px solid var(--teal); color: var(--teal); font-size: .8rem; font-weight: 700;
   text-decoration: none; vertical-align: middle; line-height: 1; }
 .help-link:hover, .help-link:focus-visible { background: var(--teal); color: #fff; }
-.confirm-modal { border: 0; border-radius: 16px; border-top: 5px solid var(--teal); }
-.confirm-modal .modal-header { border-bottom: 0; padding-bottom: 0; }
-.confirm-modal .modal-footer { border-top: 0; }
+.confirm-modal { border: 0; border-radius: 16px; box-shadow: 0 18px 50px rgba(16, 42, 40, .25); --cm: var(--teal); --cm-soft: #e8f3f1; }
+.confirm-modal[data-tone="danger"] { --cm: #c0392b; --cm-soft: #fdecea; }
+.confirm-modal[data-tone="warning"] { --cm: #c98a12; --cm-soft: #fdf4e1; }
+.confirm-modal .modal-header { border-bottom: 0; padding: 22px 24px 4px; gap: 14px; align-items: center; }
+.confirm-modal .modal-title { font-weight: 700; color: #172a32; margin: 0; }
+.confirm-modal .modal-body { padding: 8px 24px 6px 82px; }
+.confirm-modal .cm-text { color: #55656a; font-size: 14.5px; line-height: 1.55; }
+.confirm-modal .modal-footer { border-top: 0; padding: 14px 24px 20px; gap: 8px; }
+.confirm-modal .modal-footer .btn { min-width: 104px; font-weight: 600; margin: 0; }
+.cm-icon { flex: 0 0 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--cm-soft); color: var(--cm); }
+.cm-icon svg { width: 22px; height: 22px; }
+.confirm-modal[data-tone="info"] .cm-warn, .confirm-modal:not([data-tone]) .cm-warn { display: none; }
+.confirm-modal[data-tone="danger"] .cm-info, .confirm-modal[data-tone="warning"] .cm-info { display: none; }
+@media (max-width: 576px) { .confirm-modal .modal-body { padding-left: 24px; } }
+
+/* Flash message: a small popup at the top right; success closes by itself after 5 seconds */
+.flash-toast { position: fixed; top: 18px; right: 18px; z-index: 1080; display: flex; align-items: flex-start; gap: 12px; max-width: 420px;
+  padding: 13px 14px; background: #fff; border: 1px solid #e3ebe9; border-left: 4px solid var(--ft); border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(16, 42, 40, .18); animation: flash-in .25s ease-out; --ft: #2f9e6e; --ft-soft: #e6f4ec; }
+.flash-danger { --ft: #c0392b; --ft-soft: #fdecea; }
+.flash-warning { --ft: #c98a12; --ft-soft: #fdf4e1; }
+.flash-icon { flex: 0 0 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--ft-soft); color: var(--ft); }
+.flash-icon svg { width: 17px; height: 17px; }
+.flash-text { flex: 1; font-size: 14px; color: #172a32; line-height: 1.45; padding-top: 3px; background: none !important; border: 0 !important; }
+.flash-close { border: 0; background: none; color: #8a9799; font-size: 20px; line-height: 1; padding: 2px 4px; cursor: pointer; }
+.flash-close:hover { color: #172a32; }
+.flash-hide { opacity: 0; transform: translateY(-8px); transition: opacity .25s, transform .25s; }
+@keyframes flash-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@media print { .flash-toast { display: none !important; } }
 .confirm-summary { width: 100%; margin: 8px 0 4px; border-collapse: collapse; }
 .confirm-summary th { width: 38%; padding: 6px 8px 6px 0; color: #5c6b68; font-weight: 600; font-size: .9rem; vertical-align: top; }
 .confirm-summary td { padding: 6px 0; font-weight: 600; }
