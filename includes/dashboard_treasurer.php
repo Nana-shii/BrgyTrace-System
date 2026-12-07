@@ -52,9 +52,13 @@ include __DIR__ . '/layout_top.php';
 </section>
 
 <?php if ($oldWaiting): ?>
-  <div class="alert alert-warning small">
-    <strong><?= $oldWaiting ?> receipt<?= $oldWaiting === 1 ? ' was' : 's were' ?> paid more than <?= $oldDays ?> days ago and <?= $oldWaiting === 1 ? 'is' : 'are' ?> not yet confirmed.</strong>
-    Check <?= $oldWaiting === 1 ? 'it' : 'them' ?> against your stubs before you prepare your RCD. <a href="treasurer.php?status=Pending">Check now</a>
+  <div class="notice notice-warning" role="status">
+    <?= notice_icon('warning') ?>
+    <div class="notice-body">
+      <p class="notice-title"><?= $oldWaiting ?> receipt<?= $oldWaiting === 1 ? '' : 's' ?> still waiting after <?= $oldDays ?> days</p>
+      <p class="notice-text">Paid more than <?= $oldDays ?> days ago and not yet confirmed. Check <?= $oldWaiting === 1 ? 'it' : 'them' ?> against your stubs before you prepare your RCD.</p>
+    </div>
+    <div class="notice-actions"><a class="notice-action" href="treasurer.php?status=Pending">Check now</a></div>
   </div>
 <?php endif; ?>
 

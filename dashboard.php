@@ -241,18 +241,35 @@ include __DIR__ . '/includes/layout_top.php';
 </div>
 <?php else: ?>
 <?php if ($flagged): ?>
-  <div class="alert alert-danger small">
-    <strong>The treasurer flagged <?= count($flagged) ?> receipt<?= count($flagged) === 1 ? '' : 's' ?>.</strong> Check each one against the OR or cash-ticket stub and talk to the treasurer.
-    <ul class="mb-0 mt-1"><?php foreach ($flagged as $p): ?><li><?= e(payment_label($p)) ?> · <?= e($p['first_name'] . ' ' . $p['last_name']) ?> · <?= peso($p['amount']) ?> — <?= e($p['treasurer_note'] ?? '') ?></li><?php endforeach; ?></ul>
+  <div class="notice notice-danger" role="alert">
+    <?= notice_icon('danger') ?>
+    <div class="notice-body">
+      <p class="notice-title">The treasurer flagged <?= count($flagged) ?> receipt<?= count($flagged) === 1 ? '' : 's' ?></p>
+      <p class="notice-text">Check each one against the OR or cash-ticket stub and talk to the treasurer.</p>
+      <ul class="notice-list">
+        <?php foreach ($flagged as $p): ?>
+          <li><span><span class="nl-main"><?= e(payment_label($p)) ?></span> <span class="nl-sub">&middot; <?= e($p['first_name'] . ' ' . $p['last_name']) ?> &middot; <?= peso($p['amount']) ?></span></span><span class="nl-note"><?= e($p['treasurer_note'] ?? '') ?></span></li>
+        <?php endforeach; ?>
+      </ul>
+    </div>
   </div>
 <?php endif; ?>
 <?php if ($importDue || $toExport): ?>
-  <div class="alert alert-warning small">
-    <strong>BIMS resident list.</strong>
-    Last import: <?= $lastImport !== '' ? e(date('M j, Y', strtotime($lastImport))) : 'never' ?> ·
-    last export: <?= $lastExport !== '' ? e(date('M j, Y', strtotime($lastExport))) : 'never' ?>.
-    <?php if ($importDue): ?> A re-import of the BIMS export is due (every <?= $syncDays ?> days): <a href="residents_export.php">import it</a>.<?php endif; ?>
-    <?php if ($toExport): ?> <?= $toExport ?> resident<?= $toExport === 1 ? ' was' : 's were' ?> registered in BrgyTrace and not yet exported: <a href="residents_export.php">export for BIMS</a>.<?php endif; ?>
+  <div class="notice notice-info" role="status">
+    <?= notice_icon('info') ?>
+    <div class="notice-body">
+      <p class="notice-title">BIMS resident list</p>
+      <p class="notice-text">
+        Last import: <?= $lastImport !== '' ? e(date('M j, Y', strtotime($lastImport))) : 'never' ?> &middot;
+        last export: <?= $lastExport !== '' ? e(date('M j, Y', strtotime($lastExport))) : 'never' ?>.
+        <?php if ($importDue): ?> A re-import of the BIMS export is due (every <?= $syncDays ?> days).<?php endif; ?>
+        <?php if ($toExport): ?> <?= $toExport ?> resident<?= $toExport === 1 ? ' was' : 's were' ?> registered in BrgyTrace and not yet exported.<?php endif; ?>
+      </p>
+    </div>
+    <div class="notice-actions">
+      <?php if ($importDue): ?><a class="notice-action" href="residents_export.php">Import</a><?php endif; ?>
+      <?php if ($toExport): ?><a class="notice-action" href="residents_export.php">Export for BIMS</a><?php endif; ?>
+    </div>
   </div>
 <?php endif; ?>
 <section class="dash-grid">

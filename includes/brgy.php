@@ -416,6 +416,14 @@ function cert_receipt_text(array $c, bool $withType = true): string {
         . (!empty($c['receipt_no_end']) ? ' to ' . $c['receipt_no_end'] : '');
 }
 
+/** Icon for a notice box: "warning" (amber), "danger" (red) or "info" (teal). */
+function notice_icon(string $tone): string {
+    $path = $tone === 'info'
+        ? '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'
+        : '<path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17h.01"/>';
+    return '<span class="notice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' . $path . '</svg></span>';
+}
+
 function treasurer_status_pill(string $status): string {
     $class = $status === 'Confirmed' ? 'pill-green' : ($status === 'Flagged' ? 'pill-red' : 'pill-amber');
     return '<span class="pill ' . $class . '">' . e($status === 'Pending' ? 'Waiting for treasurer' : $status) . '</span>';

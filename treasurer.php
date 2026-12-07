@@ -162,9 +162,20 @@ document.querySelectorAll('[data-flag-toggle]').forEach(btn => btn.addEventListe
 </div>
 
 <?php if ($tot['Pending'][0] || $tot['Flagged'][0]): ?>
-<div class="alert alert-warning small no-print">
-  <?php if ($tot['Pending'][0]): ?><b><?= $tot['Pending'][0] ?> receipt<?= $tot['Pending'][0] === 1 ? '' : 's' ?></b> of this month <?= $tot['Pending'][0] === 1 ? 'is' : 'are' ?> still waiting for your confirmation. <a href="treasurer.php?status=Pending">Check <?= $tot['Pending'][0] === 1 ? 'it' : 'them' ?></a>.<?php endif; ?>
-  <?php if ($tot['Flagged'][0]): ?> <b><?= $tot['Flagged'][0] ?> flagged receipt<?= $tot['Flagged'][0] === 1 ? ' is' : 's are' ?></b> not yet fixed.<?php endif; ?>
+<div class="notice <?= $tot['Flagged'][0] ? 'notice-danger' : 'notice-warning' ?> no-print" role="status">
+  <?= notice_icon($tot['Flagged'][0] ? 'danger' : 'warning') ?>
+  <div class="notice-body">
+    <p class="notice-title">This month is not fully checked yet</p>
+    <p class="notice-text">
+      <?php if ($tot['Pending'][0]): ?><?= $tot['Pending'][0] ?> receipt<?= $tot['Pending'][0] === 1 ? ' is' : 's are' ?> still waiting for your confirmation.<?php endif; ?>
+      <?php if ($tot['Flagged'][0]): ?> <?= $tot['Flagged'][0] ?> flagged receipt<?= $tot['Flagged'][0] === 1 ? ' is' : 's are' ?> not yet fixed by the secretary.<?php endif; ?>
+      Check them before you print the list.
+    </p>
+  </div>
+  <div class="notice-actions">
+    <?php if ($tot['Pending'][0]): ?><a class="notice-action" href="treasurer.php?status=Pending">Check waiting</a><?php endif; ?>
+    <?php if ($tot['Flagged'][0]): ?><a class="notice-action" href="treasurer.php?status=Flagged">View flagged</a><?php endif; ?>
+  </div>
 </div>
 <?php endif; ?>
 
