@@ -82,20 +82,16 @@ include __DIR__ . '/includes/layout_top.php';
 <?php if ($view === 'confirm'): ?>
 <p class="text-secondary mb-3">Compare each receipt with your stub, then Confirm or Flag it.<?= help_link('confirm-receipts', 'Confirming receipts') ?></p>
 
-<div class="t-stats mb-3">
-  <?php foreach (['Pending' => ['Waiting for you', 'amber'], 'Flagged' => ['Flagged', 'red'], 'Confirmed' => ['Confirmed', 'green']] as $k => [$label, $tone]): ?>
-    <a class="t-stat t-stat-<?= $tone ?><?= $status === $k ? ' active' : '' ?>" href="treasurer.php?status=<?= $k ?>">
-      <span class="t-stat-label"><?= $label ?></span>
-      <span class="t-stat-value"><?= $counts[$k] ?></span>
-      <span class="t-stat-sub"><?= peso($sums[$k]) ?></span>
+<section class="admin-overview-stats mb-3" aria-label="Receipts by status">
+  <?php foreach (['Pending' => 'Waiting for you', 'Flagged' => 'Flagged', 'Confirmed' => 'Confirmed'] as $k => $label): ?>
+    <a class="admin-overview-card<?= $status === $k ? ' active' : '' ?>" href="treasurer.php?status=<?= $k ?>">
+      <span><?= $label ?></span><strong><?= $counts[$k] ?></strong><small><?= peso($sums[$k]) ?></small>
     </a>
   <?php endforeach; ?>
-  <a class="t-stat<?= $status === 'all' ? ' active' : '' ?>" href="treasurer.php?status=all">
-    <span class="t-stat-label">All receipts</span>
-    <span class="t-stat-value"><?= array_sum($counts) ?></span>
-    <span class="t-stat-sub"><?= peso(array_sum($sums)) ?></span>
+  <a class="admin-overview-card<?= $status === 'all' ? ' active' : '' ?>" href="treasurer.php?status=all">
+    <span>All receipts</span><strong><?= array_sum($counts) ?></strong><small><?= peso(array_sum($sums)) ?></small>
   </a>
-</div>
+</section>
 
 <div class="card-box">
   <h2><?= e(['Pending' => 'Waiting for you', 'Flagged' => 'Flagged receipts', 'Confirmed' => 'Confirmed receipts', 'all' => 'All receipts'][$status]) ?></h2>
@@ -179,11 +175,12 @@ document.querySelectorAll('[data-flag-toggle]').forEach(btn => btn.addEventListe
 </div>
 <?php endif; ?>
 
-<div class="t-stats mb-3 no-print">
-  <div class="t-stat"><span class="t-stat-label">Official receipts</span><span class="t-stat-value"><?= $byType['OR'][0] ?></span><span class="t-stat-sub"><?= peso($byType['OR'][1]) ?></span></div>
-  <div class="t-stat"><span class="t-stat-label">Cash tickets</span><span class="t-stat-value"><?= $byType['Cash ticket'][0] ?> pcs</span><span class="t-stat-sub"><?= peso($byType['Cash ticket'][1]) ?></span></div>
-  <div class="t-stat t-stat-green"><span class="t-stat-label">Confirmed</span><span class="t-stat-value"><?= peso($tot['Confirmed'][1]) ?></span><span class="t-stat-sub"><?= $tot['Confirmed'][0] ?> receipt<?= $tot['Confirmed'][0] === 1 ? '' : 's' ?></span></div>
-  <div class="t-stat"><span class="t-stat-label">Total</span><span class="t-stat-value"><?= peso($byType['OR'][1] + $byType['Cash ticket'][1]) ?></span><span class="t-stat-sub"><?= count($receipts) ?> receipt<?= count($receipts) === 1 ? '' : 's' ?></span></div>
+<section class="admin-overview-stats mb-3 no-print" aria-label="Totals of the month">
+  <article class="admin-overview-card"><span>Official receipts</span><strong><?= $byType['OR'][0] ?></strong><small><?= peso($byType['OR'][1]) ?></small></article>
+  <article class="admin-overview-card"><span>Cash tickets</span><strong><?= $byType['Cash ticket'][0] ?> pcs</strong><small><?= peso($byType['Cash ticket'][1]) ?></small></article>
+  <article class="admin-overview-card"><span>Confirmed</span><strong><?= peso($tot['Confirmed'][1]) ?></strong><small><?= $tot['Confirmed'][0] ?> receipt<?= $tot['Confirmed'][0] === 1 ? '' : 's' ?></small></article>
+  <article class="admin-overview-card"><span>Total</span><strong><?= peso($byType['OR'][1] + $byType['Cash ticket'][1]) ?></strong><small><?= count($receipts) ?> receipt<?= count($receipts) === 1 ? '' : 's' ?></small></article>
+</section>
 </div>
 
 <div class="card-box">

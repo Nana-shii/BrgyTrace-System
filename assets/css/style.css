@@ -868,6 +868,7 @@ body.admin-dashboard-view {
 
 a.admin-overview-card { color: inherit; text-decoration: none; }
 a.admin-overview-card:hover { border-color: var(--teal-soft); }
+a.admin-overview-card.active { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal), 0 3px 12px rgba(24, 76, 70, .07); }
 
 .admin-overview-card > span {
   color: #718096;
@@ -2926,18 +2927,6 @@ button[onclick*="print"] {
 .users-table tr.row-disabled td { color: #8a8f8d; }
 
 /* ---------- Treasurer pages ---------- */
-.t-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-@media (max-width: 900px) { .t-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.t-stat { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; background: #fff; border: 1px solid #e3ebe9;
-  border-left: 5px solid #c9d3d1; border-radius: 14px; color: inherit; text-decoration: none; }
-a.t-stat:hover { border-color: var(--teal-soft); background: #f7fbfa; }
-.t-stat.active { outline: 2px solid var(--teal); outline-offset: -1px; }
-.t-stat-amber { border-left-color: #e0a526; }
-.t-stat-red { border-left-color: #d64545; }
-.t-stat-green { border-left-color: #2f9e6e; }
-.t-stat-label { font-size: .8rem; font-weight: 600; color: #5c6b68; text-transform: uppercase; letter-spacing: .03em; }
-.t-stat-value { font-size: 1.6rem; font-weight: 800; color: var(--teal-dark); line-height: 1.2; }
-.t-stat-sub { font-size: .85rem; color: #6b7775; }
 .t-table th, .t-table td { text-align: left; vertical-align: middle; }
 .t-table th.text-end, .t-table td.text-end { text-align: right; }
 .t-note { margin-top: 4px; color: #a33; }
