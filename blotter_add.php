@@ -46,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $pdo->commit();
         audit($pdo, 'Blotter entry added', blotter_case_no($id) . ' · ' . $stage . ' · ' . count($parties) . ' parties');
-        flash('Blotter entry saved. Every respondent and complainant is checked when a certificate is requested.');
+        flash('Blotter entry saved. Its parties are checked whenever a certificate is requested.');
         redirect('blotter_case.php?id=' . $id);
     }
 }
@@ -84,7 +84,7 @@ include __DIR__ . '/includes/layout_top.php';
     <div class="col-12"><label class="form-label">Short summary</label><textarea class="form-control" rows="4" name="summary" required><?= e($_POST['summary'] ?? '') ?></textarea></div>
   </div>
   <p class="form-text">The complainant signs in the paper blotter book. Only the names are typed here.</p>
-  <div class="note mb-3">Filed, Under Mediation, Under Conciliation and Under Arbitration count as <b>pending</b>. While a case is pending, its parties pay the pending-case rate in the fee table and must be given an OR.</div>
+  <div class="note mb-3">Filed, Under Mediation, Under Conciliation and Under Arbitration count as <b>pending</b>. While a case is pending, a certificate request by <?= pending_fee_parties($pdo) === 'respondent' ? 'a respondent' : 'any of its parties' ?> is charged the pending-case fee in Settings and must be paid with an OR.</div>
   <div class="d-flex gap-2"><button class="btn btn-teal px-4">Save entry</button><a class="btn btn-outline-teal" href="blotter.php">Cancel</a></div>
 </form>
 <script>

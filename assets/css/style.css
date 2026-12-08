@@ -3394,3 +3394,27 @@ a.desk-flag-row:hover { background: #fff8ef; color: inherit; }
 .settings-card .fee-table td.fw-semibold{font-size:14px;font-weight:600}
 .settings-card .input-group-text{font-size:14px}
 .certificate-blotter-check .small,.certificate-blotter-check p{font-size:13px}
+
+/* Blotter case: one header card, then the parties one by one */
+.bc-head{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(260px,1fr);gap:24px;margin-bottom:16px}
+.bc-title{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.bc-title h2{margin:0}
+.bc-facts{display:grid;gap:8px;margin:0}
+.bc-facts dt{font-size:12px;font-weight:600;color:#52615e;margin:0}
+.bc-facts dd{font-size:14px;margin:0}
+.bc-stage{border-left:1px solid #e3ebe8;padding-left:24px}
+.bc-role{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#52615e;margin:18px 0 8px}
+.bc-party{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr);gap:12px 20px;align-items:start;padding:12px 14px;border:1px solid #e3ebe8;border-radius:10px;margin-bottom:8px}
+.bc-party-name strong{display:block;font-size:14px}
+.bc-linked,.bc-unlinked{display:flex;align-items:center;gap:5px;font-size:13px;margin-top:3px}
+.bc-linked{color:var(--teal)}
+.bc-linked svg{width:15px;height:15px}
+.bc-unlinked{color:var(--attn-text)}
+.bc-action .form-label{font-size:12px;margin-bottom:4px}
+.bc-summon-note{margin-top:8px}
+.bc-add{border-top:1px solid #e3ebe8;margin-top:16px;padding-top:4px}
+.bc-add-fields{display:grid;grid-template-columns:160px minmax(0,1fr) minmax(0,1fr) auto;gap:8px}
+@media (max-width: 991px){.bc-head{grid-template-columns:1fr}.bc-stage{border-left:0;padding-left:0}.bc-party{grid-template-columns:1fr}.bc-add-fields{grid-template-columns:1fr}}
+.bc-party .bc-col-link{grid-column:2}
+.bc-party .bc-col-summon{grid-column:3}
+@media (max-width: 991px){.bc-party .bc-col-link,.bc-party .bc-col-summon{grid-column:auto}}
