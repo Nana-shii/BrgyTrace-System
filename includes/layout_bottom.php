@@ -155,50 +155,5 @@ window.BrgyConfirm = (() => {
   });
 })();
 </script>
-<script>
-// Numbers on the summary cards count up when the page opens (skipped when the computer asks to reduce motion).
-(() => {
-  if (!window.matchMedia || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const re = /^(₱?)([\d,]+)(\.\d+)?(\s*pcs)?$/;
-  document.querySelectorAll('.admin-overview-card strong, .admin-receipt-counts strong').forEach(el => {
-    const m = el.textContent.trim().match(re);
-    if (!m) return;
-    const target = parseFloat(m[2].replace(/,/g, '') + (m[3] || ''));
-    if (!(target > 0)) return;
-    const dec = m[3] ? m[3].length - 1 : 0;
-    const fmt = v => m[1] + v.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + (m[4] || '');
-    const final = el.textContent;
-    const start = performance.now(), dur = 700;
-    const step = now => {
-      const t = Math.min(1, (now - start) / dur), e = 1 - Math.pow(1 - t, 3);
-      el.textContent = t < 1 ? fmt(dec ? target * e : Math.round(target * e)) : final;
-      if (t < 1) requestAnimationFrame(step);
-    };
-    el.textContent = fmt(0);
-    requestAnimationFrame(step);
-  });
-})();
-</script>
-<script>
-// Fade the page out when moving to another BrgyTrace page (normal left clicks on plain links only).
-(() => {
-  if (!window.matchMedia || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const content = document.querySelector('.content');
-  if (!content) return;
-  document.addEventListener('click', ev => {
-    const a = ev.target.closest('a[href]');
-    if (!a || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
-    if (a.target || a.hasAttribute('download') || a.getAttribute('href').startsWith('#')) return;
-    const url = new URL(a.href, location.href);
-    if (url.origin !== location.origin || !/\.php$/.test(url.pathname) || /logout|export|download|backup_cron/.test(url.pathname) || /download|export|print/.test(url.search)) return;
-    if (url.pathname === location.pathname && url.search === location.search) return;
-    ev.preventDefault();
-    content.classList.add('bt-leaving');
-    setTimeout(() => { location.href = a.href; }, 150);
-    setTimeout(() => content.classList.remove('bt-leaving'), 3000);   // in case the link did not leave the page
-  });
-  window.addEventListener('pageshow', () => content.classList.remove('bt-leaving'));
-})();
-</script>
 </body>
 </html>
