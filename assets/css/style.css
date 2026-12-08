@@ -3340,3 +3340,5 @@ a.desk-flag-row:hover { background: #fff8ef; color: inherit; }
 .desk-checks b.is-alert { color: #b4570a; }
 @media (max-width: 1100px) { .desk-admin-grid { grid-template-columns: 1fr; } }
 @media print { .desk-stats, .desk-attention { display: none !important; } }
+/* Logos placed in a Word template with {{left_logo}} / {{right_logo}} */
+.docx-settings-logo { display: inline-block; height: 1in; width: auto; max-width: 1.4in; vertical-align: middle; object-fit: contain; }

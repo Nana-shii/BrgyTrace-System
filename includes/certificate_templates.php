@@ -96,7 +96,33 @@ function certificate_template_placeholders(): array {
         'by_authority' => 'BY AUTHORITY OF THE PUNONG BARANGAY: (blank when the Punong Barangay signs)',
         'barangay_secretary' => 'Barangay Secretary',
         'barangay_treasurer' => 'Barangay Treasurer',
+        'left_logo' => 'Left logo from Settings (municipality), as a picture',
+        'right_logo' => 'Right logo from Settings (barangay seal), as a picture',
+        'watermark_seal' => 'Watermark seal from Settings, faint behind the text',
     ];
+}
+
+/** Settings logos that a template can place with {{left_logo}}, {{right_logo}} or {{watermark_seal}}. */
+function certificate_template_logo_marker(PDO $pdo, string $field, string $settingKey): string {
+    $file = app_setting($pdo, $settingKey, '');
+    if (!preg_match('/\A[a-f0-9]{32}\.(?:png|jpg|webp)\z/i', $file) || !is_file(dirname(__DIR__) . '/assets/uploads/barangay-seals/' . $file)) {
+        return '';
+    }
+    return "\u{E003}" . $field . '|' . $file . "\u{E004}";
+}
+
+/** Turns the logo markers into pictures. The file name was checked against the upload pattern. */
+function certificate_template_logo_markers(string $escapedText): string {
+    if (strpos($escapedText, "\u{E003}") === false) {
+        return $escapedText;
+    }
+    return (string)preg_replace_callback('/\x{E003}(left_logo|right_logo|watermark_seal)\|([a-f0-9]{32}\.(?:png|jpg|webp))\x{E004}/iu', static function (array $m): string {
+        $src = 'assets/uploads/barangay-seals/' . $m[2];
+        if ($m[1] === 'watermark_seal') {
+            return certificate_template_watermark_html($src, 420, 420);
+        }
+        return '<img class="docx-settings-logo" src="' . $src . '" alt="' . ($m[1] === 'left_logo' ? 'Municipality logo' : 'Barangay seal') . '">';
+    }, $escapedText);
 }
 
 /** Turns the private-use markers placed around record fields into non-editable spans. */
@@ -162,7 +188,8 @@ function certificate_template_render_part(
     $replacements = [];
     $locked = defined('CERT_LOCKED_FIELDS') ? CERT_LOCKED_FIELDS : [];
     foreach ($values as $placeholder => $value) {
-        $cleanValue = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x{E000}-\x{E002}]/u', '', (string)$value);
+        $isLogo = in_array($placeholder, ['left_logo', 'right_logo', 'watermark_seal'], true);
+        $cleanValue = preg_replace($isLogo ? '/[\x00-\x08\x0B\x0C\x0E-\x1F\x{E000}-\x{E002}]/u' : '/[\x00-\x08\x0B\x0C\x0E-\x1F\x{E000}-\x{E004}]/u', '', (string)$value);
         $cleanValue = $cleanValue === null ? '' : $cleanValue;
         // Fields filled from the records are wrapped in private-use markers; they become locked spans in the HTML.
         if (in_array($placeholder, $locked, true)) {
@@ -303,7 +330,7 @@ function certificate_template_render_node(DOMNode $node, DOMXPath $xpath, array 
         case 'r':
             return certificate_template_render_run($node, $xpath, $images);
         case 't':
-            return certificate_template_lock_markers(htmlspecialchars($node->textContent, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+            return certificate_template_logo_markers(certificate_template_lock_markers(htmlspecialchars($node->textContent, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')));
         case 'tab':
             return '&emsp;';
         case 'br':

@@ -48,6 +48,9 @@ function certificate_document_values(PDO $pdo, array $certificate): array {
         'by_authority' => certificate_by_authority($signerPosition),
         'barangay_secretary' => (string)app_setting($pdo, 'barangay_secretary', ''),
         'barangay_treasurer' => (string)app_setting($pdo, 'barangay_treasurer', ''),
+        'left_logo' => certificate_template_logo_marker($pdo, 'left_logo', 'barangay_municipality_logo'),
+        'right_logo' => certificate_template_logo_marker($pdo, 'right_logo', 'barangay_seal'),
+        'watermark_seal' => certificate_template_logo_marker($pdo, 'watermark_seal', 'barangay_watermark'),
     ];
 }
 

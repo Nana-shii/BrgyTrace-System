@@ -108,6 +108,16 @@ if ($isAdmin) {
         $attention[] = ['href' => 'treasurer.php?status=Flagged', 'title' => $receiptCounts['Flagged'] . ' receipt' . ($receiptCounts['Flagged'] === 1 ? '' : 's') . ' flagged by the treasurer',
                         'text' => 'The secretary and the treasurer should check these against the OR or cash-ticket stub.'];
     }
+    // Closed blotter cases older than the retention period in Settings (they are removed only when the admin confirms)
+    $retentionYears = max(1, (int)app_setting($pdo, 'blotter_retention_years', '5'));
+    $openStages = "'" . implode("','", BLOTTER_OPEN_STAGES) . "'";
+    $oldCases = $pdo->prepare("SELECT COUNT(*) FROM blotters WHERE stage NOT IN ($openStages) AND incident_date < ?");
+    $oldCases->execute([date('Y-m-d', strtotime('-' . $retentionYears . ' years'))]);
+    $oldCases = (int)$oldCases->fetchColumn();
+    if ($oldCases > 0) {
+        $attention[] = ['href' => 'settings.php#retention', 'title' => $oldCases . ' closed blotter case' . ($oldCases === 1 ? ' is' : 's are') . ' older than ' . $retentionYears . ' year' . ($retentionYears === 1 ? '' : 's'),
+                        'text' => 'Review them in Settings, Old blotter records. They are removed only when you confirm.'];
+    }
     if ($activeAdmins === 0) {
         $attention[] = ['href' => 'users.php', 'title' => 'No active administrator', 'text' => 'Enable an administrator account in Users and roles.'];
     }
