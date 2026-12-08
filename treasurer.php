@@ -185,7 +185,6 @@ document.querySelectorAll('[data-flag-toggle]').forEach(btn => btn.addEventListe
   <article class="admin-overview-card"><span>Confirmed</span><strong><?= peso($tot['Confirmed'][1]) ?></strong><small><?= $tot['Confirmed'][0] ?> receipt<?= $tot['Confirmed'][0] === 1 ? '' : 's' ?></small></article>
   <article class="admin-overview-card"><span>Total</span><strong><?= peso($byType['OR'][1] + $byType['Cash ticket'][1]) ?></strong><small><?= count($receipts) ?> receipt<?= count($receipts) === 1 ? '' : 's' ?></small></article>
 </section>
-</div>
 
 <div class="card-box">
   <?php render_print_header($printInfo, 'CERTIFICATE RECEIPTS', strtoupper(date('F Y', strtotime($from))), ['Receipts recorded in BrgyTrace for certificate fees only']); ?>
