@@ -3234,8 +3234,8 @@ form > input[type=hidden] + .settings-sub { border-top: 0; padding-top: 0; margi
 .desk-panel-head h2 { display: flex; align-items: center; gap: 10px; margin: 0; color: #172a32; font-size: 15px; font-weight: 700; }
 .desk-panel-head h2 .notice-icon { flex: 0 0 30px; height: 30px; border-radius: 9px; }
 .desk-panel-head h2 .notice-icon svg { width: 17px; height: 17px; }
-.desk-panel-head a { color: var(--teal); font-size: 12.5px; font-weight: 600; text-decoration: none; }
-.desk-panel-head a:hover { text-decoration: underline; }
+.desk-panel-head a:not(.btn) { color: var(--teal); font-size: 12.5px; font-weight: 600; text-decoration: none; }
+.desk-panel-head a:not(.btn):hover { text-decoration: underline; }
 .desk-panel-head > span { color: var(--muted); font-size: 12px; }
 .desk-panel-text { margin: 0 0 10px; color: #55656a; font-size: 13px; line-height: 1.5; }
 
@@ -3259,9 +3259,11 @@ form > input[type=hidden] + .settings-sub { border-top: 0; padding-top: 0; margi
 .desk-stat.is-alert strong, .desk-stat.is-alert small { color: #b4570a; }
 
 /* needs attention */
-.desk-attention { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.desk-attention { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; }
+.desk-attention .desk-kv { max-width: 640px; }
+.desk-attention .desk-flag-list em { max-width: 40%; }
 .desk-attention .desk-panel, .desk-grid .desk-panel { display: flex; flex-direction: column; }
-.desk-actions { padding-top: 2px; }
+.desk-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .desk-attention.is-single { grid-template-columns: 1fr; }
 .desk-panel-danger { --nt: #e8740c; --nt-soft: #fff1df; border-left: 4px solid #f4a300; }
@@ -3313,4 +3315,5 @@ a.desk-flag-row:hover { background: #fff8ef; color: inherit; }
   .desk-attention, .desk-grid { grid-template-columns: 1fr; }
   .desk-queue, .desk-week, .desk-progress { grid-column: auto; }
 }
+@media (max-width: 600px) { .desk-panel-head { flex-wrap: wrap; } .desk-panel-head .desk-actions { width: 100%; } }
 @media print { .desk-stats, .desk-attention { display: none !important; } }
