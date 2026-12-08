@@ -323,14 +323,14 @@ include __DIR__ . '/includes/layout_top.php';
     </div>
     <p class="desk-panel-text">Check each receipt against the OR or cash-ticket stub, then talk to the treasurer.</p>
     <ul class="desk-flag-list">
-      <?php foreach (array_slice($flagged, 0, 4) as $p): ?>
+      <?php foreach (array_slice($flagged, 0, 3) as $p): ?>
         <li>
           <div><strong><?= e(payment_label($p)) ?></strong><span><?= e($p['first_name'] . ' ' . $p['last_name']) ?> · <?= peso($p['amount']) ?></span></div>
           <?php if (!empty($p['treasurer_note'])): ?><em title="Treasurer’s note">“<?= e($p['treasurer_note']) ?>”</em><?php endif; ?>
         </li>
       <?php endforeach; ?>
     </ul>
-    <?php if ($flaggedTotal > 4): ?><p class="desk-more">and <?= $flaggedTotal - 4 ?> more</p><?php endif; ?>
+    <?php if ($flaggedTotal > 3): ?><p class="desk-more">and <?= $flaggedTotal - 3 ?> more · ask the treasurer for the full list</p><?php endif; ?>
   </div>
   <?php endif; ?>
   <?php if ($importDue || $toExport): ?>
@@ -352,7 +352,7 @@ include __DIR__ . '/includes/layout_top.php';
 <?php endif; ?>
 
 <section class="desk-grid">
-  <div class="desk-panel">
+  <div class="desk-panel desk-queue">
     <div class="desk-panel-head"><h2>Today's queue</h2><a href="certificates.php">See all</a></div>
     <table class="table-b desk-table">
       <thead><tr><th>Resident</th><th>Certificate</th><th>Status</th></tr></thead>
