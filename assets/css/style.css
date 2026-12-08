@@ -3265,7 +3265,8 @@ form > input[type=hidden] + .settings-sub { border-top: 0; padding-top: 0; margi
 .desk-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .desk-attention.is-single { grid-template-columns: 1fr; }
-.desk-panel-danger { --nt: #e8740c; --nt-soft: #fff1df; border-left: 4px solid #f4a300; }
+.desk-panel { border-top: 4px solid var(--teal); }
+.desk-panel-danger { --nt: #e8740c; --nt-soft: #fff1df; border-top-color: #f4a300; }
 .desk-panel:not(.desk-panel-danger) .notice-icon { --nt: var(--teal); --nt-soft: #e8f3f1; background: var(--nt-soft); color: var(--nt); }
 .desk-panel-danger .notice-icon { background: var(--nt-soft); color: var(--nt); }
 .desk-count { min-width: 26px; padding: 2px 9px; border-radius: 999px; background: #fff1df; color: #b4570a; font-size: 12px; font-weight: 700; text-align: center; }
