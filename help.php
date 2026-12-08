@@ -64,7 +64,8 @@ include __DIR__ . '/includes/layout_top.php';
         <ul>
           <li>Copy each fee from the barangay&rsquo;s revenue ordinance and type the ordinance number.</li>
           <li><b>Offered</b>: only certificates switched on appear in the lists: Issue certificate, the type filter in Certificates and Reports, and the template upload. A type switched off that already has certificates stays in the filters under <li><b>Offered</b>: only certificates switched on can be requested.</li>ldquo;No longer offered<li><b>Offered</b>: only certificates switched on can be requested.</li>rdquo;, so its old records can still be found.</li>
-          <li><b>Fee with a pending case</b>: charged when the resident is a party in a pending blotter case.</li>
+          <li><b>Fee with a pending case</b>: charged when the resident is a party in a pending blotter case. It cannot be lower than the regular fee.</li>
+          <li><b>Who pays the fee with a pending case</b>: <em>Respondents only</em> (the default) or <em>Complainants and respondents</em>, as the revenue ordinance says. The same choice decides when the receipt must be an OR and when a conduct certificate is flagged for the signing official. The secretary still sees every open case of the resident.</li>
           <li><b>About good conduct</b>: for these certificates (such as a clearance), a pending case is flagged so the signing official decides whether to sign.</li>
           <li>The secretary sees the suggested fee and can waive it only by choosing a reason. Every waiver is written to the audit log.</li>
           <li><b>Control-number prefix</b>: certificates are numbered PREFIX-YEAR-000001, -000002, and so on; the example under the box changes as you type. Switch on <b>QR code</b> to print the control number as a QR code.</li>
@@ -262,7 +263,7 @@ include __DIR__ . '/includes/layout_top.php';
           <li>Add a party, or link a party written by name to the resident record.</li>
           <li>Press <b>Print pending cases</b> (top right) every week, so the list is on paper when the computer is down.</li>
         </ol>
-        <p>A party of a pending case pays the pending-case fee and needs an OR. A request already started keeps its fee.</p>
+        <p>A party of a pending case pays the pending-case fee and needs an OR: only respondents, or complainants too, as the administrator set in Settings. A request already started keeps its fee.</p>
         <a href="blotter.php">Open Blotter &rarr;</a>
       </article>
       <article class="card-box help-step-card" id="residents">

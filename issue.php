@@ -16,7 +16,7 @@ if (isset($_GET['check'])) {
         exit;
     }
     $matches = blotter_open_matches($pdo, $resident);
-    $pack = static function (array $row): array {
+    $pack = static function (array $row) use ($pdo): array {
         return [
             'party_id' => (int)$row['party_id'],
             'case_no' => blotter_case_no($row['id']),
@@ -25,6 +25,7 @@ if (isset($_GET['check'])) {
             'date' => date('M j, Y', strtotime($row['incident_date'])),
             'stage' => $row['stage'],
             'summary' => mb_strimwidth((string)$row['summary'], 0, 140, '…'),
+            'counts' => pending_fee_applies_to_role($pdo, (string)$row['party_role']),
         ];
     };
     echo json_encode([
@@ -97,7 +98,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($err === '') {
-        $hasPendingCase = count($matches['linked']) + count($confirmed) > 0;
+        // Only the parties chosen in Settings (respondents, or complainants too) pay the pending-case fee.
+        $counting = static fn(array $party): bool => pending_fee_applies_to_role($pdo, (string)$party['party_role']);
+        $hasPendingCase = (bool)array_filter(array_merge($matches['linked'], $confirmed), $counting);
         $fee = $waiverReason !== null ? 0.0 : cert_fee_for($pdo, $certType, $hasPendingCase);
         $needsReview = $hasPendingCase && !empty($feeTable[$certType]['conduct']);
         $userId = (int)current_user()['id'];
@@ -111,11 +114,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $draftId = (int)filter_var($_POST['draft_id'] ?? 0, FILTER_VALIDATE_INT);
         $status = $fee > 0 ? 'Waiting for receipt' : 'Ready to print';
         if ($draftId > 0) {
-            $pdo->prepare(
+            $upd = $pdo->prepare(
                 'UPDATE certificates SET resident_id = ?, cert_type = ?, purpose = ?, fee = ?, waiver_reason = ?, has_pending_case = ?,
                         needs_official_review = ?, status = ?
                  WHERE id = ? AND status = "Waiting for receipt" AND payment_id IS NULL'
-            )->execute([$selectedResidentId, $certType, $purpose, $fee, $waiverReason, $hasPendingCase ? 1 : 0, $needsReview ? 1 : 0, $status, $draftId]);
+            );
+            $upd->execute([$selectedResidentId, $certType, $purpose, $fee, $waiverReason, $hasPendingCase ? 1 : 0, $needsReview ? 1 : 0, $status, $draftId]);
+            $still = $pdo->prepare('SELECT COUNT(*) FROM certificates WHERE id = ? AND status = ? AND payment_id IS NULL');
+            $still->execute([$draftId, $status]);
+            if ($upd->rowCount() !== 1 && (int)$still->fetchColumn() !== 1) {
+                // The request already has a receipt (for example, saved in another tab): leave it as it is.
+                $pdo->rollBack();
+                flash('This request already has a receipt, so it was not changed.', 'warning');
+                redirect('certificates.php');
+            }
             $certificateId = $draftId;
         } else {
             $pdo->prepare(
@@ -138,7 +150,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             audit($pdo, 'Blotter match rejected', full_name($resident) . ' is not "' . $party['party_name'] . '" in ' . blotter_case_no($party['id']));
         }
         if ($waiverReason !== null) {
-            audit($pdo, 'Fee waived', $label . ' · regular fee ' . peso(cert_fee_for($pdo, $certType, $hasPendingCase)) . ' · reason: ' . $waiverReason);
+            audit($pdo, 'Fee waived', $label . ' · ' . ($hasPendingCase ? 'fee with a pending case ' : 'regular fee ') . peso(cert_fee_for($pdo, $certType, $hasPendingCase)) . ' · reason: ' . $waiverReason);
         }
         if ($needsReview) {
             audit($pdo, 'Flagged for signing official', $label . ' · conduct certificate with a pending case');
@@ -236,6 +248,7 @@ include __DIR__ . '/includes/layout_top.php';
   const types = <?= json_encode($typeOptions, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
   const previousAnswers = <?= json_encode(is_array($_POST['match'] ?? null) ? $_POST['match'] : new stdClass(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
   const presetResidentId = <?= (int)$selectedResidentId ?>;
+  const pendingFeeParties = <?= json_encode(pending_fee_parties($pdo)) ?>;
   const search = document.getElementById('resident-search');
   const residentId = document.getElementById('resident-id');
   const results = document.getElementById('resident-search-results');
@@ -261,8 +274,8 @@ include __DIR__ . '/includes/layout_top.php';
 
   function hasPendingCase() {
     if (!check) return false;
-    if (check.linked.length) return true;
-    return check.possible.some(p => (form.querySelector('input[name="match[' + p.party_id + ']"]:checked') || {}).value === 'same');
+    if (check.linked.some(c => c.counts)) return true;
+    return check.possible.some(p => p.counts && (form.querySelector('input[name="match[' + p.party_id + ']"]:checked') || {}).value === 'same');
   }
 
   function updateFee() {
@@ -288,20 +301,23 @@ include __DIR__ . '/includes/layout_top.php';
 
   function renderCheck(selected) {
     blotterCheck.hidden = false;
-    const pending = check.linked.length > 0;
+    const pending = check.linked.some(c => c.counts);
+    const openOnly = !pending && check.linked.length > 0;   // in an open case, but not as a party who pays the pending-case fee
     const unsure = check.possible.length > 0;
-    blotterCheck.className = 'certificate-blotter-check ' + (pending ? 'is-pending' : (unsure ? 'is-pending' : 'is-clear'));
+    blotterCheck.className = 'certificate-blotter-check ' + (pending || unsure ? 'is-pending' : 'is-clear');
     const title = el('div', 'd-flex align-items-center gap-2 flex-wrap mb-1');
     title.append(el('h2', 'h5 m-0', 'Blotter check'),
-      el('span', 'pill ' + (pending ? 'pill-red' : (unsure ? 'pill-amber' : 'pill-green')),
-        pending ? 'Pending case' : (unsure ? 'Possible match — confirm' : 'No pending case')));
+      el('span', 'pill ' + (pending ? 'pill-red' : (unsure ? 'pill-amber' : (openOnly ? 'pill-grey' : 'pill-green'))),
+        pending ? 'Pending case' : (unsure ? 'Possible match — confirm' : (openOnly ? 'Complainant in an open case' : 'No pending case'))));
     const parts = [title];
     if (pending) {
       parts.push(el('strong', '', 'Pending case found for ' + selected.name + '.'));
-      check.linked.forEach(c => parts.push(el('p', 'mb-1 small', caseLine(c))));
+    } else if (openOnly) {
+      parts.push(el('strong', '', selected.name + ' is a complainant in an open case. The regular fee applies (Settings: respondents only).'));
     } else if (!unsure) {
       parts.push(el('strong', '', 'No open case names ' + selected.name + '.'));
     }
+    check.linked.forEach(c => parts.push(el('p', 'mb-1 small', caseLine(c))));
     if (unsure) {
       parts.push(el('p', 'mb-1 mt-2', 'These parties of open cases were written by name only and look like ' + selected.name + '. Is it the same person?'));
       check.possible.forEach(c => {
@@ -320,7 +336,8 @@ include __DIR__ . '/includes/layout_top.php';
         parts.push(box);
       });
     }
-    parts.push(el('p', 'mb-0 small', 'A pending case does not stop the certificate; it changes the fee and requires an OR.'));
+    parts.push(el('p', 'mb-0 small', 'A pending case does not stop the certificate; it changes the fee and requires an OR. '
+      + (pendingFeeParties === 'both' ? 'Complainants and respondents pay the pending-case fee.' : 'Only respondents pay the pending-case fee.')));
     blotterCheck.replaceChildren(...parts);
     updateFee();
   }
@@ -382,8 +399,8 @@ include __DIR__ . '/includes/layout_top.php';
     }
     if (!check) { event.preventDefault(); return; }
     const row = types[certType.value];
-    if (row && !waive.checked) {
-      const fee = hasPendingCase() ? row.pending : row.regular;
+    const fee = row ? (hasPendingCase() ? row.pending : row.regular) : 0;
+    if (row && !waive.checked && fee > 0) {
       event.preventDefault();
       const submitter = event.submitter && event.submitter.form === form ? event.submitter : null;
       const answer = window.BrgyConfirm
