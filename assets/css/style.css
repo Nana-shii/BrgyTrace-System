@@ -3383,3 +3383,14 @@ a.desk-flag-row:hover { background: #fff8ef; color: inherit; }
 .blotter-party-table .th-sub{display:block;font-weight:400;font-size:.72rem;text-transform:none;letter-spacing:0}
 .blotter-party-table select{min-width:150px}
 .blotter-party-table th:last-child{text-align:left}
+
+/* Settings: same type scale for every field (labels 13px/600, text and choices 14px) */
+.settings-card legend.form-label{font-size:13px;font-weight:600;margin-bottom:6px}
+.settings-card .ordinance-fields label{font-size:13px;font-weight:600}
+.settings-card .form-check-label{font-size:14px;line-height:1.45}
+.settings-card .form-check-label strong{font-weight:600}
+.settings-card .form-check-label .form-control-sm{font-size:13px;padding-top:2px;padding-bottom:2px}
+.settings-card .fee-table td{font-size:14px}
+.settings-card .fee-table td.fw-semibold{font-size:14px;font-weight:600}
+.settings-card .input-group-text{font-size:14px}
+.certificate-blotter-check .small,.certificate-blotter-check p{font-size:13px}

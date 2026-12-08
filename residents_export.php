@@ -149,7 +149,7 @@ include __DIR__ . '/includes/layout_top.php';
   <div class="col-lg-6"><div class="card-box h-100">
     <h2>2. Export new residents to BIMS</h2>
     <p class="small text-secondary">Residents first registered in BrgyTrace are exported in the same columns as the BIMS export so you can encode them in BIMS. Last export: <strong><?= $lastExport !== '' ? e(date('M j, Y g:i A', strtotime($lastExport))) : 'never' ?></strong>.</p>
-    <p><strong><?= $toExport ?></strong> resident<?= $toExport === 1 ? '' : 's' ?> not yet exported.</p>
+    <p class="small"><strong><?= $toExport ?></strong> resident<?= $toExport === 1 ? '' : 's' ?> not yet exported.</p>
     <a class="btn btn-teal" href="residents_export.php?download=1">Download CSV</a>
     <a class="btn btn-outline-teal" href="residents_export.php?download=1&amp;all=1">Download all BrgyTrace-registered residents</a>
   </div></div>
