@@ -155,5 +155,7 @@ window.BrgyConfirm = (() => {
   });
 })();
 </script>
+<!-- Print pages load here and print themselves, so the user stays on the same page. -->
+<iframe name="print-frame" class="print-frame no-print" title="Print" tabindex="-1" aria-hidden="true"></iframe>
 </body>
 </html>

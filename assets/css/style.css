@@ -3418,3 +3418,6 @@ a.desk-flag-row:hover { background: #fff8ef; color: inherit; }
 .bc-party .bc-col-link{grid-column:2}
 .bc-party .bc-col-summon{grid-column:3}
 @media (max-width: 991px){.bc-party .bc-col-link,.bc-party .bc-col-summon{grid-column:auto}}
+
+/* Hidden frame that print buttons load their print page into */
+.print-frame{position:fixed;right:0;bottom:0;width:0;height:0;border:0}

@@ -154,7 +154,7 @@ include __DIR__ . '/includes/layout_top.php';
       <?= $action !== '' ? ' for “' . e($action) . '”' : '' ?>
       <?= $q !== '' ? ' matching “' . e($q) . '”' : '' ?>
     </div>
-    <form method="get" action="audit_print.php" target="_blank" class="no-print" id="audit-print-form" data-confirm-builder="audit-print"
+    <form method="get" action="audit_print.php" target="print-frame" class="no-print" id="audit-print-form" data-confirm-builder="audit-print"
           data-count="<?= (int)$printCount ?>" data-filtered="<?= $hasFilter ? '1' : '0' ?>" data-month-label="<?= e(date('F Y')) ?>">
       <?php foreach ($printQuery as $k => $v): ?><input type="hidden" name="<?= e($k) ?>" value="<?= e($v) ?>"><?php endforeach; ?>
       <input type="hidden" name="autoprint" value="1">

@@ -162,7 +162,7 @@ function icon($name) {
 function print_button(array $p): string {
     $inner = icon('print') . e($p['label']);
     if (!empty($p['href'])) {
-        return '<a class="btn btn-outline-teal btn-print no-print" href="' . e($p['href']) . '" target="_blank">' . $inner . '</a>';
+        return '<a class="btn btn-outline-teal btn-print no-print" href="' . e($p['href']) . '" target="print-frame">' . $inner . '</a>';
     }
     $attr = !empty($p['form']) ? 'type="submit" form="' . e($p['form']) . '"' : 'type="button" onclick="window.print()"';
     return '<button class="btn btn-outline-teal btn-print no-print" ' . $attr . '>' . $inner . '</button>';
