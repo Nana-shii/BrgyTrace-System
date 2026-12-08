@@ -53,7 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $pdo->prepare('UPDATE blotter_parties SET missed_summon = ? WHERE id = ?')->execute([$date, $pid]);
             audit($pdo, 'Missed summons recorded', $caseNo . ' · ' . $party['party_name'] . ' · summons of ' . $date);
-            flash('Recorded. A certificate for this respondent will be flagged for the signing official while the case is open.');
+            flash('Saved. The Punong Barangay will decide on this person\'s certificate.');
         }
     } elseif ($action === 'link_party') {
         $pid = (int)($_POST['party_id'] ?? 0);
@@ -76,7 +76,6 @@ $page_title = 'Blotter case'; $page_sub = 'Records · Blotter'; $active = 'blott
 include __DIR__ . '/includes/layout_top.php';
 ?>
 <?php
-$respondentsPay = pending_fee_parties($pdo) === 'respondent';
 $byRole = ['Complainant' => [], 'Respondent' => []];
 foreach ($parties as $p) { $byRole[$p['party_role']][] = $p; }
 ?>
@@ -84,7 +83,7 @@ foreach ($parties as $p) { $byRole[$p['party_role']][] = $p; }
   <div class="bc-head-main">
     <div class="bc-title">
       <h2><?= e($caseNo) ?></h2>
-      <span class="pill <?= $open ? 'pill-red' : 'pill-grey' ?>"><?= $open ? 'Pending · ' : 'Closed · ' ?><?= e(blotter_stage_label($b['stage'])) ?></span>
+      <span class="pill <?= $open ? 'pill-red' : 'pill-grey' ?>"><?= e(blotter_stage_label($b['stage'])) ?></span>
     </div>
     <dl class="bc-facts">
       <div><dt>Date of incident</dt><dd><?= e(date('F j, Y', strtotime($b['incident_date']))) ?><?= !empty($b['incident_time']) ? ' · ' . e(date('g:i A', strtotime($b['incident_time']))) : '' ?></dd></div>
@@ -98,15 +97,13 @@ foreach ($parties as $p) { $byRole[$p['party_role']][] = $p; }
       <select class="form-select" id="bc-stage" name="stage"><?php foreach (BLOTTER_STAGES as $s): ?><option value="<?= e($s) ?>" <?= $b['stage'] === $s ? 'selected' : '' ?>><?= e(blotter_stage_label($s)) ?><?= in_array($s, BLOTTER_OPEN_STAGES, true) ? ' (pending)' : '' ?></option><?php endforeach; ?></select>
       <button class="btn btn-teal">Save</button>
     </div>
-    <p class="form-text mb-0">Change it after each hearing, as written in the paper records. Filed to Under Arbitration count as pending.</p>
+    <p class="form-text mb-0">Update after each hearing.</p>
   </form>
 </section>
 
 <section class="card-box">
   <h2>Parties</h2>
-  <p class="form-text mt-0">When a resident asks for a certificate, BrgyTrace looks for open cases that name them.
-    <?= $respondentsPay ? 'A respondent of a pending case is charged the pending-case fee (Settings).' : 'Every party of a pending case is charged the pending-case fee (Settings).' ?>
-    Link each party to their resident record so the check finds them for sure.</p>
+  <p class="form-text mt-0">Link each person to their resident record, so the system finds this case when they ask for a certificate.</p>
   <?php foreach (['Complainant' => 'Complainants', 'Respondent' => 'Respondents'] as $role => $heading): ?>
     <h3 class="bc-role"><?= $heading ?></h3>
     <?php if (!$byRole[$role]): ?><p class="small text-secondary">None.</p><?php endif; ?>
@@ -115,17 +112,17 @@ foreach ($parties as $p) { $byRole[$p['party_role']][] = $p; }
         <div class="bc-party-name">
           <strong><?= e($p['party_name']) ?></strong>
           <?php if ($p['resident_id']): ?>
-            <span class="bc-linked"><?= icon('user') ?>Linked to resident record &middot; <?= e($p['purok']) ?> &middot; <a href="resident_view.php?id=<?= (int)$p['resident_id'] ?>">View</a></span>
+            <span class="bc-linked"><?= icon('user') ?>Linked &middot; <?= e($p['purok']) ?> &middot; <a href="resident_view.php?id=<?= (int)$p['resident_id'] ?>">View</a></span>
           <?php else: ?>
-            <span class="bc-unlinked">Not linked yet: the check can only guess by the name.</span>
+            <span class="bc-unlinked">Not linked yet</span>
           <?php endif; ?>
         </div>
         <?php if (!$p['resident_id']): ?>
           <form method="post" class="bc-action bc-col-link">
             <?= csrf_field() ?><input type="hidden" name="action" value="link_party"><input type="hidden" name="party_id" value="<?= (int)$p['id'] ?>">
-            <label class="form-label" for="link-<?= (int)$p['id'] ?>">Same person as resident</label>
+            <label class="form-label" for="link-<?= (int)$p['id'] ?>">Link to resident</label>
             <div class="d-flex gap-2">
-              <select class="form-select form-select-sm" id="link-<?= (int)$p['id'] ?>" name="resident_id" required><option value="">Choose the resident…</option><?php foreach ($residents as $r): ?><option value="<?= (int)$r['id'] ?>"><?= e($r['last_name'] . ', ' . $r['first_name'] . ' · ' . $r['purok']) ?></option><?php endforeach; ?></select>
+              <select class="form-select form-select-sm" id="link-<?= (int)$p['id'] ?>" name="resident_id" required><option value="">Choose…</option><?php foreach ($residents as $r): ?><option value="<?= (int)$r['id'] ?>"><?= e($r['last_name'] . ', ' . $r['first_name'] . ' · ' . $r['purok']) ?></option><?php endforeach; ?></select>
               <button class="btn btn-sm btn-outline-teal">Link</button>
             </div>
           </form>
@@ -141,7 +138,7 @@ foreach ($parties as $p) { $byRole[$p['party_role']][] = $p; }
           <?php elseif ($open): ?>
             <form method="post" class="bc-action bc-col-summon">
               <?= csrf_field() ?><input type="hidden" name="action" value="summon"><input type="hidden" name="party_id" value="<?= (int)$p['id'] ?>">
-              <label class="form-label" for="summon-<?= (int)$p['id'] ?>">Missed a summons? Its date</label>
+              <label class="form-label" for="summon-<?= (int)$p['id'] ?>">Did not attend a summons?</label>
               <div class="d-flex gap-2">
                 <input class="form-control form-control-sm" id="summon-<?= (int)$p['id'] ?>" type="date" name="missed_date" min="<?= e($b['incident_date']) ?>" max="<?= date('Y-m-d') ?>" required>
                 <button class="btn btn-sm btn-outline-attn text-nowrap">Mark</button>
@@ -152,7 +149,7 @@ foreach ($parties as $p) { $byRole[$p['party_role']][] = $p; }
       </div>
     <?php endforeach; ?>
   <?php endforeach; ?>
-  <p class="form-text bc-summon-note">A respondent who did not appear to a summons: while the case is pending, their certificate is flagged for the signing official to decide (revenue code, grounds for non-issuance).</p>
+  <p class="form-text bc-summon-note">If a respondent did not attend a summons, the Punong Barangay decides on their certificate.</p>
 
   <form method="post" class="bc-add">
     <?= csrf_field() ?><input type="hidden" name="action" value="add_party">

@@ -27,7 +27,7 @@ $page_title = 'Blotter'; $page_sub = 'Records'; $active = 'blotter';
 $page_print = ['label' => 'Print pending cases', 'href' => 'blotter_pending_print.php'];
 include __DIR__ . '/includes/layout_top.php';
 ?>
-<p class="text-secondary mb-3">The blotter book stays on paper; BrgyTrace keeps the parties and the stage of each case so a certificate request can be checked. Cases from Filed to Under Arbitration are <strong>pending</strong> (<?= $pendingCount ?> now). Open a case to change its stage after a hearing, link its parties to residents, or mark a missed summons.</p>
+<p class="text-secondary mb-3"><strong><?= $pendingCount ?></strong> pending case<?= $pendingCount === 1 ? '' : 's' ?>. Press <b>Open</b> to update a case.</p>
 <div class="card-box">
   <form class="d-flex gap-2 mb-3 flex-wrap" method="get">
     <input class="form-control" style="flex:1;min-width:200px" name="q" value="<?= e($q) ?>" placeholder="Search by the name of any party">

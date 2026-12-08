@@ -57,7 +57,7 @@ include __DIR__ . '/includes/layout_top.php';
   <?= csrf_field() ?>
   <?php if ($err): ?><div class="alert alert-warning py-2 small"><?= e($err) ?></div><?php endif; ?>
   <h2>Parties</h2>
-  <p class="form-text mt-0">Add every complainant and respondent. Choose the resident record when there is one; otherwise type the name as written in the complaint. Names typed by hand are still checked by near-name matching.</p>
+  <p class="form-text mt-0">Add everyone in the complaint. Choose the resident if they are in the list; if not, type the name.</p>
   <div id="party-rows">
     <?php foreach ($parties as $p): ?>
       <div class="row g-2 mb-2 party-row">
@@ -80,11 +80,10 @@ include __DIR__ . '/includes/layout_top.php';
     <div class="col-md-4"><label class="form-label">Time of incident</label><input class="form-control" type="time" name="incident_time" value="<?= e($_POST['incident_time'] ?? date('H:i')) ?>"></div>
     <div class="col-md-4"><label class="form-label">Stage</label><select class="form-select" name="stage">
       <?php foreach (BLOTTER_STAGES as $s): ?><option value="<?= e($s) ?>" <?= ($_POST['stage'] ?? 'Filed') === $s ? 'selected' : '' ?>><?= e(blotter_stage_label($s)) ?></option><?php endforeach; ?></select>
-      <div class="form-text">Use another stage only when encoding an older case.</div></div>
+      <div class="form-text">Keep Filed for a new case.</div></div>
     <div class="col-12"><label class="form-label">Short summary</label><textarea class="form-control" rows="4" name="summary" required><?= e($_POST['summary'] ?? '') ?></textarea></div>
   </div>
-  <p class="form-text">The complainant signs in the paper blotter book. Only the names are typed here.</p>
-  <div class="note mb-3">Filed, Under Mediation, Under Conciliation and Under Arbitration count as <b>pending</b>. While a case is pending, a certificate request by <?= pending_fee_parties($pdo) === 'respondent' ? 'a respondent' : 'any of its parties' ?> is charged the pending-case fee in Settings and must be paid with an OR.</div>
+  <div class="note mb-3">A case is <b>pending</b> while it is Filed, Under Mediation, Under Conciliation or Under Arbitration.</div>
   <div class="d-flex gap-2"><button class="btn btn-teal px-4">Save entry</button><a class="btn btn-outline-teal" href="blotter.php">Cancel</a></div>
 </form>
 <script>

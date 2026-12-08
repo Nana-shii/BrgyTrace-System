@@ -262,7 +262,7 @@ include __DIR__ . '/includes/layout_top.php';
           <li>Open Blotter and click the case number.</li>
           <li>Choose the Katarungang Pambarangay stage and press Save. Filed, Under Mediation, Under Conciliation and Under Arbitration count as pending.</li>
           <li>Add a party, or link a party written by name to the resident record.</li>
-          <li>If a respondent did not appear to a summons, enter the date of the summons under <b>Missed a summons?</b> and press <b>Mark</b>. While the case is open, a certificate for that resident is flagged for the signing official to decide, as the revenue code makes it a ground for not issuing a clearance. Press <b>Clear</b> if it was entered by mistake.</li>
+          <li>If a respondent did not attend a summons, enter the summons date under <b>Did not attend a summons?</b> and press <b>Mark</b>. While the case is pending, the Punong Barangay decides on that person's certificate. Press <b>Clear</b> to undo a mistake.</li>
           <li>Press <b>Print pending cases</b> (top right) every week, so the list is on paper when the computer is down.</li>
         </ol>
         <p>A party of a pending case pays the pending-case fee and needs an OR: only respondents, or complainants too, as the administrator set in Settings. A request already started keeps its fee.</p>
