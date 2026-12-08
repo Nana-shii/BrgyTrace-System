@@ -199,7 +199,7 @@ include __DIR__ . '/includes/layout_top.php';
   <?php endif; ?>
 </div>
 <?php if ($certificate['needs_official_review']): ?>
-  <div class="alert alert-danger small no-print"><strong>For the signing official to decide.</strong> This certificate speaks of the resident's conduct and the resident has a pending blotter case. Show the case to the signing official before releasing it.</div>
+  <div class="alert alert-danger small no-print"><strong>For the signing official to decide.</strong> <?= e($certificate['review_reason'] ?: 'This certificate speaks of the resident\'s conduct and the resident has a pending blotter case.') ?> Show the case to the signing official before releasing it.</div>
 <?php endif; ?>
 
 <section class="certificate-stage" id="template-stage">

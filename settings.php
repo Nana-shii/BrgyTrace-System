@@ -315,6 +315,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $typeNotes[] = 'added type ' . $newTypeName . ' ' . round($newRegular, 2) . '/' . round($newPending, 2);
             }
         }
+        $ordinanceKindIn = trim((string)preg_replace('/\s+/u', ' ', $postString('ordinance_kind')));
+        if ($ordinanceKindIn === '') { $ordinanceKindIn = 'Revenue Ordinance'; }
         $ordinanceNoIn = $postString('ordinance_no');
         $ordinanceYearIn = $postString('ordinance_year');
         if (isset($_POST['ordinance_no']) || isset($_POST['ordinance_year'])) {
@@ -326,11 +328,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif (!preg_match('/\A[A-Za-z0-9-]{1,20}\z/', $ordinanceNoIn)) {
                 $ordinance = '';
                 $error = $error ?: 'The ordinance number may have only letters, numbers and dashes, for example 3 or 2024-05.';
+            } elseif (mb_strlen($ordinanceKindIn) > 60 || !preg_match("/\A[\p{L} .'-]+\z/u", $ordinanceKindIn)) {
+                $ordinance = '';
+                $error = $error ?: 'The kind of ordinance may have only letters and spaces, for example Barangay Tax Ordinance.';
             } elseif (!ctype_digit($ordinanceYearIn) || (int)$ordinanceYearIn < 1950 || (int)$ordinanceYearIn > (int)date('Y') + 1) {
                 $ordinance = '';
                 $error = $error ?: 'Enter the year of the ordinance, for example ' . date('Y') . '.';
             } else {
-                $ordinance = 'Revenue Ordinance No. ' . $ordinanceNoIn . ', Series of ' . $ordinanceYearIn;
+                $ordinance = $ordinanceKindIn . ' No. ' . $ordinanceNoIn . ', Series of ' . $ordinanceYearIn;
             }
         } else {
             $ordinance = $postString('fee_ordinance');
@@ -387,6 +392,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $auditAction = 'Closed blotter cases removed';
                 $auditDetail = count($ids) . ' case(s) older than ' . $years . ' years removed: ' . mb_substr(implode(', ', array_map('blotter_case_no', $ids)), 0, 800);
             }
+        }
+    } elseif ($section === 'resident_source') {
+        $mode = $postString('resident_source') === 'bims' ? 'bims' : 'own';
+        $days = filter_var($postString('dilg_sync_days'), FILTER_VALIDATE_INT);
+        if ($mode === 'bims' && ($days === false || $days < 30 || $days > 730)) {
+            $error = 'Enter how often to import the BIMS export again: 30 to 730 days.';
+        } else {
+            $settingsToSave = ['resident_source' => $mode];
+            if ($mode === 'bims') { $settingsToSave['dilg_sync_days'] = (string)$days; }
+            $auditAction = 'Resident list source changed';
+            $auditDetail = $mode === 'bims' ? 'BIMS · import again every ' . $days . ' days' : 'Own list (Excel / RBI), no BIMS';
         }
     } elseif ($section === 'residents') {
         $csvUpload = $_FILES['residents_csv'] ?? null;
@@ -597,7 +613,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ? 'Security settings saved. The sign-in screen now locks an account after ' . $maxFailedLogins . ' wrong tries for ' . $lockMinutes . ' minutes, and users are signed out after ' . $sessionTimeoutMinutes . ' minutes of inactivity.'
             : 'Settings saved.');
         $sectionAnchors = ['barangay' => 'barangay-info', 'fees' => 'fees', 'receipts' => 'fees', 'templates' => 'certificate-templates',
-                           'residents' => 'resident-import', 'backups' => 'backups', 'security' => 'security', 'retention' => 'retention'];
+                           'residents' => 'resident-import', 'resident_source' => 'resident-import', 'backups' => 'backups', 'security' => 'security', 'retention' => 'retention'];
         redirect('settings.php#' . ($sectionAnchors[$section] ?? ''));
     }
 }
@@ -758,21 +774,25 @@ $lastBackup = local_backup_last_time($pdo);
       <?php
         // The ordinance is entered as its number and year; older free-text values are read back when they follow the usual form.
         $ordinanceSaved = trim(app_setting($pdo, 'fee_ordinance', ''));
-        $ordinanceNo = ''; $ordinanceYear = '';
-        if (preg_match('/No\.?\s*([A-Za-z0-9-]+)\s*,?\s*(?:Series\s+of|s\.)\s*(\d{4})/i', $ordinanceSaved, $om)) {
-            [$ordinanceNo, $ordinanceYear] = [$om[1], $om[2]];
+        $ordinanceNo = ''; $ordinanceYear = ''; $ordinanceKind = 'Revenue Ordinance';
+        if (preg_match('/\A\s*(.*?)\s*No\.?\s*([A-Za-z0-9-]+)\s*,?\s*(?:Series\s+of|s\.)\s*(\d{4})/i', $ordinanceSaved, $om)) {
+            [$ordinanceNo, $ordinanceYear] = [$om[2], $om[3]];
+            if (trim($om[1]) !== '') { $ordinanceKind = trim($om[1]); }
         }
-        if ($error !== '' && $errorSection === 'fees') { $ordinanceNo = $postString('ordinance_no'); $ordinanceYear = $postString('ordinance_year'); }
+        if ($error !== '' && $errorSection === 'fees') { $ordinanceNo = $postString('ordinance_no'); $ordinanceYear = $postString('ordinance_year'); $ordinanceKind = $postString('ordinance_kind') ?: 'Revenue Ordinance'; }
       ?>
       <fieldset class="ordinance-box">
         <legend class="form-label">Where the fees come from</legend>
         <div class="ordinance-fields">
-          <label for="ordinance_no">Revenue Ordinance No.</label>
+          <label for="ordinance_kind" class="visually-hidden">Kind of ordinance</label>
+          <input class="form-control" id="ordinance_kind" name="ordinance_kind" maxlength="60" list="ordinance-kinds" value="<?= e($ordinanceKind) ?>" placeholder="Revenue Ordinance" aria-label="Kind of ordinance, as written on its title">
+          <datalist id="ordinance-kinds"><option value="Barangay Tax Ordinance"><option value="Revenue Ordinance"><option value="Tax Ordinance"></datalist>
+          <label for="ordinance_no">No.</label>
           <input class="form-control" id="ordinance_no" name="ordinance_no" maxlength="20" value="<?= e($ordinanceNo) ?>" placeholder="3" inputmode="numeric">
           <label for="ordinance_year">Series of</label>
           <input class="form-control" id="ordinance_year" name="ordinance_year" type="number" min="1950" max="<?= (int)date('Y') + 1 ?>" value="<?= e($ordinanceYear) ?>" placeholder="<?= date('Y') ?>">
         </div>
-        <p class="form-text mb-0">Look at the barangay&rsquo;s revenue (tax) ordinance that sets the certificate fees. The secretary sees: <strong id="ordinance-preview"><?= e($ordinanceNo !== '' && $ordinanceYear !== '' ? 'Revenue Ordinance No. ' . $ordinanceNo . ', Series of ' . $ordinanceYear : 'Revenue ordinance not yet entered') ?></strong></p>
+        <p class="form-text mb-0">Copy the title of the barangay&rsquo;s revenue (tax) ordinance that sets the certificate fees, for example Barangay Tax Ordinance No. 02, Series of 2026. The secretary sees: <strong id="ordinance-preview"><?= e($ordinanceNo !== '' && $ordinanceYear !== '' ? $ordinanceKind . ' No. ' . $ordinanceNo . ', Series of ' . $ordinanceYear : 'Revenue ordinance not yet entered') ?></strong></p>
         <?php if ($ordinanceSaved !== '' && $ordinanceNo === ''): ?><p class="form-text mb-0">Saved before: <?= e($ordinanceSaved) ?></p><?php endif; ?>
       </fieldset>
       <?php $pp = $error !== '' && $errorSection === 'fees' ? ($postString('pending_fee_parties') === 'both' ? 'both' : 'respondent') : pending_fee_parties($pdo); ?>
@@ -942,7 +962,26 @@ $lastBackup = local_backup_last_time($pdo);
   <!-- 4 -->
   <section class="card-box settings-card" id="resident-import">
     <div class="settings-head"><span class="settings-num">4</span><div><h2>Resident list<?= help_link('set-residents', 'Resident list') ?></h2><p>Residents now in BrgyTrace: <strong><?= number_format($residentCount) ?></strong></p></div></div>
-    <?php if ($error && $errorSection === 'residents'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
+    <?php $rsMode = resident_source_mode($pdo); ?>
+    <form method="post" class="resident-source-form" data-confirm-title="Change where the resident list comes from?" data-confirm="With BIMS, the secretary is reminded to import the BIMS export and to export new residents. With its own list, there are no BIMS reminders: residents are imported from Excel and added in BrgyTrace." data-confirm-ok="Save">
+      <?= csrf_field() ?>
+      <input type="hidden" name="section" value="resident_source">
+      <fieldset class="ordinance-box">
+        <legend class="form-label">Where does the resident list come from?</legend>
+        <div class="form-check">
+          <input class="form-check-input" type="radio" name="resident_source" id="rs-own" value="own" <?= $rsMode === 'own' ? 'checked' : '' ?>>
+          <label class="form-check-label" for="rs-own"><strong>Own list</strong> &middot; the barangay&rsquo;s Excel list or RBI, kept in BrgyTrace. No BIMS.</label>
+        </div>
+        <div class="form-check">
+          <input class="form-check-input" type="radio" name="resident_source" id="rs-bims" value="bims" <?= $rsMode === 'bims' ? 'checked' : '' ?>>
+          <label class="form-check-label" for="rs-bims"><strong>BIMS</strong> &middot; import the BIMS export again every
+            <input class="form-control form-control-sm d-inline-block mx-1" style="width:80px" type="number" min="30" max="730" step="1" name="dilg_sync_days" value="<?= bims_sync_days($pdo) ?>" aria-label="Days between BIMS imports"> days, and export new residents to BIMS.</label>
+        </div>
+        <p class="form-text mb-0">With <em>Own list</em>, the secretary sees no BIMS reminders, and residents imported from a file are labelled &ldquo;Excel import&rdquo;.</p>
+      </fieldset>
+      <button class="btn btn-teal px-4 mt-2 mb-3" type="submit">Save</button>
+    </form>
+    <?php if ($error && in_array($errorSection, ['residents', 'resident_source'], true)): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
     <?php if ($importProblems): ?>
       <div class="alert alert-warning py-2 small settings-import-problems">
         <strong>Rows that were not imported</strong>
@@ -1123,9 +1162,10 @@ $lastBackup = local_backup_last_time($pdo);
   document.getElementById('fee-new-cancel').addEventListener('click', () => showNew(false));
   if (!newRow.hidden) { openNew.hidden = true; }
   const ordNo = document.getElementById('ordinance_no'), ordYr = document.getElementById('ordinance_year'), ordPrev = document.getElementById('ordinance-preview');
+  const ordKind = document.getElementById('ordinance_kind');
   const ordUpdate = () => { ordPrev.textContent = ordNo.value.trim() && ordYr.value.trim()
-    ? 'Revenue Ordinance No. ' + ordNo.value.trim() + ', Series of ' + ordYr.value.trim() : 'Revenue ordinance not yet entered'; };
-  ordNo.addEventListener('input', ordUpdate); ordYr.addEventListener('input', ordUpdate);
+    ? (ordKind.value.trim() || 'Revenue Ordinance') + ' No. ' + ordNo.value.trim() + ', Series of ' + ordYr.value.trim() : 'Revenue ordinance not yet entered'; };
+  ordNo.addEventListener('input', ordUpdate); ordYr.addEventListener('input', ordUpdate); ordKind.addEventListener('input', ordUpdate);
   const prefix = document.getElementById('control_prefix'), preview = document.getElementById('control-preview');
   prefix.addEventListener('input', () => {
     preview.textContent = (prefix.value.toUpperCase().replace(/[^A-Z0-9]/g, '') || 'PREFIX') + '-<?= date('Y') ?>-000001';
@@ -1166,10 +1206,10 @@ $lastBackup = local_backup_last_time($pdo);
         }
       });
     });
-    const ordText = (no, yr) => (no.trim() && yr.trim()) ? 'Revenue Ordinance No. ' + no.trim() + ', Series of ' + yr.trim() : '(none)';
-    const on = form.elements.ordinance_no, oy = form.elements.ordinance_year;
-    if (on && oy && (on.value.trim() !== on.defaultValue.trim() || oy.value.trim() !== oy.defaultValue.trim())) {
-      changes.push(['Revenue ordinance', '', ordText(on.defaultValue, oy.defaultValue), ordText(on.value, oy.value)]);
+    const ordText = (k, no, yr) => (no.trim() && yr.trim()) ? (k.trim() || 'Revenue Ordinance') + ' No. ' + no.trim() + ', Series of ' + yr.trim() : '(none)';
+    const on = form.elements.ordinance_no, oy = form.elements.ordinance_year, ok = form.elements.ordinance_kind;
+    if (on && oy && ok && (on.value.trim() !== on.defaultValue.trim() || oy.value.trim() !== oy.defaultValue.trim() || ok.value.trim() !== ok.defaultValue.trim())) {
+      changes.push(['Revenue ordinance', '', ordText(ok.defaultValue, on.defaultValue, oy.defaultValue), ordText(ok.value, on.value, oy.value)]);
     }
     ['control_prefix'].forEach(n => {
       const i = form.elements[n];

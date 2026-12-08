@@ -105,6 +105,24 @@ function pending_fee_applies_to_role(PDO $pdo, string $role): bool {
     return pending_fee_parties($pdo) === 'both' || $role === 'Respondent';
 }
 
+/** Where the resident list comes from (Settings, Resident list): 'bims' or 'own' (an Excel list or RBI kept in BrgyTrace). */
+function resident_source_mode(PDO $pdo): string {
+    return app_setting($pdo, 'resident_source', 'own') === 'bims' ? 'bims' : 'own';
+}
+
+function resident_uses_bims(PDO $pdo): bool {
+    return resident_source_mode($pdo) === 'bims';
+}
+
+/** How often the BIMS export is imported again, in days. */
+function bims_sync_days(PDO $pdo): int {
+    return max(1, min(730, (int)app_setting($pdo, 'dilg_sync_days', '180')));
+}
+
+function resident_source_label(string $source): string {
+    return ['DILG' => 'BIMS', 'Import' => 'Excel import', 'BrgyTrace' => 'Registered here'][$source] ?? $source;
+}
+
 /** Types that can be chosen when issuing, with their fee rows. */
 function cert_enabled_types(PDO $pdo): array {
     return array_filter(cert_fee_table($pdo), static fn(array $row): bool => $row['enabled']);
@@ -244,7 +262,7 @@ function name_may_match(array $resident, string $partyName): bool {
 function blotter_open_matches(PDO $pdo, array $resident): array {
     $openList = "'" . implode("','", BLOTTER_OPEN_STAGES) . "'";
     $linked = $pdo->prepare(
-        "SELECT p.id AS party_id, p.party_role, p.party_name, b.id, b.incident_date, b.summary, b.stage
+        "SELECT p.id AS party_id, p.party_role, p.party_name, p.missed_summon, b.id, b.incident_date, b.summary, b.stage
          FROM blotter_parties p JOIN blotters b ON b.id = p.blotter_id
          WHERE p.resident_id = ? AND b.stage IN ($openList)
          ORDER BY b.incident_date DESC, b.id DESC"
@@ -264,7 +282,7 @@ function blotter_open_unlinked_parties(PDO $pdo): array {
     if ($cache === null) {
         $openList = "'" . implode("','", BLOTTER_OPEN_STAGES) . "'";
         $cache = $pdo->query(
-            "SELECT p.id AS party_id, p.party_role, p.party_name, b.id, b.incident_date, b.summary, b.stage
+            "SELECT p.id AS party_id, p.party_role, p.party_name, p.missed_summon, b.id, b.incident_date, b.summary, b.stage
              FROM blotter_parties p JOIN blotters b ON b.id = p.blotter_id
              WHERE p.resident_id IS NULL AND b.stage IN ($openList)
              ORDER BY b.incident_date DESC, b.id DESC"

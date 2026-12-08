@@ -55,7 +55,7 @@ CREATE TABLE residents (
   purok VARCHAR(40) NOT NULL,
   address VARCHAR(150) NULL,
   contact VARCHAR(30) NULL,
-  source ENUM('DILG','BrgyTrace') NOT NULL DEFAULT 'BrgyTrace',  -- where the record was first created
+  source ENUM('DILG','BrgyTrace','Import') NOT NULL DEFAULT 'BrgyTrace',  -- where the record was first created
   last_synced_at DATETIME NULL,                                -- last DILG re-import that matched this resident
   exported_at DATETIME NULL,                                   -- last export of this resident for encoding in the DILG system
   created_at DATETIME NOT NULL,
@@ -81,6 +81,7 @@ CREATE TABLE blotter_parties (
   party_role ENUM('Complainant','Respondent') NOT NULL,
   resident_id INT NULL,                  -- NULL when the party is not (or not yet) a resident record
   party_name VARCHAR(160) NOT NULL,      -- name as written in the complaint
+  missed_summon DATE NULL,               -- respondent did not appear to a summons (revenue code: ground for non-issuance)
   INDEX (resident_id),
   INDEX (party_name),
   CONSTRAINT fk_parties_blotter FOREIGN KEY (blotter_id) REFERENCES blotters(id) ON DELETE CASCADE,
@@ -120,6 +121,7 @@ CREATE TABLE certificates (
   waiver_reason VARCHAR(255) NULL,
   has_pending_case TINYINT(1) NOT NULL DEFAULT 0,
   needs_official_review TINYINT(1) NOT NULL DEFAULT 0,
+  review_reason VARCHAR(255) NULL,       -- why the signing official decides
   status ENUM('Waiting for receipt','Waiting for certificate type','Ready to print','Issued') NOT NULL DEFAULT 'Waiting for receipt',
   receipt_type ENUM('OR','Cash ticket') NULL,   -- copy of the payment, for lists and the certificate text
   receipt_no VARCHAR(40) NULL,
@@ -169,7 +171,8 @@ CREATE TRIGGER audit_log_no_update BEFORE UPDATE ON audit_log FOR EACH ROW
 CREATE TRIGGER audit_log_no_delete BEFORE DELETE ON audit_log FOR EACH ROW
   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_log is insert-only';
 
-INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version', '5', NOW());
+INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version', '6', NOW());
+INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('resident_source', 'bims', NOW());
 
 -- Accounts (change the passwords after the first sign-in):
 --   secretary / secretary123    treasurer / treasurer123    admin / admin123

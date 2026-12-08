@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 
-const BRGYTRACE_SCHEMA_VERSION = 5;
+const BRGYTRACE_SCHEMA_VERSION = 6;
 
 function db_connect(string $user, string $pass): PDO {
     return new PDO('mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4', $user, $pass, [
@@ -267,6 +267,23 @@ function db_migrate(PDO $db): void {
         }
     }
     db_ensure_audit_triggers($db);
+
+    // ---- version 6: where the resident list comes from, and the summons rule of the revenue code ----
+    if (strpos(db_column_type($db, 'residents', 'source'), "'Import'") === false) {
+        $db->exec("ALTER TABLE residents MODIFY source ENUM('DILG','BrgyTrace','Import') NOT NULL DEFAULT 'BrgyTrace'");
+    }
+    if ((int)$db->query("SELECT COUNT(*) FROM app_settings WHERE setting_key = 'resident_source'")->fetchColumn() === 0) {
+        // A database that already holds residents from BIMS keeps the BIMS exchange; any other starts with its own list.
+        $usesBims = (int)$db->query("SELECT COUNT(*) FROM residents WHERE source = 'DILG'")->fetchColumn() > 0;
+        $db->prepare("INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('resident_source', ?, NOW())")
+           ->execute([$usesBims ? 'bims' : 'own']);
+    }
+    if (!db_has_column($db, 'blotter_parties', 'missed_summon')) {
+        $db->exec('ALTER TABLE blotter_parties ADD COLUMN missed_summon DATE NULL AFTER party_name');
+    }
+    if (!db_has_column($db, 'certificates', 'review_reason')) {
+        $db->exec('ALTER TABLE certificates ADD COLUMN review_reason VARCHAR(255) NULL AFTER needs_official_review');
+    }
 
     $db->prepare("INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version', ?, NOW())
                   ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = VALUES(updated_at)")

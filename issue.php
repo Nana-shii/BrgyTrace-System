@@ -26,6 +26,7 @@ if (isset($_GET['check'])) {
             'stage' => $row['stage'],
             'summary' => mb_strimwidth((string)$row['summary'], 0, 140, '…'),
             'counts' => pending_fee_applies_to_role($pdo, (string)$row['party_role']),
+            'missed' => $row['party_role'] === 'Respondent' && !empty($row['missed_summon']) ? date('M j, Y', strtotime($row['missed_summon'])) : '',
         ];
     };
     echo json_encode([
@@ -102,7 +103,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $counting = static fn(array $party): bool => pending_fee_applies_to_role($pdo, (string)$party['party_role']);
         $hasPendingCase = (bool)array_filter(array_merge($matches['linked'], $confirmed), $counting);
         $fee = $waiverReason !== null ? 0.0 : cert_fee_for($pdo, $certType, $hasPendingCase);
-        $needsReview = $hasPendingCase && !empty($feeTable[$certType]['conduct']);
+        // The signing official decides: a conduct certificate with a pending case, or a respondent who did not
+        // appear to a summons (revenue code, grounds for non-issuance).
+        $missed = array_values(array_filter(array_merge($matches['linked'], $confirmed),
+            static fn(array $p): bool => $p['party_role'] === 'Respondent' && !empty($p['missed_summon'])));
+        $reasons = [];
+        if ($missed) {
+            $reasons[] = 'Did not appear to a summons in ' . implode(', ', array_map(static fn($p) => blotter_case_no($p['id']) . ' (' . date('M j, Y', strtotime($p['missed_summon'])) . ')', $missed))
+                . ': a ground for not issuing a clearance or certification in the revenue code.';
+        }
+        if ($hasPendingCase && !empty($feeTable[$certType]['conduct'])) {
+            $reasons[] = 'This certificate speaks of the resident\'s conduct and the resident has a pending blotter case.';
+        }
+        $needsReview = (bool)$reasons;
+        $reviewReason = $reasons ? mb_substr(implode(' ', $reasons), 0, 255) : null;
         $userId = (int)current_user()['id'];
 
         $pdo->beginTransaction();
@@ -116,10 +130,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($draftId > 0) {
             $upd = $pdo->prepare(
                 'UPDATE certificates SET resident_id = ?, cert_type = ?, purpose = ?, fee = ?, waiver_reason = ?, has_pending_case = ?,
-                        needs_official_review = ?, status = ?
+                        needs_official_review = ?, review_reason = ?, status = ?
                  WHERE id = ? AND status = "Waiting for receipt" AND payment_id IS NULL'
             );
-            $upd->execute([$selectedResidentId, $certType, $purpose, $fee, $waiverReason, $hasPendingCase ? 1 : 0, $needsReview ? 1 : 0, $status, $draftId]);
+            $upd->execute([$selectedResidentId, $certType, $purpose, $fee, $waiverReason, $hasPendingCase ? 1 : 0, $needsReview ? 1 : 0, $reviewReason, $status, $draftId]);
             $still = $pdo->prepare('SELECT COUNT(*) FROM certificates WHERE id = ? AND status = ? AND payment_id IS NULL');
             $still->execute([$draftId, $status]);
             if ($upd->rowCount() !== 1 && (int)$still->fetchColumn() !== 1) {
@@ -132,9 +146,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $pdo->prepare(
                 'INSERT INTO certificates
-                 (resident_id, cert_type, template_id, purpose, fee, waiver_reason, has_pending_case, needs_official_review, status, created_by, created_at)
-                 VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)'
-            )->execute([$selectedResidentId, $certType, $purpose, $fee, $waiverReason, $hasPendingCase ? 1 : 0, $needsReview ? 1 : 0, $status, $userId, now()]);
+                 (resident_id, cert_type, template_id, purpose, fee, waiver_reason, has_pending_case, needs_official_review, review_reason, status, created_by, created_at)
+                 VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            )->execute([$selectedResidentId, $certType, $purpose, $fee, $waiverReason, $hasPendingCase ? 1 : 0, $needsReview ? 1 : 0, $reviewReason, $status, $userId, now()]);
             $certificateId = (int)$pdo->lastInsertId();
         }
         $controlNo = $status === 'Ready to print' ? cert_assign_control_no($pdo, $certificateId) : '';
@@ -153,7 +167,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             audit($pdo, 'Fee waived', $label . ' · ' . ($hasPendingCase ? 'fee with a pending case ' : 'regular fee ') . peso(cert_fee_for($pdo, $certType, $hasPendingCase)) . ' · reason: ' . $waiverReason);
         }
         if ($needsReview) {
-            audit($pdo, 'Flagged for signing official', $label . ' · conduct certificate with a pending case');
+            audit($pdo, 'Flagged for signing official', $label . ' · ' . $reviewReason);
         }
         redirect(($fee > 0 ? 'receipt.php?id=' : 'template.php?id=') . $certificateId);
     }
@@ -272,6 +286,12 @@ include __DIR__ . '/includes/layout_top.php';
     addResidentLink.href = 'resident_add.php?' + new URLSearchParams({ return_to_issue: '1', purpose: purpose.value, cert_type: certType.value });
   }
 
+  function missedSummon() {
+    if (!check) return false;
+    if (check.linked.some(c => c.missed)) return true;
+    return check.possible.some(p => p.missed && (form.querySelector('input[name="match[' + p.party_id + ']"]:checked') || {}).value === 'same');
+  }
+
   function hasPendingCase() {
     if (!check) return false;
     if (check.linked.some(c => c.counts)) return true;
@@ -291,12 +311,14 @@ include __DIR__ . '/includes/layout_top.php';
     else if (fee === 0) notes.push('This certificate is free. No receipt is needed.');
     else notes.push(pending ? 'Rate for a resident with a pending case. The treasurer must give an OR.' : 'Regular rate. The treasurer gives an OR or cash tickets.');
     if (pending && row.conduct) notes.push('This certificate speaks of the resident\'s conduct: it will be flagged for the signing official to decide.');
+    if (missedSummon()) notes.push('The resident did not appear to a summons: the certificate will be flagged for the signing official to decide.');
     feeNote.textContent = notes.join(' ');
     continueButton.textContent = fee > 0 ? 'Continue to receipt' : 'Continue to template';
   }
 
   function caseLine(c) {
-    return c.case_no + ' · ' + c.stage + ' · filed ' + c.date + ' · ' + c.role + ' "' + c.name + '" · ' + c.summary;
+    return c.case_no + ' · ' + c.stage + ' · filed ' + c.date + ' · ' + c.role + ' "' + c.name + '"'
+      + (c.missed ? ' · did not appear to the summons of ' + c.missed : '') + ' · ' + c.summary;
   }
 
   function renderCheck(selected) {

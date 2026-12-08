@@ -24,15 +24,17 @@ const BRGY_PROVINCE = 'Davao del Sur';
 //   pending   = fee when the resident has a pending case (same as regular if the ordinance has no higher rate)
 //   enabled   = shown when issuing (only the four types named by the barangay are on at deployment)
 //   conduct   = the certificate speaks of the resident's conduct; a pending case is flagged for the signing official
+// Starting fees (Settings > Fees changes them). Barangay Tax Ordinance No. 02, Series of 2026 of Tanwalang sets one
+// fee for each certificate, with no higher fee for a pending case, so the two start equal.
 const CERT_TYPE_DEFAULTS = [
-    'Barangay Clearance'       => ['regular' => 100, 'pending' => 200, 'enabled' => true,  'conduct' => false],
-    'Barangay Certification'   => ['regular' => 100, 'pending' => 200, 'enabled' => true,  'conduct' => false],
-    'Certificate of Ownership' => ['regular' => 100, 'pending' => 200, 'enabled' => true,  'conduct' => false],
+    'Barangay Clearance'       => ['regular' => 100, 'pending' => 100, 'enabled' => true,  'conduct' => false],
+    'Barangay Certification'   => ['regular' => 100, 'pending' => 100, 'enabled' => true,  'conduct' => false],
+    'Certificate of Ownership' => ['regular' => 100, 'pending' => 100, 'enabled' => true,  'conduct' => false],
     'Certificate of Indigency' => ['regular' => 0,   'pending' => 0,   'enabled' => true,  'conduct' => false],
-    'Residency'                => ['regular' => 100, 'pending' => 200, 'enabled' => false, 'conduct' => false],
-    'Good Moral Character'     => ['regular' => 100, 'pending' => 200, 'enabled' => false, 'conduct' => true],
-    'Business Clearance'       => ['regular' => 100, 'pending' => 200, 'enabled' => false, 'conduct' => false],
-    'Solo Parent'              => ['regular' => 100, 'pending' => 200, 'enabled' => false, 'conduct' => false],
+    'Residency'                => ['regular' => 100, 'pending' => 100, 'enabled' => false, 'conduct' => false],
+    'Good Moral Character'     => ['regular' => 100, 'pending' => 100, 'enabled' => false, 'conduct' => true],
+    'Business Clearance'       => ['regular' => 300, 'pending' => 300, 'enabled' => false, 'conduct' => false],
+    'Solo Parent'              => ['regular' => 100, 'pending' => 100, 'enabled' => false, 'conduct' => false],
 ];
 // Every type the system knows (used for filters, template upload and old records).
 const CERT_TYPES = [

@@ -3020,6 +3020,7 @@ form > input[type=hidden] + .settings-sub { border-top: 0; padding-top: 0; margi
 .ordinance-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .ordinance-fields label { font-weight: 600; color: var(--teal-dark); }
 .ordinance-fields #ordinance_no { width: 110px; }
+.ordinance-fields #ordinance_kind { width: 240px; }
 .ordinance-fields #ordinance_year { width: 120px; }
 
 /* ---------- Official print header + signatures (Reports and Audit log) ---------- */
@@ -3375,3 +3376,10 @@ a.desk-flag-row:hover { background: #fff8ef; color: inherit; }
 .page-tabs a{padding:9px 16px;margin-bottom:-1px;border-bottom:3px solid transparent;color:#52615e;font-weight:600;text-decoration:none}
 .page-tabs a:hover{color:var(--teal)}
 .page-tabs a.on{color:var(--teal);border-bottom-color:var(--teal)}
+
+/* Blotter case: summons column */
+.summon-form{display:flex;flex-direction:column;gap:4px;width:150px}
+.blotter-party-table td{vertical-align:top}
+.blotter-party-table .th-sub{display:block;font-weight:400;font-size:.72rem;text-transform:none;letter-spacing:0}
+.blotter-party-table select{min-width:150px}
+.blotter-party-table th:last-child{text-align:left}

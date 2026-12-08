@@ -50,7 +50,7 @@ $flash = flash();
 <title><?= e($page_title) ?> · BrgyTrace</title>
 <link rel="stylesheet" href="assets/vendor/bootstrap.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="assets/css/style.css?v=certificate-desk-43">
+<link rel="stylesheet" href="assets/css/style.css?v=certificate-desk-44">
 </head>
 <body<?= $isAdminDashboard ? ' class="admin-dashboard-view"' : '' ?>>
 <div class="app">

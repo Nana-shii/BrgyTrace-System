@@ -1,14 +1,26 @@
 <?php
-// Exchange with the BIMS resident system (Section 5.7.1): re-import its export with match-and-merge rules,
+// The resident list file. With BIMS (Section 5.7.1): re-import its export with match-and-merge rules,
 // review differences and possible matches, and export residents first registered in BrgyTrace.
+// Without BIMS (Settings, Resident list): import an updated Excel list with the same rules, review, and download the list.
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/residents_import.php';
 require_secretary();
+$bims = resident_uses_bims($pdo);
 
 $review = json_decode(app_setting($pdo, 'dilg_review', '[]'), true) ?: [];
 $error = '';
 
-if (($_GET['download'] ?? '') === '1') {
+if (($_GET['download'] ?? '') === 'list') {
+    // Without BIMS: the whole resident list, for the barangay's own copy (personal data: the download is logged).
+    $rows = $pdo->query('SELECT * FROM residents ORDER BY last_name, first_name')->fetchAll();
+    audit($pdo, 'Resident list downloaded', count($rows) . ' residents');
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="brgytrace-residents-' . date('Y-m-d') . '.csv"');
+    echo residents_export_csv($rows);
+    exit;
+}
+
+if ($bims && ($_GET['download'] ?? '') === '1') {
     $all = ($_GET['all'] ?? '') === '1';
     $rows = $pdo->query("SELECT * FROM residents WHERE source = 'BrgyTrace'" . ($all ? '' : ' AND exported_at IS NULL') . ' ORDER BY last_name, first_name')->fetchAll();
     $ids = array_map(static fn($r) => (int)$r['id'], $rows);
@@ -29,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'import') {
         $upload = $_FILES['residents_csv'] ?? null;
         if (!is_array($upload) || (int)$upload['error'] !== UPLOAD_ERR_OK || !is_uploaded_file((string)$upload['tmp_name'])) {
-            $error = 'Choose the CSV saved from the BIMS Excel export.';
+            $error = $bims ? 'Choose the CSV saved from the BIMS Excel export.' : 'Choose the resident list saved from Excel as CSV.';
         } elseif ((int)$upload['size'] > RESIDENT_IMPORT_MAX_BYTES || !preg_match('/\.(?:csv|txt)\z/i', (string)$upload['name'])) {
             $error = 'Upload a .csv file of at most 5 MB.';
         } else {
@@ -37,9 +49,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($r['error'] !== '') {
                 $error = $r['error'];
             } else {
-                $summary = 'BIMS re-import: ' . $r['added'] . ' added, ' . $r['updated'] . ' matched with changes, ' . $r['existing'] . ' unchanged, '
+                $summary = ($bims ? 'BIMS re-import: ' : 'Resident list import: ') . $r['added'] . ' added, ' . $r['updated'] . ' matched with changes, ' . $r['existing'] . ' unchanged, '
                     . $r['possible'] . ' possible matches to review, ' . $r['invalid'] . ' skipped.';
-                audit($pdo, 'Residents re-imported', $summary);
+                audit($pdo, $bims ? 'Residents re-imported' : 'Residents imported', $summary);
                 flash($summary, $r['invalid'] || $r['possible'] ? 'warning' : 'success');
                 redirect('residents_export.php');
             }
@@ -63,21 +75,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $vals[] = (int)$item['resident_id'];
                     $pdo->prepare('UPDATE residents SET ' . implode(', ', $sets) . ' WHERE id = ?')->execute($vals);
                 }
-                audit($pdo, 'BIMS differences resolved', $item['name'] . ' · ' . count($sets) . ' field(s) taken from BIMS');
+                audit($pdo, $bims ? 'BIMS differences resolved' : 'Import differences resolved', $item['name'] . ' · ' . count($sets) . ' field(s) taken from ' . ($bims ? 'BIMS' : 'the file'));
             } elseif ($choice === 'merge') {
                 $row = $item['row'];
                 $pdo->prepare('UPDATE residents SET last_name = ?, first_name = ?, middle_name = ?, suffix = ?, sex = ?, civil_status = ?, purok = ?,
                                address = COALESCE(?, address), contact = COALESCE(?, contact), last_synced_at = ? WHERE id = ?')
                     ->execute([$row['last_name'], $row['first_name'], $row['middle_name'] ?: null, $row['suffix'] ?: null, $row['sex'], $row['civil_status'],
                                $row['purok'], $row['address'] ?: null, $row['contact'] ?: null, now(), (int)$item['resident_id']]);
-                audit($pdo, 'BIMS match merged', $item['name'] . ' ← ' . $row['first_name'] . ' ' . $row['last_name']);
+                audit($pdo, $bims ? 'BIMS match merged' : 'Import match merged', $item['name'] . ' ← ' . $row['first_name'] . ' ' . $row['last_name']);
             } elseif ($choice === 'keep_both') {
                 $row = $item['row'];
                 $pdo->prepare("INSERT INTO residents (last_name, first_name, middle_name, suffix, birthdate, sex, civil_status, purok, address, contact, source, last_synced_at, created_at)
-                               VALUES (?,?,?,?,?,?,?,?,?,?,'DILG',?,?)")
+                               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")
                     ->execute([$row['last_name'], $row['first_name'], $row['middle_name'] ?: null, $row['suffix'] ?: null, $row['birthdate'], $row['sex'],
-                               $row['civil_status'], $row['purok'], $row['address'] ?: null, $row['contact'] ?: null, now(), now()]);
-                audit($pdo, 'BIMS match kept separate', $item['name'] . ' and ' . $row['first_name'] . ' ' . $row['last_name']);
+                               $row['civil_status'], $row['purok'], $row['address'] ?: null, $row['contact'] ?: null, $bims ? 'DILG' : 'Import', now(), now()]);
+                audit($pdo, $bims ? 'BIMS match kept separate' : 'Import match kept separate', $item['name'] . ' and ' . $row['first_name'] . ' ' . $row['last_name']);
             }
             array_splice($review, $i, 1);
             save_app_setting($pdo, 'dilg_review', json_encode($review));
@@ -90,9 +102,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $toExport = (int)$pdo->query("SELECT COUNT(*) FROM residents WHERE source = 'BrgyTrace' AND exported_at IS NULL")->fetchColumn();
 $lastImport = app_setting($pdo, 'dilg_last_import_at', '');
 $lastExport = app_setting($pdo, 'dilg_last_export_at', '');
-$page_title = 'BIMS resident list'; $page_sub = 'Records · Residents'; $active = 'residents';
+$residentTotal = (int)$pdo->query('SELECT COUNT(*) FROM residents')->fetchColumn();
+$page_title = $bims ? 'BIMS resident list' : 'Resident list file'; $page_sub = 'Records · Residents'; $active = 'residents';
 include __DIR__ . '/includes/layout_top.php';
 ?>
+<?php if (!$bims): ?>
+<div class="row g-3">
+  <div class="col-lg-6"><div class="card-box h-100">
+    <h2>1. Import an updated list</h2>
+    <p class="small text-secondary">This barangay keeps its own resident list (Settings: Resident list). When you have an updated Excel list, for example after a census or an RBI update, save it as CSV UTF-8 and import it here. Last import: <strong><?= $lastImport !== '' ? e(date('M j, Y g:i A', strtotime($lastImport))) : 'never' ?></strong>.</p>
+    <?php if ($error): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
+    <form method="post" enctype="multipart/form-data">
+      <?= csrf_field() ?><input type="hidden" name="action" value="import">
+      <input class="form-control mb-2" type="file" name="residents_csv" accept=".csv,text/csv" required>
+      <button class="btn btn-teal">Import and match</button>
+    </form>
+    <ul class="small text-secondary mt-3 mb-0">
+      <li>Same last name, first name and birthdate: the same person. Empty fields are filled; different values are listed below for you to choose.</li>
+      <li>Same birthdate and a similar name: listed below as a possible match. Merge, or keep both.</li>
+      <li>No match: added as a new resident (source Excel import).</li>
+    </ul>
+  </div></div>
+  <div class="col-lg-6"><div class="card-box h-100">
+    <h2>2. Download the resident list</h2>
+    <p class="small text-secondary">All <?= number_format($residentTotal) ?> residents in the same columns as the import template, for the barangay&rsquo;s own copy or a report the municipality asks for. The file has personal data: keep it in the office, and the download is written to the audit log.</p>
+    <a class="btn btn-teal" href="residents_export.php?download=list">Download CSV</a>
+  </div></div>
+</div>
+<?php else: ?>
 <div class="row g-3">
   <div class="col-lg-6"><div class="card-box h-100">
     <h2>1. Re-import the BIMS export</h2>
@@ -117,16 +154,18 @@ include __DIR__ . '/includes/layout_top.php';
     <a class="btn btn-outline-teal" href="residents_export.php?download=1&amp;all=1">Download all BrgyTrace-registered residents</a>
   </div></div>
 </div>
+<?php endif; ?>
 
-<div class="card-box mt-3">
+<div class="card-box mt-3" id="review">
   <h2>3. Review (<?= count($review) ?>)</h2>
+  <p class="small text-secondary">Residents from the last import that may already be in BrgyTrace. Decide each one so the list has no doubles.</p>
   <?php if (!$review): ?><p class="text-secondary small mb-0">Nothing to review.</p><?php endif; ?>
   <?php foreach ($review as $i => $item): ?>
     <form method="post" class="border rounded p-2 mb-2">
       <?= csrf_field() ?><input type="hidden" name="action" value="resolve"><input type="hidden" name="item" value="<?= $i ?>">
       <?php if ($item['kind'] === 'differs'): ?>
-        <strong><?= e($item['name']) ?></strong> — the BIMS export has different values. Choose which to keep:
-        <table class="table table-sm small mt-1 mb-1"><thead><tr><th>Field</th><th>BrgyTrace</th><th>BIMS</th></tr></thead><tbody>
+        <strong><?= e($item['name']) ?></strong> — <?= $bims ? 'the BIMS export' : 'the imported file' ?> has different values. Choose which to keep:
+        <table class="table table-sm small mt-1 mb-1"><thead><tr><th>Field</th><th>BrgyTrace</th><th><?= $bims ? 'BIMS' : 'File' ?></th></tr></thead><tbody>
         <?php foreach ($item['fields'] as $f => $pair): ?>
           <tr><td><?= e($f) ?></td>
             <td><label><input type="radio" name="use[<?= e($f) ?>]" value="brgytrace" checked> <?= e($pair['brgytrace']) ?></label></td>
@@ -135,9 +174,9 @@ include __DIR__ . '/includes/layout_top.php';
         </tbody></table>
         <button class="btn btn-sm btn-teal">Save choice</button>
       <?php else: $row = $item['row']; ?>
-        <strong>Possible match:</strong> BIMS row “<?= e(trim($row['first_name'] . ' ' . $row['middle_name'] . ' ' . $row['last_name'])) ?>, born <?= e($row['birthdate']) ?>, <?= e($row['purok']) ?>”
+        <strong>Possible match:</strong> <?= $bims ? 'BIMS' : 'File' ?> row “<?= e(trim($row['first_name'] . ' ' . $row['middle_name'] . ' ' . $row['last_name'])) ?>, born <?= e($row['birthdate']) ?>, <?= e($row['purok']) ?>”
         looks like BrgyTrace resident <a href="resident_view.php?id=<?= (int)$item['resident_id'] ?>"><?= e($item['name']) ?></a>.
-        <div class="mt-1"><button class="btn btn-sm btn-teal" name="choice" value="merge">Same person — merge (use BIMS spelling)</button>
+        <div class="mt-1"><button class="btn btn-sm btn-teal" name="choice" value="merge">Same person — merge (use <?= $bims ? 'BIMS' : 'the file&rsquo;s' ?> spelling)</button>
         <button class="btn btn-sm btn-outline-teal" name="choice" value="keep_both">Different people — keep both</button></div>
       <?php endif; ?>
     </form>

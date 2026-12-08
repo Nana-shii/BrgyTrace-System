@@ -171,7 +171,7 @@ function residents_import_csv(PDO $pdo, string $path, bool $updateExisting): arr
     // Match-and-merge rules for the BIMS export (Table 19 of the paper):
     //  1. same last name, first name and birthdate  -> same person: empty fields are filled, differing fields go to review
     //  2. same birthdate and a near match of the name -> possible match: the secretary merges or keeps both
-    //  3. no match                                   -> added with source = BIMS
+    //  3. no match                                   -> added with source = BIMS (or Excel import when the barangay has no BIMS)
     //  4. residents registered in BrgyTrace that are not in the export stay, and are included in the next export
     $keyOf = static function (string $last, string $first, string $birth): string {
         return mb_strtolower($last . '|' . $first . '|' . $birth);
@@ -187,8 +187,9 @@ function residents_import_csv(PDO $pdo, string $path, bool $updateExisting): arr
 
     $insert = $pdo->prepare(
         "INSERT INTO residents (last_name, first_name, middle_name, suffix, birthdate, sex, civil_status, purok, address, contact, source, last_synced_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'DILG', ?, ?)"
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     );
+    $source = resident_uses_bims($pdo) ? 'DILG' : 'Import';
     $synced = $pdo->prepare('UPDATE residents SET last_synced_at = ? WHERE id = ?');
 
     $pdo->beginTransaction();
@@ -231,7 +232,7 @@ function residents_import_csv(PDO $pdo, string $path, bool $updateExisting): arr
             $insert->execute([
                 $row['last_name'], $row['first_name'], $row['middle_name'] ?: null, $row['suffix'] ?: null,
                 $row['birthdate'], $row['sex'], $row['civil_status'], $row['purok'],
-                $row['address'] ?: null, $row['contact'] ?: null, now(), now(),
+                $row['address'] ?: null, $row['contact'] ?: null, $source, now(), now(),
             ]);
             $row['id'] = (int)$pdo->lastInsertId();
             $known[$key] = $row;

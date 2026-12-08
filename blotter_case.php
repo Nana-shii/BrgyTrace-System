@@ -33,6 +33,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             flash('Choose a resident or type the name of the party.', 'warning');
         }
+    } elseif ($action === 'summon') {
+        // Revenue code, grounds for non-issuance: a respondent who did not appear to a summons. The official decides.
+        $pid = (int)($_POST['party_id'] ?? 0);
+        $date = (string)($_POST['missed_date'] ?? '');
+        $clear = !empty($_POST['clear']);
+        $pst = $pdo->prepare("SELECT * FROM blotter_parties WHERE id = ? AND blotter_id = ? AND party_role = 'Respondent'");
+        $pst->execute([$pid, $id]);
+        $party = $pst->fetch();
+        $d = DateTime::createFromFormat('!Y-m-d', $date);
+        if (!$party) {
+            flash('Only a respondent can be marked for a missed summons.', 'warning');
+        } elseif ($clear) {
+            $pdo->prepare('UPDATE blotter_parties SET missed_summon = NULL WHERE id = ?')->execute([$pid]);
+            audit($pdo, 'Missed summons cleared', $caseNo . ' · ' . $party['party_name']);
+            flash('Missed summons cleared.');
+        } elseif (!$d || $d->format('Y-m-d') !== $date || $date > date('Y-m-d') || $date < $b['incident_date']) {
+            flash('Enter the date of the summons the respondent did not appear to (not before the incident, not in the future).', 'warning');
+        } else {
+            $pdo->prepare('UPDATE blotter_parties SET missed_summon = ? WHERE id = ?')->execute([$date, $pid]);
+            audit($pdo, 'Missed summons recorded', $caseNo . ' · ' . $party['party_name'] . ' · summons of ' . $date);
+            flash('Recorded. A certificate for this respondent will be flagged for the signing official while the case is open.');
+        }
     } elseif ($action === 'link_party') {
         $pid = (int)($_POST['party_id'] ?? 0);
         $rid = (int)($_POST['resident_id'] ?? 0);
@@ -62,8 +84,9 @@ include __DIR__ . '/includes/layout_top.php';
       <dt>Summary</dt><dd class="fw-normal"><?= nl2br(e($b['summary'])) ?></dd>
     </dl>
     <h2 class="h6">Parties</h2>
-    <table class="table-b mb-3">
-      <thead><tr><th>Role</th><th>Name</th><th>Resident record</th></tr></thead>
+    <div class="table-responsive mb-3">
+    <table class="table-b mb-0 blotter-party-table">
+      <thead><tr><th>Role</th><th>Name</th><th>Resident record</th><th>Summons<span class="th-sub">respondent did not appear</span></th></tr></thead>
       <tbody>
       <?php foreach ($parties as $p): ?>
         <tr>
@@ -81,10 +104,30 @@ include __DIR__ . '/includes/layout_top.php';
               </form>
             <?php endif; ?>
           </td>
+          <td style="text-align:left">
+            <?php if ($p['party_role'] !== 'Respondent'): ?>
+              <span class="text-secondary">—</span>
+            <?php elseif ($p['missed_summon']): ?>
+              <span class="pill pill-red">Did not appear · <?= e(date('M j, Y', strtotime($p['missed_summon']))) ?></span>
+              <form method="post" class="d-block mt-1">
+                <?= csrf_field() ?><input type="hidden" name="action" value="summon"><input type="hidden" name="party_id" value="<?= (int)$p['id'] ?>"><input type="hidden" name="clear" value="1">
+                <button class="btn btn-sm btn-outline-teal py-0">Clear</button>
+              </form>
+            <?php elseif ($open): ?>
+              <form method="post" class="summon-form">
+                <?= csrf_field() ?><input type="hidden" name="action" value="summon"><input type="hidden" name="party_id" value="<?= (int)$p['id'] ?>">
+                <input class="form-control form-control-sm" type="date" name="missed_date" min="<?= e($b['incident_date']) ?>" max="<?= date('Y-m-d') ?>" required aria-label="Date of the summons not attended">
+                <button class="btn btn-sm btn-outline-attn text-nowrap" title="The respondent did not appear to the summons on this date">Did not appear</button>
+              </form>
+            <?php else: ?>
+              <span class="text-secondary">—</span>
+            <?php endif; ?>
+          </td>
         </tr>
       <?php endforeach; ?>
       </tbody>
     </table>
+    </div>
     <a class="btn btn-outline-teal" href="blotter.php">Back to blotter list</a>
   </div></div>
   <div class="col-lg-5">

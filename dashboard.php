@@ -157,9 +157,10 @@ if ($isAdmin) {
                             WHERE p.treasurer_status = "Flagged" ORDER BY p.confirmed_at DESC LIMIT 10')->fetchAll();
     $lastImport = app_setting($pdo, 'dilg_last_import_at', '');
     $lastExport = app_setting($pdo, 'dilg_last_export_at', '');
-    $syncDays = max(1, (int)app_setting($pdo, 'dilg_sync_days', '180'));
-    $toExport = (int)$pdo->query("SELECT COUNT(*) FROM residents WHERE source = 'BrgyTrace' AND exported_at IS NULL")->fetchColumn();
-    $importDue = $lastImport === '' || strtotime($lastImport) < strtotime('-' . $syncDays . ' days');
+    $syncDays = bims_sync_days($pdo);
+    $usesBims = resident_uses_bims($pdo);   // no BIMS reminders for a barangay that keeps its own list
+    $toExport = $usesBims ? (int)$pdo->query("SELECT COUNT(*) FROM residents WHERE source = 'BrgyTrace' AND exported_at IS NULL")->fetchColumn() : 0;
+    $importDue = $usesBims && ($lastImport === '' || strtotime($lastImport) < strtotime('-' . $syncDays . ' days'));
 
     // Work that is open right now (all days), for the summary cards
     $openCounts = ['Waiting for receipt' => 0, 'Ready to print' => 0];
