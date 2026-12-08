@@ -171,6 +171,7 @@ document.querySelectorAll('[data-flag-toggle]').forEach(btn => btn.addEventListe
     <input type="hidden" name="view" value="report">
     <div><label class="form-label small mb-1" for="month">Month</label><input class="form-control" id="month" type="month" name="month" value="<?= e($month) ?>" max="<?= date('Y-m') ?>"></div>
     <button class="btn btn-teal">Show</button>
+    <?= print_button($page_print) ?>
   </form>
 </div>
 

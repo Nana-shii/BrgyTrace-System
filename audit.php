@@ -145,6 +145,7 @@ include __DIR__ . '/includes/layout_top.php';
     <?php if ($hasFilter): ?>
       <a class="btn btn-outline-teal" href="audit.php">Clear</a>
     <?php endif; ?>
+    <?= print_button($page_print) ?>
   </form>
   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
     <div class="small text-secondary">

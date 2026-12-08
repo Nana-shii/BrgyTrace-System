@@ -96,13 +96,6 @@ $flash = flash();
               <input type="search" name="q" placeholder="Search residents..." aria-label="Search residents">
             </form>
           <?php else: ?>
-            <?php if (!empty($page_print)): ?>
-              <?php if (!empty($page_print['href'])): ?>
-                <a class="btn btn-outline-teal btn-print no-print" href="<?= e($page_print['href']) ?>" target="_blank"><?= icon('print') ?><?= e($page_print['label']) ?></a>
-              <?php else: ?>
-                <button class="btn btn-outline-teal btn-print no-print" type="<?= !empty($page_print['form']) ? 'submit' : 'button' ?>"<?= !empty($page_print['form']) ? ' form="' . e($page_print['form']) . '"' : ' onclick="window.print()"' ?>><?= icon('print') ?><?= e($page_print['label']) ?></button>
-              <?php endif; ?>
-            <?php endif; ?>
             <?php if ($active === 'help'): ?>
               <span class="help-role-badge"><?= $user['role'] === 'admin' ? 'Admin guide' : 'Staff guide' ?></span>
             <?php else: ?>

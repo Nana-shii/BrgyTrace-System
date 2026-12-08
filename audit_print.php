@@ -66,6 +66,7 @@ include __DIR__ . '/includes/layout_top.php';
 
 <div class="d-flex flex-wrap gap-2 mb-3 no-print">
   <a class="btn btn-outline-teal" href="audit.php?<?= e(http_build_query($f['query'])) ?>">Back to audit log</a>
+  <?= print_button($page_print) ?>
 </div>
 <?php if ($cut): ?>
   <div class="alert alert-warning small no-print">Only the first <?= number_format($maxRows) ?> entries are included. Choose a month or narrow the filter to print the rest.</div>

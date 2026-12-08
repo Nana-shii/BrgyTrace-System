@@ -38,6 +38,7 @@ include __DIR__ . '/includes/layout_top.php';
     </select>
     <button class="btn btn-teal px-4">Search</button>
     <a class="btn btn-outline-teal text-nowrap" href="blotter_add.php">New blotter entry</a>
+    <?= print_button($page_print) ?>
   </form>
   <table class="table-b">
     <thead><tr><th>Case</th><th>Complainant</th><th>Respondent</th><th>Date of incident</th><th>Stage</th><th></th></tr></thead>

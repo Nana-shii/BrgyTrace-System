@@ -156,3 +156,14 @@ function icon($name) {
     ];
     return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' . ($p[$name] ?? '') . '</svg>';
 }
+
+// Print button that sits in a page's filter row, beside Search/Filter/Show.
+// $p = ['label' => ..., 'href' => url] opens a print page; 'form' => id submits that form; otherwise window.print().
+function print_button(array $p): string {
+    $inner = icon('print') . e($p['label']);
+    if (!empty($p['href'])) {
+        return '<a class="btn btn-outline-teal btn-print no-print" href="' . e($p['href']) . '" target="_blank">' . $inner . '</a>';
+    }
+    $attr = !empty($p['form']) ? 'type="submit" form="' . e($p['form']) . '"' : 'type="button" onclick="window.print()"';
+    return '<button class="btn btn-outline-teal btn-print no-print" ' . $attr . '>' . $inner . '</button>';
+}

@@ -355,6 +355,7 @@ include __DIR__ . '/includes/layout_top.php';
   <div class="rp-filter-actions">
     <button class="btn btn-teal px-3" type="submit">Show report</button>
     <?php if ($hasTypeFilter || $mode === 'range' || $rangeRequested): ?><a class="btn btn-outline-teal px-3" href="reports.php">Clear</a><?php endif; ?>
+    <?= print_button($page_print) ?>
   </div>
   <?php if ($rangeError !== ''): ?><div class="alert alert-warning py-2 small rp-hint"><?= e($rangeError) ?></div><?php endif; ?>
 </form>
