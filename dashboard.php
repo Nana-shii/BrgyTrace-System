@@ -13,6 +13,19 @@ if ($isAdmin) {
     $auditCount = (int)$pdo->query('SELECT COUNT(*) FROM audit_log')->fetchColumn();
     $activeAdmins = (int)$pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin' AND is_active = 1")->fetchColumn();
 
+    // The treasurer's check of the receipts the secretary recorded (the admin views it; only the treasurer decides).
+    $receiptCounts = ['Pending' => 0, 'Flagged' => 0, 'Confirmed' => 0];
+    foreach ($pdo->query('SELECT treasurer_status, COUNT(*) n FROM payments GROUP BY treasurer_status') as $row) {
+        $receiptCounts[$row['treasurer_status']] = (int)$row['n'];
+    }
+    $receiptChecks = $pdo->query(
+        "SELECT p.*, r.first_name, r.last_name, cu.full_name AS confirmed_by_name
+         FROM payments p JOIN residents r ON r.id = p.resident_id LEFT JOIN users cu ON cu.id = p.confirmed_by
+         WHERE p.treasurer_status <> 'Pending'
+         ORDER BY (p.treasurer_status = 'Flagged') DESC, p.confirmed_at IS NULL, p.confirmed_at DESC, p.id DESC
+         LIMIT 5"
+    )->fetchAll();
+
     $todayStart = date('Y-m-d 00:00:00');
     $tomorrowStart = date('Y-m-d 00:00:00', strtotime('+1 day'));
     $signInsTodayStmt = $pdo->prepare(
@@ -180,6 +193,39 @@ include __DIR__ . '/includes/layout_top.php';
 
   <div class="admin-overview-columns">
     <div class="admin-overview-primary">
+      <section class="admin-overview-panel" aria-labelledby="admin-receipts-title">
+        <div class="admin-overview-panel-heading">
+          <h2 id="admin-receipts-title">Treasurer’s receipt checks</h2>
+          <a href="treasurer.php?status=<?= $receiptCounts['Flagged'] ? 'Flagged' : 'all' ?>">Open receipt checks</a>
+        </div>
+        <div class="admin-receipt-counts">
+          <a href="treasurer.php?status=Pending"><strong><?= $receiptCounts['Pending'] ?></strong><span>Waiting for the treasurer</span></a>
+          <a href="treasurer.php?status=Flagged" class="<?= $receiptCounts['Flagged'] ? 'is-flagged' : '' ?>"><strong><?= $receiptCounts['Flagged'] ?></strong><span>Flagged</span></a>
+          <a href="treasurer.php?status=Confirmed"><strong><?= $receiptCounts['Confirmed'] ?></strong><span>Confirmed</span></a>
+        </div>
+        <div class="table-responsive">
+          <table class="table-b admin-overview-table">
+            <thead><tr><th>Receipt</th><th>Resident</th><th class="text-end">Amount</th><th>Treasurer’s check</th></tr></thead>
+            <tbody>
+            <?php foreach ($receiptChecks as $p): ?>
+              <tr>
+                <td><?= e(payment_label($p)) ?></td>
+                <td><?= e($p['first_name'] . ' ' . $p['last_name']) ?></td>
+                <td class="text-end"><?= peso($p['amount']) ?></td>
+                <td>
+                  <?= treasurer_status_pill($p['treasurer_status']) ?>
+                  <?php if ($p['treasurer_note']): ?><div class="t-note"><?= e($p['treasurer_note']) ?></div><?php endif; ?>
+                  <?php if ($p['confirmed_at']): ?><div class="small text-secondary"><?= e(trim(($p['confirmed_by_name'] ?? '') . ' · ' . date('M j, g:i A', strtotime($p['confirmed_at'])), ' ·')) ?></div><?php endif; ?>
+                </td>
+              </tr>
+            <?php endforeach; if (!$receiptChecks): ?>
+              <tr><td colspan="4" class="text-center text-secondary py-4">The treasurer has not confirmed or flagged any receipt yet.</td></tr>
+            <?php endif; ?>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <section class="admin-overview-panel" aria-labelledby="admin-signins-title">
         <div class="admin-overview-panel-heading">
           <h2 id="admin-signins-title">Recent sign-ins</h2>

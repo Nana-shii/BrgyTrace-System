@@ -74,16 +74,20 @@ if ($view === 'confirm') {
     $printInfo = print_header_info($pdo);
 }
 
-$page_title = $view === 'report' ? 'Certificate receipts of the month' : 'Receipts to confirm';
-$page_sub = 'Treasurer';
+$page_title = $view === 'report' ? 'Certificate receipts of the month' : ($isTreasurer ? 'Receipts to confirm' : 'Receipt checks');
+$page_sub = $isTreasurer ? 'Treasurer' : 'Treasurer · view only';
 $active = $view === 'report' ? 'treasurer_report' : 'treasurer';
 include __DIR__ . '/includes/layout_top.php';
 ?>
 <?php if ($view === 'confirm'): ?>
+<?php if ($isTreasurer): ?>
 <p class="text-secondary mb-3">Compare each receipt with your stub, then Confirm or Flag it.<?= help_link('confirm-receipts', 'Confirming receipts') ?></p>
+<?php else: ?>
+<p class="text-secondary mb-3">What the treasurer confirmed or flagged in each receipt the secretary recorded. View only: only the treasurer confirms or flags.<?= help_link('confirm-receipts', 'Confirming receipts') ?></p>
+<?php endif; ?>
 
 <section class="admin-overview-stats mb-3" aria-label="Receipts by status">
-  <?php foreach (['Pending' => 'Waiting for you', 'Flagged' => 'Flagged', 'Confirmed' => 'Confirmed'] as $k => $label): ?>
+  <?php foreach (['Pending' => $isTreasurer ? 'Waiting for you' : 'Waiting for the treasurer', 'Flagged' => 'Flagged', 'Confirmed' => 'Confirmed'] as $k => $label): ?>
     <a class="admin-overview-card<?= $status === $k ? ' active' : '' ?>" href="treasurer.php?status=<?= $k ?>">
       <span><?= $label ?></span><strong><?= $counts[$k] ?></strong><small><?= peso($sums[$k]) ?></small>
     </a>
@@ -94,7 +98,7 @@ include __DIR__ . '/includes/layout_top.php';
 </section>
 
 <div class="card-box">
-  <h2><?= e(['Pending' => 'Waiting for you', 'Flagged' => 'Flagged receipts', 'Confirmed' => 'Confirmed receipts', 'all' => 'All receipts'][$status]) ?></h2>
+  <h2><?= e(['Pending' => $isTreasurer ? 'Waiting for you' : 'Waiting for the treasurer', 'Flagged' => 'Flagged receipts', 'Confirmed' => 'Confirmed receipts', 'all' => 'All receipts'][$status]) ?></h2>
   <div class="table-responsive">
   <table class="table-b t-table">
     <thead><tr><th>Receipt</th><th>Resident</th><th>Certificates</th><th class="text-end">Amount</th><th>Recorded by</th><th>Status</th><?php if ($isTreasurer): ?><th class="text-end">Action</th><?php endif; ?></tr></thead>
@@ -147,7 +151,7 @@ document.querySelectorAll('[data-flag-toggle]').forEach(btn => btn.addEventListe
 }));
 </script>
 <?php else: ?>
-<p class="text-secondary mb-3 no-print">Every receipt the secretary recorded for a certificate this month. Use it to check your own RCD: BrgyTrace keeps only certificate receipts, so other collections are not here.<?= help_link('receipt-list', 'Certificate receipts of the month') ?></p>
+<p class="text-secondary mb-3 no-print">Every receipt the secretary recorded for a certificate this month<?= $isTreasurer ? '. Use it to check your own RCD' : ', with the treasurer’s check of each. View only' ?>: BrgyTrace keeps only certificate receipts, so other collections are not here.<?= help_link('receipt-list', 'Certificate receipts of the month') ?></p>
 <div class="card-box mb-3 no-print">
   <form class="t-filter" method="get">
     <input type="hidden" name="view" value="report">
@@ -163,9 +167,9 @@ document.querySelectorAll('[data-flag-toggle]').forEach(btn => btn.addEventListe
   <div class="notice-body">
     <p class="notice-title">This month is not fully checked yet</p>
     <p class="notice-text">
-      <?php if ($tot['Pending'][0]): ?><?= $tot['Pending'][0] ?> receipt<?= $tot['Pending'][0] === 1 ? ' is' : 's are' ?> still waiting for your confirmation.<?php endif; ?>
+      <?php if ($tot['Pending'][0]): ?><?= $tot['Pending'][0] ?> receipt<?= $tot['Pending'][0] === 1 ? ' is' : 's are' ?> still waiting for <?= $isTreasurer ? 'your' : 'the treasurer’s' ?> confirmation.<?php endif; ?>
       <?php if ($tot['Flagged'][0]): ?> <?= $tot['Flagged'][0] ?> flagged receipt<?= $tot['Flagged'][0] === 1 ? ' is' : 's are' ?> not yet fixed by the secretary.<?php endif; ?>
-      Check them before you print the list.
+      <?= $isTreasurer ? 'Check them before you print the list.' : 'The list is final only when every receipt is confirmed.' ?>
     </p>
   </div>
   <div class="notice-actions">

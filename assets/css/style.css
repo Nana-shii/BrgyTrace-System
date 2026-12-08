@@ -3213,3 +3213,11 @@ form > input[type=hidden] + .settings-sub { border-top: 0; padding-top: 0; margi
 .notice-action:hover{background:var(--nt-soft);color:var(--nt)}
 @media (max-width:700px){.notice{flex-wrap:wrap}.notice-actions{width:100%;padding-left:50px}}
 @media print{.notice{display:none!important}}
+
+/* Admin dashboard: the treasurer's receipt checks */
+.admin-receipt-counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+.admin-receipt-counts a { display: flex; align-items: baseline; gap: 8px; padding: 10px 14px; border: 1px solid #dfe7e4; border-radius: 12px; background: #fff; color: inherit; text-decoration: none; }
+.admin-receipt-counts a:hover { border-color: #0f5a4f; }
+.admin-receipt-counts strong { font-size: 1.35rem; line-height: 1; }
+.admin-receipt-counts span { font-size: .85rem; color: #5b6b66; }
+.admin-receipt-counts a.is-flagged strong { color: #b42318; }
