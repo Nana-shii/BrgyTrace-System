@@ -120,7 +120,8 @@ if ($isAdmin) {
     $days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 
     // Receipts the treasurer flagged, and reminders for the BIMS resident list exchange
-    $flagged = $pdo->query('SELECT p.*, r.first_name, r.last_name FROM payments p JOIN residents r ON r.id = p.resident_id
+    $flagged = $pdo->query('SELECT p.*, r.first_name, r.last_name, c.id AS cert_id, c.cert_type, c.control_no AS cert_control_no
+                            FROM payments p JOIN residents r ON r.id = p.resident_id LEFT JOIN certificates c ON c.payment_id = p.id
                             WHERE p.treasurer_status = "Flagged" ORDER BY p.confirmed_at DESC LIMIT 10')->fetchAll();
     $lastImport = app_setting($pdo, 'dilg_last_import_at', '');
     $lastExport = app_setting($pdo, 'dilg_last_export_at', '');
@@ -135,8 +136,6 @@ if ($isAdmin) {
     }
     $flaggedTotal = (int)$pdo->query('SELECT COUNT(*) FROM payments WHERE treasurer_status = "Flagged"')->fetchColumn();
 
-    $circ = 2 * M_PI * 58;
-    $dash = $total ? $circ * $cnt['issued'] / $total : 0;
 }
 
 $page_title = $isAdmin ? 'System overview' : 'Certificate desk';
@@ -296,7 +295,7 @@ include __DIR__ . '/includes/layout_top.php';
 <div class="desk">
 <section class="desk-stats" aria-label="Work at a glance">
   <a class="desk-stat" href="certificates.php?status=Waiting+for+receipt">
-    <span class="desk-stat-dot is-amber"></span><span class="desk-stat-label">Waiting for receipt</span>
+    <span class="desk-stat-dot is-grey"></span><span class="desk-stat-label">Waiting for receipt</span>
     <strong><?= $openCounts['Waiting for receipt'] ?></strong><small>Send to the treasurer</small>
   </a>
   <a class="desk-stat" href="certificates.php?status=Ready+to+print">
@@ -305,7 +304,8 @@ include __DIR__ . '/includes/layout_top.php';
   </a>
   <a class="desk-stat" href="certificates.php?status=Issued">
     <span class="desk-stat-dot is-green"></span><span class="desk-stat-label">Issued today</span>
-    <strong><?= $cnt['issued'] ?></strong><small>of <?= $total ?> requested today</small>
+    <strong><?= $cnt['issued'] ?> <em>of <?= $total ?></em></strong><small><?= $total ? round($cnt['issued'] / $total * 100) . '% of today’s requests' : 'No request yet today' ?></small>
+    <span class="desk-stat-bar"><i style="width:<?= $total ? round($cnt['issued'] / $total * 100) : 0 ?>%"></i></span>
   </a>
   <a class="desk-stat <?= $flaggedTotal ? 'is-alert' : '' ?>" href="#desk-flagged">
     <span class="desk-stat-dot is-red"></span><span class="desk-stat-label">Flagged receipts</span>
@@ -325,8 +325,12 @@ include __DIR__ . '/includes/layout_top.php';
     <ul class="desk-flag-list">
       <?php foreach (array_slice($flagged, 0, 3) as $p): ?>
         <li>
-          <div><strong><?= e(payment_label($p)) ?></strong><span><?= e($p['first_name'] . ' ' . $p['last_name']) ?> · <?= peso($p['amount']) ?></span></div>
-          <?php if (!empty($p['treasurer_note'])): ?><em title="Treasurer’s note">“<?= e($p['treasurer_note']) ?>”</em><?php endif; ?>
+          <?php $flagTag = $p['cert_id'] ? 'a href="template.php?id=' . (int)$p['cert_id'] . '"' : 'div'; ?>
+          <<?= $flagTag ?> class="desk-flag-row">
+            <div><strong><?= e(payment_label($p)) ?></strong><span><?= e($p['first_name'] . ' ' . $p['last_name']) ?> · <?= peso($p['amount']) ?><?= $p['cert_type'] ? ' · ' . e($p['cert_type']) : '' ?></span></div>
+            <?php if (!empty($p['treasurer_note'])): ?><em title="Treasurer’s note">“<?= e($p['treasurer_note']) ?>”</em><?php endif; ?>
+            <?php if ($p['cert_id']): ?><i class="desk-chev" aria-hidden="true">›</i><?php endif; ?>
+          </<?= $p['cert_id'] ? 'a' : 'div' ?>>
         </li>
       <?php endforeach; ?>
     </ul>
@@ -368,22 +372,6 @@ include __DIR__ . '/includes/layout_top.php';
       <?php endif; ?>
       </tbody>
     </table>
-  </div>
-
-  <div class="desk-panel desk-progress">
-    <div class="desk-panel-head"><h2>Today's progress</h2></div>
-    <div class="ring" role="img" aria-label="<?= $cnt['issued'] ?> of <?= $total ?> issued today">
-      <svg viewBox="0 0 140 140" width="132" height="132">
-        <circle cx="70" cy="70" r="58" fill="none" stroke="#e7eeec" stroke-width="10"/>
-        <?php if ($cnt['issued'] > 0): ?><circle cx="70" cy="70" r="58" fill="none" stroke="#0f5a54" stroke-width="10" stroke-linecap="round"
-                stroke-dasharray="<?= round($dash, 1) ?> <?= round($circ, 1) ?>"/><?php endif; ?>
-      </svg>
-      <div class="mid"><b><?= $cnt['issued'] ?> of <?= $total ?></b><span>Issued today</span></div>
-    </div>
-    <?php foreach ([['Waiting for receipt','waiting','#f4a300'],['With a pending case','pending','#e8740c'],['Issued','issued','#0f5a54']] as [$label,$k,$color]): ?>
-      <div class="bar-row"><span><i class="desk-dot" style="background:<?= $color ?>"></i><?= $label ?></span><b><?= $cnt[$k] ?></b></div>
-      <div class="bar-track"><i style="width:<?= $total ? round($cnt[$k] / $total * 100) : 0 ?>%;background:<?= $color ?>"></i></div>
-    <?php endforeach; ?>
   </div>
 
   <div class="desk-panel desk-week">
