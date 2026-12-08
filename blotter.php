@@ -23,6 +23,7 @@ $st->execute($args);
 $rows = $st->fetchAll();
 
 $page_title = 'Blotter'; $page_sub = 'Records'; $active = 'blotter';
+$page_print = ['label' => 'Print pending cases', 'href' => 'blotter_pending_print.php'];
 include __DIR__ . '/includes/layout_top.php';
 ?>
 <div class="card-box">
@@ -35,7 +36,6 @@ include __DIR__ . '/includes/layout_top.php';
     </select>
     <button class="btn btn-teal px-4">Search</button>
     <a class="btn btn-outline-teal text-nowrap" href="blotter_add.php">New blotter entry</a>
-    <a class="btn btn-outline-teal text-nowrap" href="blotter_pending_print.php" target="_blank">Print pending-case list</a>
   </form>
   <table class="table-b">
     <thead><tr><th>Case</th><th>Complainant</th><th>Respondent</th><th>Date</th><th>Stage</th></tr></thead>

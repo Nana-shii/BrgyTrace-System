@@ -203,6 +203,7 @@ $blotterStatusTotal = array_sum($blotterStatus);
 $statusColors = ['Pending' => '#F9AD0B', 'Settled' => '#0f766e', 'Dismissed' => '#94a3a0'];
 
 $page_title = 'Reports'; $page_sub = 'Records'; $active = 'reports';
+$page_print = ['label' => 'Print report'];
 include __DIR__ . '/includes/layout_top.php';
 ?>
 <style>
@@ -314,9 +315,6 @@ include __DIR__ . '/includes/layout_top.php';
     <?php endif; ?>
   </div>
 <?php endif; ?>
-<?php if ((current_user()['role'] ?? '') === 'admin'): ?>
-  <div class="alert alert-light border small no-print">The treasurer&rsquo;s <a href="treasurer.php?view=report">certificate receipts of the month</a> (view only).</div>
-<?php endif; ?>
 <!-- FILTERS -->
 <form class="card-box no-print rp-filter" method="get">
   <div class="f2 rp-period">
@@ -360,7 +358,6 @@ include __DIR__ . '/includes/layout_top.php';
   <div class="rp-filter-actions">
     <button class="btn btn-teal px-3" type="submit">Show report</button>
     <?php if ($hasTypeFilter || $mode === 'range' || $rangeRequested): ?><a class="btn btn-outline-teal px-3" href="reports.php">Clear</a><?php endif; ?>
-    <button class="btn btn-outline-teal px-3" type="button" onclick="window.print()">Print report</button>
   </div>
   <?php if ($rangeError !== ''): ?><div class="alert alert-warning py-2 small rp-hint"><?= e($rangeError) ?></div><?php endif; ?>
 </form>

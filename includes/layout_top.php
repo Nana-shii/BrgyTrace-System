@@ -18,10 +18,8 @@ if ($user['role'] === 'admin') {
   array_push($nav, ['section', 'Records'],
     ['residents', 'Residents', 'user', 'residents.php'],
     ['certificates', 'Certificates', 'shield', 'certificates.php'],
+    ['receipts', 'Receipts', 'receipt', 'treasurer.php'],
     ['reports', 'Reports', 'audit', 'reports.php'],
-    ['section', 'Treasurer'],
-    ['treasurer', 'Receipt checks', 'shield', 'treasurer.php'],
-    ['treasurer_report', 'Receipts of the month', 'audit', 'treasurer.php?view=report'],
     ['section', 'Management'],
     ['users', 'Users', 'users', 'users.php'],
     ['backup', 'Backup and download', 'backup', 'backup.php'],
@@ -52,7 +50,7 @@ $flash = flash();
 <title><?= e($page_title) ?> · BrgyTrace</title>
 <link rel="stylesheet" href="assets/vendor/bootstrap.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="assets/css/style.css?v=certificate-desk-42">
+<link rel="stylesheet" href="assets/css/style.css?v=certificate-desk-43">
 </head>
 <body<?= $isAdminDashboard ? ' class="admin-dashboard-view"' : '' ?>>
 <div class="app">
@@ -98,6 +96,13 @@ $flash = flash();
               <input type="search" name="q" placeholder="Search residents..." aria-label="Search residents">
             </form>
           <?php else: ?>
+            <?php if (!empty($page_print)): ?>
+              <?php if (!empty($page_print['href'])): ?>
+                <a class="btn btn-outline-teal btn-print no-print" href="<?= e($page_print['href']) ?>" target="_blank"><?= icon('print') ?><?= e($page_print['label']) ?></a>
+              <?php else: ?>
+                <button class="btn btn-outline-teal btn-print no-print" type="<?= !empty($page_print['form']) ? 'submit' : 'button' ?>"<?= !empty($page_print['form']) ? ' form="' . e($page_print['form']) . '"' : ' onclick="window.print()"' ?>><?= icon('print') ?><?= e($page_print['label']) ?></button>
+              <?php endif; ?>
+            <?php endif; ?>
             <?php if ($active === 'help'): ?>
               <span class="help-role-badge"><?= $user['role'] === 'admin' ? 'Admin guide' : 'Staff guide' ?></span>
             <?php else: ?>

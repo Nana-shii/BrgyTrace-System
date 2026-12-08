@@ -169,7 +169,7 @@ include __DIR__ . '/includes/layout_top.php';
         <h3>Audit log</h3>
         <p>Every sign-in and change is recorded. Each entry is linked to the one before it, so a change made outside BrgyTrace breaks the chain. The Audit log page checks the chain every time it opens and shows whether it is intact. You can also compare it with the latest hash written to <code>backup-log.txt</code> with each backup.</p>
         <p><strong>Reading the list.</strong> The list shows 50 entries per page, newest first; use <em>Newer</em> and <em>Older</em> to move between pages. The colour of each action tells you what kind it is: <span class="audit-tag audit-tag-danger">red</span> is a possible problem (failed sign-in, duplicate receipt, refused change, flagged receipt, restored backup, disabled account), <span class="audit-tag audit-tag-warn">amber</span> is a change to settings, fees, users or a certificate, and <span class="audit-tag audit-tag-muted">grey</span> is a sign-in or sign-out. Long details are cut to two lines; press <em>Show all</em> to read the rest. To compare with the paper backup log, open <em>Check a hash from the paper log</em>.</p>
-        <p><strong>Printing.</strong> <em>Print report</em> prints the verification report only (chain status and latest hash), with the barangay header and signature lines. <em>Print log</em> prints every entry that matches the filter, oldest first, with the details written out. The screen shows 50 entries at a time, but Print log prints all of them. With no filter, it prints the current month; choose a month in the filter to print another one. Each printout is recorded in the log as &ldquo;Audit log printed&rdquo;.</p>
+        <p><strong>Printing.</strong> <em>Print log</em>, beside the page title, prints the verification (chain status, latest hash and the hashes written in the backup log) on top, then every entry that matches the filter, oldest first, with the details written out. The screen shows 50 entries at a time, but Print log prints all of them. With no filter, it prints the current month; choose a month in the filter to print another one. Each printout is recorded in the log as &ldquo;Audit log printed&rdquo;.</p>
         <a href="audit.php">Open Audit log &rarr;</a>
       </article>
     </div>
@@ -260,7 +260,7 @@ include __DIR__ . '/includes/layout_top.php';
           <li>Open Blotter and click the case number.</li>
           <li>Choose the Katarungang Pambarangay stage and press Save. Filed, Under Mediation, Under Conciliation and Under Arbitration count as pending.</li>
           <li>Add a party, or link a party written by name to the resident record.</li>
-          <li>Print the Pending-Case List every week for use when the computer is down.</li>
+          <li>Press <b>Print pending cases</b> (top right) every week, so the list is on paper when the computer is down.</li>
         </ol>
         <p>A party of a pending case pays the pending-case fee and needs an OR. A request already started keeps its fee.</p>
         <a href="blotter.php">Open Blotter &rarr;</a>

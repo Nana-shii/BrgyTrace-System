@@ -242,7 +242,7 @@ include __DIR__ . '/includes/layout_top.php';
   <div class="desk-panel">
     <div class="desk-panel-head">
       <h2>Treasurer’s receipt checks</h2>
-      <a href="treasurer.php?status=<?= $receiptCounts['Flagged'] ? 'Flagged' : 'all' ?>">Open receipt checks</a>
+      <a href="treasurer.php?status=<?= $receiptCounts['Flagged'] ? 'Flagged' : 'all' ?>">Open receipts</a>
     </div>
     <div class="desk-chips">
       <a href="treasurer.php?status=Pending"><b><?= $receiptCounts['Pending'] ?></b> waiting</a>

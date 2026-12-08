@@ -20,6 +20,7 @@ $cut = count($rows) > $maxRows;
 if ($cut) { array_pop($rows); }
 
 $verify = audit_verify($pdo);
+$anchors = array_slice(array_reverse(json_decode(app_setting($pdo, 'audit_anchors', '[]'), true) ?: []), 0, 7);
 $printInfo = print_header_info($pdo);
 $period = $f['month_label'] !== '' ? $f['month_label'] : 'All dates';
 $headLines = ['Reporting Period: ' . $period];
@@ -28,6 +29,7 @@ if ($f['filter_label'] !== '') { $headLines[] = 'Filter: ' . $f['filter_label'];
 audit($pdo, 'Audit log printed', $period . ($f['filter_label'] !== '' ? ' · ' . $f['filter_label'] : '') . ' · ' . count($rows) . ' entries');
 
 $page_title = 'Print audit log'; $page_sub = 'Admin'; $active = 'audit';
+$page_print = ['label' => 'Print'];
 include __DIR__ . '/includes/layout_top.php';
 ?>
 <style>
@@ -41,6 +43,10 @@ include __DIR__ . '/includes/layout_top.php';
 .audit-print-table td.ap-detail{word-break:break-word}
 .audit-print-table td.ap-action{min-width:150px}
 .ap-chain{margin:10px 0 0;font-size:12px}
+.ap-verify{margin:0 0 14px;padding:10px 12px;border:1px solid #d6e2df;border-radius:8px;font-size:12px}
+.ap-verify h2,.ap-section-title{font-size:13px;font-weight:700;color:#163f3a;margin:0 0 6px}
+.ap-anchors{margin-top:6px}
+.ap-anchors code,.ap-verify code{font-size:11px;word-break:break-all;color:#163f3a}
 @media print{
   html,body{background:#fff !important}
   .content{display:block !important;padding:0 !important}
@@ -53,12 +59,13 @@ include __DIR__ . '/includes/layout_top.php';
   .audit-print-table thead{display:table-header-group}
   .audit-print-table tr{break-inside:avoid;page-break-inside:avoid}
   .ap-chain{font-size:8.5pt}
+  .ap-verify{font-size:9pt;break-inside:avoid}
+  .ap-verify h2,.ap-section-title{font-size:10pt}
 }
 </style>
 
 <div class="d-flex flex-wrap gap-2 mb-3 no-print">
   <a class="btn btn-outline-teal" href="audit.php?<?= e(http_build_query($f['query'])) ?>">Back to audit log</a>
-  <button class="btn btn-teal px-4" type="button" onclick="window.print()">Print</button>
 </div>
 <?php if ($cut): ?>
   <div class="alert alert-warning small no-print">Only the first <?= number_format($maxRows) ?> entries are included. Choose a month or narrow the filter to print the rest.</div>
@@ -66,6 +73,22 @@ include __DIR__ . '/includes/layout_top.php';
 
 <div class="card-box audit-print-sheet">
   <?php render_print_header($printInfo, 'OFFICIAL REPORT', 'AUDIT LOG', $headLines); ?>
+
+  <section class="ap-verify">
+    <h2>Verification</h2>
+    <p class="mb-1"><strong>Hash chain: <?= !$verify['broken'] ? 'INTACT' : 'BROKEN' ?>.</strong>
+      <?= !$verify['broken'] ? number_format($verify['checked']) . ' entries checked as of ' . e(date('F j, Y, g:i A')) . '; no entry was changed or removed.'
+        : count($verify['broken']) . ' entr' . (count($verify['broken']) === 1 ? 'y does' : 'ies do') . ' not match the chain: no. ' . e(implode(', ', array_slice($verify['broken'], 0, 30))) . (count($verify['broken']) > 30 ? '…' : '') . '. An entry was edited or deleted outside the application.' ?></p>
+    <p class="mb-1">Latest entry no. <strong><?= (int)$verify['last_id'] ?></strong> &middot; hash <code class="text-break"><?= e($verify['last_hash']) ?></code></p>
+    <?php if ($anchors): ?>
+      <table class="audit-print-table ap-anchors">
+        <thead><tr><th>Backup</th><th>Entry no.</th><th>Hash written in the backup log</th></tr></thead>
+        <tbody><?php foreach ($anchors as $a): ?><tr><td class="ap-when"><?= e($a['at'] ?? '') ?></td><td><?= (int)($a['id'] ?? 0) ?></td><td class="ap-detail"><code><?= e($a['hash'] ?? '') ?></code></td></tr><?php endforeach; ?></tbody>
+      </table>
+    <?php endif; ?>
+  </section>
+
+  <h2 class="ap-section-title">Entries</h2>
 
   <table class="audit-print-table">
     <thead><tr><th>No.</th><th>When</th><th>User</th><th>Action</th><th>Details</th></tr></thead>

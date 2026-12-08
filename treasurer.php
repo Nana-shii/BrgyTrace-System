@@ -74,11 +74,25 @@ if ($view === 'confirm') {
     $printInfo = print_header_info($pdo);
 }
 
-$page_title = $view === 'report' ? 'Certificate receipts of the month' : ($isTreasurer ? 'Receipts to confirm' : 'Receipt checks');
-$page_sub = $isTreasurer ? 'Treasurer' : 'Treasurer · view only';
-$active = $view === 'report' ? 'treasurer_report' : 'treasurer';
+if ($isTreasurer) {
+    $page_title = $view === 'report' ? 'Certificate receipts of the month' : 'Receipts to confirm';
+    $page_sub = 'Treasurer';
+    $active = $view === 'report' ? 'treasurer_report' : 'treasurer';
+} else {
+    // Admin: one "Receipts" page, view only, with the two views as tabs.
+    $page_title = 'Receipts';
+    $page_sub = 'Records · view only';
+    $active = 'receipts';
+}
+if ($view === 'report') { $page_print = ['label' => 'Print list']; }
 include __DIR__ . '/includes/layout_top.php';
 ?>
+<?php if (!$isTreasurer): ?>
+<nav class="page-tabs no-print" aria-label="Receipt views">
+  <a href="treasurer.php"<?= $view === 'confirm' ? ' class="on" aria-current="page"' : '' ?>>Treasurer&rsquo;s checks</a>
+  <a href="treasurer.php?view=report"<?= $view === 'report' ? ' class="on" aria-current="page"' : '' ?>>Month list</a>
+</nav>
+<?php endif; ?>
 <?php if ($view === 'confirm'): ?>
 <?php if ($isTreasurer): ?>
 <p class="text-secondary mb-3">Compare each receipt with your stub, then Confirm or Flag it.<?= help_link('confirm-receipts', 'Confirming receipts') ?></p>
@@ -157,7 +171,6 @@ document.querySelectorAll('[data-flag-toggle]').forEach(btn => btn.addEventListe
     <input type="hidden" name="view" value="report">
     <div><label class="form-label small mb-1" for="month">Month</label><input class="form-control" id="month" type="month" name="month" value="<?= e($month) ?>" max="<?= date('Y-m') ?>"></div>
     <button class="btn btn-teal">Show</button>
-    <div class="ms-auto"><button type="button" class="btn btn-outline-teal" onclick="window.print()">Print list</button></div>
   </form>
 </div>
 
@@ -173,7 +186,7 @@ document.querySelectorAll('[data-flag-toggle]').forEach(btn => btn.addEventListe
     </p>
   </div>
   <div class="notice-actions">
-    <?php if ($tot['Pending'][0]): ?><a class="notice-action" href="treasurer.php?status=Pending">Check waiting</a><?php endif; ?>
+    <?php if ($tot['Pending'][0]): ?><a class="notice-action" href="treasurer.php?status=Pending"><?= $isTreasurer ? 'Check waiting' : 'View waiting' ?></a><?php endif; ?>
     <?php if ($tot['Flagged'][0]): ?><a class="notice-action" href="treasurer.php?status=Flagged">View flagged</a><?php endif; ?>
   </div>
 </div>

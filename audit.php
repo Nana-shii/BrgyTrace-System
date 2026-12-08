@@ -65,13 +65,13 @@ if ($anchorId > 0 && preg_match('/\A[0-9a-f]{64}\z/', $anchorHash)) {
 $anchors = array_slice(array_reverse(json_decode(app_setting($pdo, 'audit_anchors', '[]'), true) ?: []), 0, 7);
 
 $page_title = 'Audit log'; $page_sub = 'Admin'; $active = 'audit';
+$page_print = ['label' => 'Print log', 'form' => 'audit-print-form'];
 include __DIR__ . '/includes/layout_top.php';
 ?>
 <div class="card-box mb-3 audit-verify-card">
   <?php render_print_header($printInfo, 'OFFICIAL REPORT', 'AUDIT VERIFICATION REPORT', ['As of ' . date('F j, Y, g:i A')]); ?>
   <div class="d-flex justify-content-between flex-wrap gap-2 audit-verify-title">
     <h2 class="m-0">Audit verification report</h2>
-    <button class="btn btn-sm btn-outline-teal no-print" type="button" onclick="window.print()" title="Prints this verification report only. Use Print log below for the entries.">Print report</button>
   </div>
   <?php if (!$verify['broken']): ?>
     <p class="audit-status no-print"><span class="audit-tag audit-tag-ok">Hash chain intact</span>
@@ -153,11 +153,10 @@ include __DIR__ . '/includes/layout_top.php';
       <?= $action !== '' ? ' for “' . e($action) . '”' : '' ?>
       <?= $q !== '' ? ' matching “' . e($q) . '”' : '' ?>
     </div>
-    <form method="get" action="audit_print.php" target="_blank" class="no-print" data-confirm-builder="audit-print"
+    <form method="get" action="audit_print.php" target="_blank" class="no-print" id="audit-print-form" data-confirm-builder="audit-print"
           data-count="<?= (int)$printCount ?>" data-filtered="<?= $hasFilter ? '1' : '0' ?>" data-month-label="<?= e(date('F Y')) ?>">
       <?php foreach ($printQuery as $k => $v): ?><input type="hidden" name="<?= e($k) ?>" value="<?= e($v) ?>"><?php endforeach; ?>
       <input type="hidden" name="autoprint" value="1">
-      <button class="btn btn-sm btn-outline-teal" type="submit">Print log</button>
     </form>
   </div>
   <div class="table-responsive">

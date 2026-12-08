@@ -150,6 +150,8 @@ function icon($name) {
      'plus'    => '<path d="M12 5v14M5 12h14"/>',
      'addbox'  => '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>',
      'backup'  => '<path d="M7 18h10a4 4 0 0 0 .4-8A5.5 5.5 0 0 0 7 9a4.5 4.5 0 0 0 0 9z"/><path d="M12 16V10m-3 3 3-3 3 3"/>',
+     'receipt' => '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+     'print'   => '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
      'logout'  => '<path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/>',
     ];
     return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' . ($p[$name] ?? '') . '</svg>';

@@ -3366,3 +3366,12 @@ a.desk-flag-row:hover { background: #fff8ef; color: inherit; }
 /* My account: page title on the left like every other page */
 .account-page .page-head { justify-content: space-between; text-align: left; }
 .account-page .page-head > div { text-align: left; }
+
+/* One print button per report screen, beside the page title */
+.btn-print{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-weight:600}
+.btn-print svg{width:17px;height:17px;flex:none}
+/* View tabs (admin Receipts page) */
+.page-tabs{display:flex;gap:4px;margin:0 0 16px;border-bottom:1px solid #dde7e4}
+.page-tabs a{padding:9px 16px;margin-bottom:-1px;border-bottom:3px solid transparent;color:#52615e;font-weight:600;text-decoration:none}
+.page-tabs a:hover{color:var(--teal)}
+.page-tabs a.on{color:var(--teal);border-bottom-color:var(--teal)}
