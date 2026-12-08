@@ -62,7 +62,7 @@ $backupKeep = (int)app_setting($pdo, 'backup_keep_daily', '14');
 if ($backupKeep < 1 || $backupKeep > 90) { $backupKeep = 14; }
 $backupDrive = app_setting($pdo, 'backup_drive_folder', '');
 $backupCloud = app_setting($pdo, 'backup_cloud_account', '');
-$lastBackup = app_setting($pdo, 'backup_last_run', '');
+$lastBackup = local_backup_last_time($pdo);
 $cashTicketPrice = max(1, (int)app_setting($pdo, 'cash_ticket_price', '10'));
 $ticketStubSize = ticket_stub_size($pdo);
 $templateName = '';
@@ -605,7 +605,7 @@ $templatePlaceholders = certificate_template_placeholders();
 
 $page_title = 'Settings'; $page_sub = 'Admin'; $active = 'settings';
 include __DIR__ . '/includes/layout_top.php';
-$lastBackup = app_setting($pdo, 'backup_last_run', '');
+$lastBackup = local_backup_last_time($pdo);
 ?>
 <?php
   $signerRows = [];

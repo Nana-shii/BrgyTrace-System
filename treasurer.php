@@ -124,13 +124,13 @@ include __DIR__ . '/includes/layout_top.php';
             <?= csrf_field() ?><input type="hidden" name="payment_id" value="<?= (int)$p['id'] ?>">
             <div class="t-buttons">
               <?php if ($p['treasurer_status'] !== 'Confirmed'): ?><button class="btn btn-sm btn-teal" name="decision" value="Confirmed">Confirm</button><?php endif; ?>
-              <button type="button" class="btn btn-sm btn-outline-danger" data-flag-toggle><?= $p['treasurer_status'] === 'Flagged' ? 'Edit note' : 'Flag' ?></button>
+              <button type="button" class="btn btn-sm btn-outline-attn" data-flag-toggle><?= $p['treasurer_status'] === 'Flagged' ? 'Edit note' : 'Flag' ?></button>
             </div>
             <div class="t-flag-box" hidden>
               <input class="form-control form-control-sm" name="note" maxlength="255" placeholder="What is wrong? e.g. stub shows 0001301" value="<?= e($p['treasurer_note'] ?? '') ?>">
               <div class="t-buttons">
                 <button type="button" class="btn btn-sm btn-outline-teal" data-flag-toggle>Cancel</button>
-                <button class="btn btn-sm btn-danger" name="decision" value="Flagged">Save flag</button>
+                <button class="btn btn-sm btn-attn" name="decision" value="Flagged">Save flag</button>
               </div>
             </div>
           </form>

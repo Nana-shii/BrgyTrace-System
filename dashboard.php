@@ -91,7 +91,7 @@ if ($isAdmin) {
         ['label' => 'Login protection', 'ok' => $maxAttempts >= 3 && $lockMinutes >= 1, 'status' => 'Enabled'],
     ];
     // Things the admin should act on, shown only when there is a problem
-    $lastBackup = app_setting($pdo, 'backup_last_run', '');
+    $lastBackup = local_backup_last_time($pdo);
     $lastBackupTs = $lastBackup !== '' ? strtotime($lastBackup) : false;
     $backupAgeDays = $lastBackupTs ? (int)floor((time() - $lastBackupTs) / 86400) : null;
     $backupStale = $lastBackupTs === false || time() - $lastBackupTs > 36 * 3600;

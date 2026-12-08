@@ -3342,3 +3342,27 @@ a.desk-flag-row:hover { background: #fff8ef; color: inherit; }
 @media print { .desk-stats, .desk-attention { display: none !important; } }
 /* Logos placed in a Word template with {{left_logo}} / {{right_logo}} */
 .docx-settings-logo { display: inline-block; height: 1in; width: auto; max-width: 1.4in; vertical-align: middle; object-fit: contain; }
+
+/* ---------- One colour for "needs attention": orange (teal = normal work, red only for delete/disable) ---------- */
+:root { --attn: #e8740c; --attn-dark: #b4570a; --attn-text: #a14f00; --attn-soft: #fff1df; --attn-line: #f7d3a8; }
+.pill-red { background: var(--attn-soft); color: var(--attn-text); }
+.notice-danger { --nt: var(--attn); --nt-soft: var(--attn-soft); }
+.flash-danger { --ft: var(--attn); --ft-soft: var(--attn-soft); }
+.alert-danger { --bs-alert-color: var(--attn-text); --bs-alert-bg: var(--attn-soft); --bs-alert-border-color: var(--attn-line); color: var(--attn-text); background: var(--attn-soft); border-color: var(--attn-line); }
+.text-danger { color: var(--attn-dark) !important; }
+.t-note { color: var(--attn-text); }
+.admin-receipt-counts a.is-flagged strong { color: var(--attn-dark); }
+.notice-danger .notice-action { border-color: var(--attn); color: var(--attn-dark); }
+.btn-outline-attn { border: 1px solid var(--attn); color: var(--attn-dark); background: #fff; }
+.btn-outline-attn:hover, .btn-outline-attn:focus { background: var(--attn-soft); color: var(--attn-dark); border-color: var(--attn); }
+.btn-attn { border: 1px solid var(--attn); background: var(--attn); color: #fff; }
+.btn-attn:hover, .btn-attn:focus { background: var(--attn-dark); border-color: var(--attn-dark); color: #fff; }
+
+/* Summary cards on the treasurer pages: same look as the dashboards (text on the left) */
+.admin-overview-card { align-items: flex-start; text-align: left; padding: 14px 16px; }
+.admin-overview-card > span { font-size: 12px; font-weight: 600; color: #55656a; }
+.admin-overview-card strong { font-size: 24px; }
+.admin-overview-card small { font-size: 11.5px; }
+/* My account: page title on the left like every other page */
+.account-page .page-head { justify-content: space-between; text-align: left; }
+.account-page .page-head > div { text-align: left; }

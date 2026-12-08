@@ -315,6 +315,16 @@ function local_backup_keep_daily(PDO $pdo): int {
     return ($keep >= 1 && $keep <= 90) ? $keep : 14;
 }
 
+/** Time of the newest backup: the recorded run, or the newest backup file if that is later (for example after a restore). */
+function local_backup_last_time(PDO $pdo): string {
+    $recorded = app_setting($pdo, 'backup_last_run', '');
+    $recordedTs = $recorded !== '' ? (int)strtotime($recorded) : 0;
+    $files = local_backup_list();
+    $fileTs = $files ? (int)$files[0]['time'] : 0;
+    $latest = max($recordedTs, $fileTs);
+    return $latest > 0 ? date('Y-m-d H:i:s', $latest) : '';
+}
+
 function local_backup_list(): array {
     $directory = local_backup_directory();
     $files = [];

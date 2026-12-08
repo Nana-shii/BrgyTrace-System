@@ -33,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $files = local_backup_list();
 $newestBackup = $files[0]['name'] ?? '';
-$lastBackup = app_setting($pdo, 'backup_last_run', '');
+$lastBackup = local_backup_last_time($pdo);
 $time = app_setting($pdo, 'backup_time', '20:00');
 $driveSet = trim(app_setting($pdo, 'backup_drive_folder', '')) !== '';
 $driveStatus = app_setting($pdo, 'backup_drive_status', 'Not set up');
@@ -122,7 +122,7 @@ include __DIR__ . '/includes/layout_top.php';
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="restore">
                 <input type="hidden" name="file" value="<?= e($file['name']) ?>">
-                <?php if ($file['type'] === 'Encrypted'): ?><input class="form-control form-control-sm" type="password" name="passphrase" placeholder="Backup passphrase" autocomplete="off" required><?php endif; ?>
+                <?php if ($file['type'] === 'Encrypted'): ?><input class="form-control form-control-sm" type="password" name="passphrase" placeholder="Passphrase" aria-label="Backup passphrase" style="min-width:130px" autocomplete="off" required><?php endif; ?>
                 <input class="form-control form-control-sm" name="confirm_restore" placeholder="Type RESTORE" autocomplete="off" required>
                 <button class="btn btn-sm btn-outline-teal" type="submit">Restore</button>
               </form>
