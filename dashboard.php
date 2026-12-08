@@ -128,6 +128,13 @@ if ($isAdmin) {
     $toExport = (int)$pdo->query("SELECT COUNT(*) FROM residents WHERE source = 'BrgyTrace' AND exported_at IS NULL")->fetchColumn();
     $importDue = $lastImport === '' || strtotime($lastImport) < strtotime('-' . $syncDays . ' days');
 
+    // Work that is open right now (all days), for the summary cards
+    $openCounts = ['Waiting for receipt' => 0, 'Ready to print' => 0];
+    foreach ($pdo->query('SELECT status, COUNT(*) n FROM certificates WHERE status IN ("Waiting for receipt", "Ready to print") GROUP BY status') as $row) {
+        $openCounts[$row['status']] = (int)$row['n'];
+    }
+    $flaggedTotal = (int)$pdo->query('SELECT COUNT(*) FROM payments WHERE treasurer_status = "Flagged"')->fetchColumn();
+
     $circ = 2 * M_PI * 58;
     $dash = $total ? $circ * $cnt['issued'] / $total : 0;
 }
@@ -154,7 +161,7 @@ include __DIR__ . '/includes/layout_top.php';
         Settings
     </a>
 <?php else: ?>
-  <a class="tile" href="issue.php"><span class="b"><?= icon('plus') ?></span>New certificate request</a>
+  <a class="tile tile-primary" href="issue.php"><span class="b"><?= icon('plus') ?></span>New certificate request</a>
   <a class="tile" href="blotter_add.php"><span class="b"><?= icon('addbox') ?></span>New blotter entry</a>
   <a class="tile" href="residents.php"><span class="b"><?= icon('search') ?></span>Search resident</a>
 <?php endif; ?>
@@ -286,83 +293,108 @@ include __DIR__ . '/includes/layout_top.php';
   </div>
 </div>
 <?php else: ?>
-<?php if ($flagged): ?>
-  <div class="notice notice-danger" role="alert">
-    <?= notice_icon('danger') ?>
-    <div class="notice-body">
-      <p class="notice-title">The treasurer flagged <?= count($flagged) ?> receipt<?= count($flagged) === 1 ? '' : 's' ?></p>
-      <p class="notice-text">Check each one against the OR or cash-ticket stub and talk to the treasurer.</p>
-      <ul class="notice-list">
-        <?php foreach ($flagged as $p): ?>
-          <li><span><span class="nl-main"><?= e(payment_label($p)) ?></span> <span class="nl-sub">&middot; <?= e($p['first_name'] . ' ' . $p['last_name']) ?> &middot; <?= peso($p['amount']) ?></span></span><span class="nl-note"><?= e($p['treasurer_note'] ?? '') ?></span></li>
-        <?php endforeach; ?>
-      </ul>
-    </div>
-  </div>
-<?php endif; ?>
-<?php if ($importDue || $toExport): ?>
-  <div class="notice notice-info" role="status">
-    <?= notice_icon('info') ?>
-    <div class="notice-body">
-      <p class="notice-title">BIMS resident list</p>
-      <p class="notice-text">
-        Last import: <?= $lastImport !== '' ? e(date('M j, Y', strtotime($lastImport))) : 'never' ?> &middot;
-        last export: <?= $lastExport !== '' ? e(date('M j, Y', strtotime($lastExport))) : 'never' ?>.
-        <?php if ($importDue): ?> A re-import of the BIMS export is due (every <?= $syncDays ?> days).<?php endif; ?>
-        <?php if ($toExport): ?> <?= $toExport ?> resident<?= $toExport === 1 ? ' was' : 's were' ?> registered in BrgyTrace and not yet exported.<?php endif; ?>
-      </p>
-    </div>
-    <div class="notice-actions">
-      <?php if ($importDue): ?><a class="notice-action" href="residents_export.php">Import</a><?php endif; ?>
-      <?php if ($toExport): ?><a class="notice-action" href="residents_export.php">Export for BIMS</a><?php endif; ?>
-    </div>
-  </div>
-<?php endif; ?>
-<section class="dash-grid">
-  <div class="d-flex flex-column gap-3">
-    <div class="card-box">
-      <div class="d-flex justify-content-between"><h2>Today's queue</h2><a href="certificates.php" class="small fw-semibold">See all</a></div>
-      <table class="table-b">
-        <thead><tr><th>Resident</th><th>Certificate</th><th>Status</th></tr></thead>
-        <tbody>
-        <?php foreach ($queue as $c): ?>
-          <tr>
-            <td class="fw-semibold"><a href="<?= $c['status'] === 'Waiting for receipt' ? 'receipt.php' : 'template.php' ?>?id=<?= (int)$c['id'] ?>"><?= e($c['first_name'] . ' ' . $c['last_name']) ?></a></td>
-            <td><?= e($c['cert_type']) ?><?= $c['control_no'] ? '<br><span class="small text-secondary">' . e($c['control_no']) . '</span>' : '' ?></td>
-            <td><?= status_pill($c) ?></td>
-          </tr>
-        <?php endforeach; if (!$queue): ?>
-          <tr><td colspan="4" class="text-center text-secondary py-4">Nothing in the queue today.</td></tr>
-        <?php endif; ?>
-        </tbody>
-      </table>
-    </div>
+<div class="desk">
+<section class="desk-stats" aria-label="Work at a glance">
+  <a class="desk-stat" href="certificates.php?status=Waiting+for+receipt">
+    <span class="desk-stat-dot is-amber"></span><span class="desk-stat-label">Waiting for receipt</span>
+    <strong><?= $openCounts['Waiting for receipt'] ?></strong><small>Send to the treasurer</small>
+  </a>
+  <a class="desk-stat" href="certificates.php?status=Ready+to+print">
+    <span class="desk-stat-dot is-teal"></span><span class="desk-stat-label">Ready to print</span>
+    <strong><?= $openCounts['Ready to print'] ?></strong><small>Receipt recorded</small>
+  </a>
+  <a class="desk-stat" href="certificates.php?status=Issued">
+    <span class="desk-stat-dot is-green"></span><span class="desk-stat-label">Issued today</span>
+    <strong><?= $cnt['issued'] ?></strong><small>of <?= $total ?> requested today</small>
+  </a>
+  <a class="desk-stat <?= $flaggedTotal ? 'is-alert' : '' ?>" href="#desk-flagged">
+    <span class="desk-stat-dot is-red"></span><span class="desk-stat-label">Flagged receipts</span>
+    <strong><?= $flaggedTotal ?></strong><small><?= $flaggedTotal ? 'Check with the treasurer' : 'Nothing to check' ?></small>
+  </a>
+</section>
 
-    <div class="card-box">
-      <div class="d-flex justify-content-between"><h2>Certificates this week</h2><span class="small text-secondary">Issued per day</span></div>
-      <div class="chart">
-        <?php foreach ($week as $i => $n): ?>
-          <div class="<?= $i === $todayIdx ? 'today' : '' ?>"><?= $n ?><i style="height:<?= max(3, round($n / $max * 100)) ?>px"></i><span><?= $days[$i] ?></span></div>
-        <?php endforeach; ?>
-      </div>
+<?php if ($flagged || $importDue || $toExport): ?>
+<section class="desk-attention <?= ($flagged && ($importDue || $toExport)) ? '' : 'is-single' ?>">
+  <?php if ($flagged): ?>
+  <div class="desk-panel desk-panel-danger" id="desk-flagged" role="alert">
+    <div class="desk-panel-head">
+      <h2><?= notice_icon('danger') ?>Flagged by the treasurer</h2>
+      <span class="desk-count"><?= $flaggedTotal ?></span>
+    </div>
+    <p class="desk-panel-text">Check each receipt against the OR or cash-ticket stub, then talk to the treasurer.</p>
+    <ul class="desk-flag-list">
+      <?php foreach (array_slice($flagged, 0, 4) as $p): ?>
+        <li>
+          <div><strong><?= e(payment_label($p)) ?></strong><span><?= e($p['first_name'] . ' ' . $p['last_name']) ?> · <?= peso($p['amount']) ?></span></div>
+          <?php if (!empty($p['treasurer_note'])): ?><em title="Treasurer’s note">“<?= e($p['treasurer_note']) ?>”</em><?php endif; ?>
+        </li>
+      <?php endforeach; ?>
+    </ul>
+    <?php if ($flaggedTotal > 4): ?><p class="desk-more">and <?= $flaggedTotal - 4 ?> more</p><?php endif; ?>
+  </div>
+  <?php endif; ?>
+  <?php if ($importDue || $toExport): ?>
+  <div class="desk-panel" role="status">
+    <div class="desk-panel-head"><h2><?= notice_icon('info') ?>BIMS resident list</h2></div>
+    <dl class="desk-kv">
+      <div><dt>Last import</dt><dd><?= $lastImport !== '' ? e(date('M j, Y', strtotime($lastImport))) : 'Never' ?></dd></div>
+      <div><dt>Last export</dt><dd><?= $lastExport !== '' ? e(date('M j, Y', strtotime($lastExport))) : 'Never' ?></dd></div>
+      <div><dt>Not yet exported</dt><dd><?= $toExport ?> resident<?= $toExport === 1 ? '' : 's' ?></dd></div>
+    </dl>
+    <?php if ($importDue): ?><p class="desk-panel-text">A re-import of the BIMS export is due (every <?= $syncDays ?> days).</p><?php endif; ?>
+    <div class="desk-actions">
+      <?php if ($importDue): ?><a class="btn btn-sm btn-outline-teal" href="residents_export.php">Import</a><?php endif; ?>
+      <?php if ($toExport): ?><a class="btn btn-sm btn-teal" href="residents_export.php">Export for BIMS</a><?php endif; ?>
     </div>
   </div>
+  <?php endif; ?>
+</section>
+<?php endif; ?>
 
-  <div class="card-box">
-    <h2>Today's progress</h2>
+<section class="desk-grid">
+  <div class="desk-panel">
+    <div class="desk-panel-head"><h2>Today's queue</h2><a href="certificates.php">See all</a></div>
+    <table class="table-b desk-table">
+      <thead><tr><th>Resident</th><th>Certificate</th><th>Status</th></tr></thead>
+      <tbody>
+      <?php foreach ($queue as $c): ?>
+        <tr>
+          <td class="fw-semibold"><a href="<?= $c['status'] === 'Waiting for receipt' ? 'receipt.php' : 'template.php' ?>?id=<?= (int)$c['id'] ?>"><?= e($c['first_name'] . ' ' . $c['last_name']) ?></a></td>
+          <td><?= e($c['cert_type']) ?><?= $c['control_no'] ? '<br><span class="small text-secondary">' . e($c['control_no']) . '</span>' : '' ?></td>
+          <td><?= status_pill($c) ?></td>
+        </tr>
+      <?php endforeach; if (!$queue): ?>
+        <tr><td colspan="3" class="desk-empty">Nothing in the queue today. Press <strong>New certificate request</strong> to start.</td></tr>
+      <?php endif; ?>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="desk-panel desk-progress">
+    <div class="desk-panel-head"><h2>Today's progress</h2></div>
     <div class="ring" role="img" aria-label="<?= $cnt['issued'] ?> of <?= $total ?> issued today">
-      <svg viewBox="0 0 140 140" width="140" height="140">
-        <circle cx="70" cy="70" r="58" fill="none" stroke="#ece6d8" stroke-width="10"/>
-        <circle cx="70" cy="70" r="58" fill="none" stroke="#0f5a54" stroke-width="10" stroke-linecap="round"
-                stroke-dasharray="<?= round($dash, 1) ?> <?= round($circ, 1) ?>"/>
+      <svg viewBox="0 0 140 140" width="132" height="132">
+        <circle cx="70" cy="70" r="58" fill="none" stroke="#e7eeec" stroke-width="10"/>
+        <?php if ($cnt['issued'] > 0): ?><circle cx="70" cy="70" r="58" fill="none" stroke="#0f5a54" stroke-width="10" stroke-linecap="round"
+                stroke-dasharray="<?= round($dash, 1) ?> <?= round($circ, 1) ?>"/><?php endif; ?>
       </svg>
       <div class="mid"><b><?= $cnt['issued'] ?> of <?= $total ?></b><span>Issued today</span></div>
     </div>
-    <?php foreach ([['Waiting for receipt','waiting','#b8741a'],['Pending case','pending','#b23a2c'],['Issued','issued','#15803d']] as [$label,$k,$color]): ?>
-      <div class="bar-row"><span><?= $label ?></span><b><?= $cnt[$k] ?></b></div>
+    <?php foreach ([['Waiting for receipt','waiting','#c98a12'],['With a pending case','pending','#c0392b'],['Issued','issued','#0f5a54']] as [$label,$k,$color]): ?>
+      <div class="bar-row"><span><i class="desk-dot" style="background:<?= $color ?>"></i><?= $label ?></span><b><?= $cnt[$k] ?></b></div>
       <div class="bar-track"><i style="width:<?= $total ? round($cnt[$k] / $total * 100) : 0 ?>%;background:<?= $color ?>"></i></div>
     <?php endforeach; ?>
   </div>
+
+  <div class="desk-panel desk-week">
+    <div class="desk-panel-head"><h2>Certificates this week</h2><span>Issued per day</span></div>
+    <div class="chart">
+      <?php foreach ($week as $i => $n): ?>
+        <div class="<?= $i === $todayIdx ? 'today' : '' ?>"><?= $n ?><i style="height:<?= max(3, round($n / $max * 100)) ?>px"></i><span><?= $days[$i] ?></span></div>
+      <?php endforeach; ?>
+    </div>
+  </div>
 </section>
+</div>
 <?php endif; ?>
 <?php include __DIR__ . '/includes/layout_bottom.php'; ?>
