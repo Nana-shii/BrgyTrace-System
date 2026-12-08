@@ -155,5 +155,29 @@ window.BrgyConfirm = (() => {
   });
 })();
 </script>
+<script>
+// Numbers on the summary cards count up when the page opens (skipped when the computer asks to reduce motion).
+(() => {
+  if (!window.matchMedia || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const re = /^(₱?)([\d,]+)(\.\d+)?(\s*pcs)?$/;
+  document.querySelectorAll('.admin-overview-card strong, .admin-receipt-counts strong').forEach(el => {
+    const m = el.textContent.trim().match(re);
+    if (!m) return;
+    const target = parseFloat(m[2].replace(/,/g, '') + (m[3] || ''));
+    if (!(target > 0)) return;
+    const dec = m[3] ? m[3].length - 1 : 0;
+    const fmt = v => m[1] + v.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + (m[4] || '');
+    const final = el.textContent;
+    const start = performance.now(), dur = 700;
+    const step = now => {
+      const t = Math.min(1, (now - start) / dur), e = 1 - Math.pow(1 - t, 3);
+      el.textContent = t < 1 ? fmt(dec ? target * e : Math.round(target * e)) : final;
+      if (t < 1) requestAnimationFrame(step);
+    };
+    el.textContent = fmt(0);
+    requestAnimationFrame(step);
+  });
+})();
+</script>
 </body>
 </html>
