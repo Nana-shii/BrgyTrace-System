@@ -29,6 +29,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $roles = array_column($parties, 'role');
     if (!preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $date) || $sum === '') {
         $err = 'Fill in the date of incident and the summary.';
+    } elseif (!($inc = DateTime::createFromFormat('!Y-m-d', $date)) || $inc->format('Y-m-d') !== $date || $inc > new DateTime('today')) {
+        $err = 'The date of incident cannot be in the future.';
     } elseif (!in_array('Complainant', $roles, true) || !in_array('Respondent', $roles, true)) {
         $err = 'Enter at least one complainant and one respondent.';
     } elseif (!in_array($stage, BLOTTER_STAGES, true)) {
@@ -74,7 +76,7 @@ include __DIR__ . '/includes/layout_top.php';
 
   <h2>Case details</h2>
   <div class="row g-3 mb-3">
-    <div class="col-md-4"><label class="form-label">Date of incident</label><input class="form-control" type="date" name="incident_date" value="<?= e($_POST['incident_date'] ?? date('Y-m-d')) ?>" required></div>
+    <div class="col-md-4"><label class="form-label">Date of incident</label><input class="form-control" type="date" name="incident_date" value="<?= e($_POST['incident_date'] ?? date('Y-m-d')) ?>" max="<?= date('Y-m-d') ?>" required></div>
     <div class="col-md-4"><label class="form-label">Time of incident</label><input class="form-control" type="time" name="incident_time" value="<?= e($_POST['incident_time'] ?? date('H:i')) ?>"></div>
     <div class="col-md-4"><label class="form-label">Stage</label><select class="form-select" name="stage">
       <?php foreach (BLOTTER_STAGES as $s): ?><option value="<?= e($s) ?>" <?= ($_POST['stage'] ?? 'Filed') === $s ? 'selected' : '' ?>><?= e(blotter_stage_label($s)) ?></option><?php endforeach; ?></select>

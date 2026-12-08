@@ -98,15 +98,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pst = $pdo->prepare('SELECT * FROM payments WHERE id = ?');
             $pst->execute([$paymentId]);
             $payment = $pst->fetch();
-            $pdo->prepare(
+            $upd = $pdo->prepare(
                 'UPDATE certificates SET payment_id = ?, receipt_type = ?, receipt_no = ?, receipt_no_end = NULL, receipt_series = NULL, receipt_date = ?, status = "Ready to print"
                  WHERE id = ? AND status = "Waiting for receipt"'
-            )->execute([$paymentId, $payment['receipt_type'], $payment['no_text'], $payment['date_paid'], $id]);
+            );
+            $upd->execute([$paymentId, $payment['receipt_type'], $payment['no_text'], $payment['date_paid'], $id]);
+            if ($upd->rowCount() !== 1) {
+                // Another tab or user recorded the receipt for this certificate a moment ago.
+                throw new PDOException('Certificate already has a receipt.');
+            }
             $controlNo = cert_assign_control_no($pdo, $id);
             $pdo->commit();
         } catch (PDOException $ex) {
             $pdo->rollBack();
-            if ($ex->getCode() !== '23000') { throw $ex; }
+            if ((string)$ex->getCode() !== '23000' && $ex->getMessage() !== 'Certificate already has a receipt.') { throw $ex; }
             $err = 'That receipt was just recorded by someone else. Check the receipt and try again.';
         }
         if ($err === '') {

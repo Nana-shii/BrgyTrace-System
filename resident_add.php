@@ -14,6 +14,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     foreach ($v as $k => $_) { $v[$k] = trim($_POST[$k] ?? ''); }
     if ($v['last_name'] === '' || $v['first_name'] === '' || $v['birthdate'] === '' || $v['purok'] === '') {
         $err = 'Last name, first name, birthdate and purok are required.';
+    } elseif (!($bd = DateTime::createFromFormat('!Y-m-d', $v['birthdate'])) || $bd->format('Y-m-d') !== $v['birthdate'] || $bd > new DateTime('today') || (int)$bd->format('Y') < 1900) {
+        $err = 'Enter a real birthdate: not in the future and not before 1900.';
     } elseif (!in_array($v['sex'], ['Male','Female'], true) || !in_array($v['civil_status'], ['Single','Married','Widowed','Separated'], true)) {
         $err = 'Please choose a valid sex and civil status.';
     } else {
@@ -52,7 +54,7 @@ include __DIR__ . '/includes/layout_top.php';
     <div class="col-md-4"><label class="form-label">First name</label><input class="form-control" name="first_name" value="<?= e($v['first_name']) ?>" required></div>
     <div class="col-md-3"><label class="form-label">Middle name</label><input class="form-control" name="middle_name" value="<?= e($v['middle_name']) ?>"></div>
     <div class="col-md-1"><label class="form-label">Suffix</label><input class="form-control" name="suffix" value="<?= e($v['suffix']) ?>" placeholder="Jr."></div>
-    <div class="col-md-4"><label class="form-label">Birthdate</label><input class="form-control" type="date" name="birthdate" value="<?= e($v['birthdate']) ?>" required></div>
+    <div class="col-md-4"><label class="form-label">Birthdate</label><input class="form-control" type="date" name="birthdate" value="<?= e($v['birthdate']) ?>" min="1900-01-01" max="<?= date('Y-m-d') ?>" required></div>
     <div class="col-md-4"><label class="form-label">Sex</label>
       <select class="form-select" name="sex"><?php foreach (['Male','Female'] as $o): ?><option <?= $v['sex'] === $o ? 'selected' : '' ?>><?= $o ?></option><?php endforeach; ?></select></div>
     <div class="col-md-4"><label class="form-label">Civil status</label>

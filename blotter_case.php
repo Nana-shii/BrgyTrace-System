@@ -19,6 +19,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo->prepare('UPDATE blotters SET stage = ?, status = ? WHERE id = ?')->execute([$new, blotter_status_for_stage($new), $id]);
         audit($pdo, 'Blotter stage changed', $caseNo . ' · ' . $b['stage'] . ' → ' . $new);
         flash('Case updated.');
+    } elseif ($action === 'stage') {
+        flash('Choose a stage from the list.', 'warning');
     } elseif ($action === 'add_party') {
         $rid = (int)($_POST['resident_id'] ?? 0);
         $name = $rid && isset($residentsById[$rid]) ? full_name($residentsById[$rid]) : trim((string)($_POST['party_name'] ?? ''));
@@ -28,6 +30,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ->execute([$id, $role, isset($residentsById[$rid]) ? $rid : null, mb_substr($name, 0, 160)]);
             audit($pdo, 'Blotter party added', $caseNo . ' · ' . $role . ' · ' . $name);
             flash('Party added.');
+        } else {
+            flash('Choose a resident or type the name of the party.', 'warning');
         }
     } elseif ($action === 'link_party') {
         $pid = (int)($_POST['party_id'] ?? 0);
@@ -36,6 +40,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare('UPDATE blotter_parties SET resident_id = ? WHERE id = ? AND blotter_id = ?')->execute([$rid, $pid, $id]);
             audit($pdo, 'Blotter party linked', $caseNo . ' · party ' . $pid . ' → ' . full_name($residentsById[$rid]));
             flash('Party linked to the resident record.');
+        } else {
+            flash('Choose a resident from the list.', 'warning');
         }
     }
     redirect('blotter_case.php?id=' . $id);
