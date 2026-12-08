@@ -380,7 +380,7 @@ include __DIR__ . '/includes/layout_top.php';
       </svg>
       <div class="mid"><b><?= $cnt['issued'] ?> of <?= $total ?></b><span>Issued today</span></div>
     </div>
-    <?php foreach ([['Waiting for receipt','waiting','#c98a12'],['With a pending case','pending','#c0392b'],['Issued','issued','#0f5a54']] as [$label,$k,$color]): ?>
+    <?php foreach ([['Waiting for receipt','waiting','#f4a300'],['With a pending case','pending','#e8740c'],['Issued','issued','#0f5a54']] as [$label,$k,$color]): ?>
       <div class="bar-row"><span><i class="desk-dot" style="background:<?= $color ?>"></i><?= $label ?></span><b><?= $cnt[$k] ?></b></div>
       <div class="bar-track"><i style="width:<?= $total ? round($cnt[$k] / $total * 100) : 0 ?>%;background:<?= $color ?>"></i></div>
     <?php endforeach; ?>
