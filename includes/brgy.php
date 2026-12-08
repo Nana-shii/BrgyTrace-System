@@ -63,6 +63,36 @@ function cert_type_usage(PDO $pdo, string $type): int {
     return (int)$st->fetchColumn();
 }
 
+/**
+ * Choices for a certificate-type filter: the types offered in Settings, then (apart) any type
+ * no longer offered that still has certificates on record, so old records can still be found.
+ */
+function cert_type_filter_options(PDO $pdo): array {
+    $offered = array_keys(cert_enabled_types($pdo));
+    $old = [];
+    foreach ($pdo->query("SELECT DISTINCT cert_type FROM certificates WHERE cert_type <> '' ORDER BY cert_type") as $row) {
+        if (!in_array($row['cert_type'], $offered, true)) { $old[] = $row['cert_type']; }
+    }
+    return ['offered' => $offered, 'old' => $old];
+}
+
+/** <option> list for a certificate-type filter, with "All types" first. */
+function cert_type_filter_select_options(PDO $pdo, string $selected): string {
+    $o = cert_type_filter_options($pdo);
+    $html = '<option value="">All types</option>';
+    foreach ($o['offered'] as $t) {
+        $html .= '<option value="' . e($t) . '"' . ($selected === $t ? ' selected' : '') . '>' . e($t) . '</option>';
+    }
+    if ($o['old']) {
+        $html .= '<optgroup label="No longer offered">';
+        foreach ($o['old'] as $t) {
+            $html .= '<option value="' . e($t) . '"' . ($selected === $t ? ' selected' : '') . '>' . e($t) . '</option>';
+        }
+        $html .= '</optgroup>';
+    }
+    return $html;
+}
+
 /** Types that can be chosen when issuing, with their fee rows. */
 function cert_enabled_types(PDO $pdo): array {
     return array_filter(cert_fee_table($pdo), static fn(array $row): bool => $row['enabled']);

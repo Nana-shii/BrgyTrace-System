@@ -344,10 +344,7 @@ include __DIR__ . '/includes/layout_top.php';
   </div>
   <div class="f2"><label class="form-label" for="report-cert-type">Certificate type</label>
     <select class="form-select" id="report-cert-type" name="cert_type">
-      <option value="">All types</option>
-      <?php foreach (cert_type_names($pdo) as $type): ?>
-        <option value="<?= e($type) ?>" <?= $certTypeFilter === $type ? 'selected' : '' ?>><?= e($type) ?></option>
-      <?php endforeach; ?>
+      <?= cert_type_filter_select_options($pdo, $certTypeFilter) ?>
     </select></div>
   <div class="f2"><label class="form-label" for="report-receipt">Receipt type</label>
     <select class="form-select" id="report-receipt" name="receipt">

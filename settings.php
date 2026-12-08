@@ -421,8 +421,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $upload = $_FILES['template_file'] ?? null;
             if ($templateName === '' || strlen($templateName) > 100) {
                 $error = 'Enter a template name of 1–100 characters.';
-            } elseif (!isset(cert_fee_table($pdo)[$templateCertType])) {
-                $error = 'Choose a valid certificate type for this template.';
+            } elseif (!isset(cert_enabled_types($pdo)[$templateCertType])) {
+                $error = 'Choose a certificate type that is offered (see Certificate fees).';
             } elseif (!is_array($upload)) {
                 $error = 'Choose a Word .docx template file.';
             } else {
@@ -860,8 +860,8 @@ $lastBackup = local_backup_last_time($pdo);
         <div>
           <label class="form-label" for="template_cert_type">For which certificate?</label>
           <select class="form-select" id="template_cert_type" name="template_cert_type" required>
-            <?php foreach (cert_fee_table($pdo) as $type => $feeRow): ?>
-              <option value="<?= e($type) ?>" <?= $templateCertType === $type ? 'selected' : '' ?>><?= e($type) ?><?= $feeRow['enabled'] ? '' : ' (not offered)' ?></option>
+            <?php foreach (cert_enabled_types($pdo) as $type => $feeRow): ?>
+              <option value="<?= e($type) ?>" <?= $templateCertType === $type ? 'selected' : '' ?>><?= e($type) ?></option>
             <?php endforeach; ?>
           </select>
         </div>

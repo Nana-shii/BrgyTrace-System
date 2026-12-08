@@ -63,7 +63,7 @@ include __DIR__ . '/includes/layout_top.php';
         <h3>Fees and receipts</h3>
         <ul>
           <li>Copy each fee from the barangay&rsquo;s revenue ordinance and type the ordinance number.</li>
-          <li><b>Offered</b>: only certificates switched on can be requested.</li>
+          <li><b>Offered</b>: only certificates switched on appear in the lists: Issue certificate, the type filter in Certificates and Reports, and the template upload. A type switched off that already has certificates stays in the filters under <li><b>Offered</b>: only certificates switched on can be requested.</li>ldquo;No longer offered<li><b>Offered</b>: only certificates switched on can be requested.</li>rdquo;, so its old records can still be found.</li>
           <li><b>Fee with a pending case</b>: charged when the resident is a party in a pending blotter case.</li>
           <li><b>About good conduct</b>: for these certificates (such as a clearance), a pending case is flagged so the signing official decides whether to sign.</li>
           <li>The secretary sees the suggested fee and can waive it only by choosing a reason. Every waiver is written to the audit log.</li>

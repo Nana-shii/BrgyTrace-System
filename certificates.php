@@ -27,8 +27,7 @@ include __DIR__ . '/includes/layout_top.php';
 <div class="card-box">
   <form class="d-flex gap-2 mb-3 flex-wrap" method="get">
     <input class="form-control" style="flex:1;min-width:200px" name="q" value="<?= e($q) ?>" placeholder="Search by name, receipt number or control number">
-    <select class="form-select w-auto" name="type"><option value="">All types</option>
-      <?php foreach (cert_type_names($pdo) as $t): ?><option <?= $type === $t ? 'selected' : '' ?>><?= e($t) ?></option><?php endforeach; ?></select>
+    <select class="form-select w-auto" name="type"><?= cert_type_filter_select_options($pdo, (string)$type) ?></select>
     <select class="form-select w-auto" name="status"><option value="">All status</option>
       <?php foreach ($statuses as $s): ?><option <?= $status === $s ? 'selected' : '' ?>><?= e($s) ?></option><?php endforeach; ?></select>
     <button class="btn btn-teal px-4">Search</button>
