@@ -3316,4 +3316,27 @@ a.desk-flag-row:hover { background: #fff8ef; color: inherit; }
   .desk-queue, .desk-week, .desk-progress { grid-column: auto; }
 }
 @media (max-width: 600px) { .desk-panel-head { flex-wrap: wrap; } .desk-panel-head .desk-actions { width: 100%; } }
+/* admin overview (same card system as the certificate desk) */
+.desk-admin-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 1fr); gap: 16px; align-items: start; }
+.desk-admin-grid .desk-week { grid-column: 1 / -1; }
+.desk-side { display: grid; gap: 16px; }
+.desk-admin > .desk-panel-danger { border-top-color: #f4a300; }
+.desk-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.desk-chips a { padding: 5px 12px; border: 1px solid #e3eeec; border-radius: 999px; background: #f5f9f8; color: #3d4a48; font-size: 12.5px; text-decoration: none; }
+.desk-chips a b { color: #172a32; }
+.desk-chips a:hover { border-color: var(--teal-soft); }
+.desk-chips a.is-alert { border-color: #f7d3a8; background: #fff8ef; color: #a14f00; }
+.desk-chips a.is-alert b { color: #b4570a; }
+.desk-table td, .desk-table th { padding: 9px 10px; }
+.desk-note { color: #a14f00; max-width: 220px; overflow-wrap: anywhere; }
+.desk-badge { padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
+.desk-badge.is-good { background: #e3f1ee; color: var(--teal); }
+.desk-badge.is-alert { background: #fff1df; color: #b4570a; }
+.desk-checks { list-style: none; margin: 0; padding: 0; }
+.desk-checks li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid #eef2f1; font-size: 13px; }
+.desk-checks li:first-child { border-top: 0; }
+.desk-checks b { font-size: 12px; }
+.desk-checks b.is-good { color: var(--teal); }
+.desk-checks b.is-alert { color: #b4570a; }
+@media (max-width: 1100px) { .desk-admin-grid { grid-template-columns: 1fr; } }
 @media print { .desk-stats, .desk-attention { display: none !important; } }

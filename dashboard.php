@@ -90,6 +90,28 @@ if ($isAdmin) {
         ['label' => 'Active administrator', 'ok' => $activeAdmins > 0, 'status' => $activeAdmins > 0 ? 'Enabled' : 'Missing'],
         ['label' => 'Login protection', 'ok' => $maxAttempts >= 3 && $lockMinutes >= 1, 'status' => 'Enabled'],
     ];
+    // Things the admin should act on, shown only when there is a problem
+    $lastBackup = app_setting($pdo, 'backup_last_run', '');
+    $lastBackupTs = $lastBackup !== '' ? strtotime($lastBackup) : false;
+    $backupAgeDays = $lastBackupTs ? (int)floor((time() - $lastBackupTs) / 86400) : null;
+    $backupStale = $lastBackupTs === false || time() - $lastBackupTs > 36 * 3600;
+    $attention = [];
+    if ($backupStale) {
+        $attention[] = ['href' => 'backup.php', 'title' => $lastBackupTs ? 'Last backup was ' . $backupAgeDays . ' day' . ($backupAgeDays === 1 ? '' : 's') . ' ago' : 'No backup yet',
+                        'text' => 'Backups run every day. Press Backup now, then check that the backup drive is plugged in.'];
+    }
+    if ($failedSignInsToday > 0) {
+        $attention[] = ['href' => 'audit.php', 'title' => $failedSignInsToday . ' failed sign-in' . ($failedSignInsToday === 1 ? '' : 's') . ' today',
+                        'text' => 'Check the audit log for wrong passwords or locked accounts.'];
+    }
+    if ($receiptCounts['Flagged'] > 0) {
+        $attention[] = ['href' => 'treasurer.php?status=Flagged', 'title' => $receiptCounts['Flagged'] . ' receipt' . ($receiptCounts['Flagged'] === 1 ? '' : 's') . ' flagged by the treasurer',
+                        'text' => 'The secretary and the treasurer should check these against the OR or cash-ticket stub.'];
+    }
+    if ($activeAdmins === 0) {
+        $attention[] = ['href' => 'users.php', 'title' => 'No active administrator', 'text' => 'Enable an administrator account in Users and roles.'];
+    }
+
     $checksPassed = count(array_filter($systemChecks, static fn(array $check): bool => $check['ok']));
     $checksPercent = (int)round($checksPassed / count($systemChecks) * 100);
 } else {
@@ -145,7 +167,7 @@ include __DIR__ . '/includes/layout_top.php';
 ?>
 <section class="tiles">
   <?php if ($isAdmin): ?>
-    <a class="tile" href="backup.php">
+    <a class="tile tile-primary" href="backup.php">
         <span class="b"><?= icon('backup') ?></span>
         Backup
     </a>
@@ -167,129 +189,111 @@ include __DIR__ . '/includes/layout_top.php';
 </section>
 
 <?php if ($isAdmin): ?>
-<div class="admin-overview">
-  <section class="admin-overview-stats" aria-label="System statistics">
-    <?php
-      $lastBackup = app_setting($pdo, 'backup_last_run', '');
-      $lastBackupTimestamp = $lastBackup !== '' ? strtotime($lastBackup) : false;
-      $lastBackupValue = $lastBackupTimestamp !== false ? date('M j, Y', $lastBackupTimestamp) : 'Not yet run';
-      $lastBackupNote = $lastBackupTimestamp !== false ? 'Completed at ' . date('g:i A', $lastBackupTimestamp) : 'Not yet run';
-    ?>
-    <article class="admin-overview-card">
-      <span>Last backup</span>
-      <strong><?= e($lastBackupValue) ?></strong>
-      <small class="<?= $lastBackupTimestamp !== false ? 'is-good' : 'is-warning' ?>"><?= e($lastBackupNote) ?></small>
-    </article>
-    <article class="admin-overview-card">
-      <span>Active users</span>
-      <strong><?= number_format($activeUserCount) ?></strong>
-      <small>Across all roles</small>
-    </article>
-    <article class="admin-overview-card">
-      <span>Sign-ins today</span>
-      <strong><?= number_format($signInsToday) ?></strong>
-      <small>From the audit log</small>
-    </article>
-    <article class="admin-overview-card">
-      <span>Failed sign-ins today</span>
-      <strong><?= number_format($failedSignInsToday) ?></strong>
-      <small class="<?= $failedSignInsToday > 0 ? 'is-warning' : 'is-good' ?>"><?= $failedSignInsToday > 0 ? 'Review activity' : 'No failed sign-ins' ?></small>
-    </article>
-  </section>
-
-  <div class="admin-overview-columns">
-    <div class="admin-overview-primary">
-      <section class="admin-overview-panel" aria-labelledby="admin-receipts-title">
-        <div class="admin-overview-panel-heading">
-          <h2 id="admin-receipts-title">Treasurer’s receipt checks</h2>
-          <a href="treasurer.php?status=<?= $receiptCounts['Flagged'] ? 'Flagged' : 'all' ?>">Open receipt checks</a>
-        </div>
-        <div class="admin-receipt-counts">
-          <a href="treasurer.php?status=Pending"><strong><?= $receiptCounts['Pending'] ?></strong><span>Waiting for the treasurer</span></a>
-          <a href="treasurer.php?status=Flagged" class="<?= $receiptCounts['Flagged'] ? 'is-flagged' : '' ?>"><strong><?= $receiptCounts['Flagged'] ?></strong><span>Flagged</span></a>
-          <a href="treasurer.php?status=Confirmed"><strong><?= $receiptCounts['Confirmed'] ?></strong><span>Confirmed</span></a>
-        </div>
-        <div class="table-responsive">
-          <table class="table-b admin-overview-table">
-            <thead><tr><th>Receipt</th><th>Resident</th><th class="text-end">Amount</th><th>Treasurer’s check</th></tr></thead>
-            <tbody>
-            <?php foreach ($receiptChecks as $p): ?>
-              <tr>
-                <td><?= e(payment_label($p)) ?></td>
-                <td><?= e($p['first_name'] . ' ' . $p['last_name']) ?></td>
-                <td class="text-end"><?= peso($p['amount']) ?></td>
-                <td>
-                  <?= treasurer_status_pill($p['treasurer_status']) ?>
-                  <?php if ($p['treasurer_note']): ?><div class="t-note"><?= e($p['treasurer_note']) ?></div><?php endif; ?>
-                  <?php if ($p['confirmed_at']): ?><div class="small text-secondary"><?= e(trim(($p['confirmed_by_name'] ?? '') . ' · ' . date('M j, g:i A', strtotime($p['confirmed_at'])), ' ·')) ?></div><?php endif; ?>
-                </td>
-              </tr>
-            <?php endforeach; if (!$receiptChecks): ?>
-              <tr><td colspan="4" class="text-center text-secondary py-4">The treasurer has not confirmed or flagged any receipt yet.</td></tr>
-            <?php endif; ?>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section class="admin-overview-panel" aria-labelledby="admin-signins-title">
-        <div class="admin-overview-panel-heading">
-          <h2 id="admin-signins-title">Recent sign-ins</h2>
-          <a href="audit.php">Open the audit log</a>
-        </div>
-        <div class="table-responsive">
-          <table class="table-b admin-overview-table">
-            <thead><tr><th>Time</th><th>User</th><th>Result</th></tr></thead>
-            <tbody>
-            <?php foreach ($recentSignIns as $signIn): ?>
-              <tr>
-                <td><?= e(date('g:i A', strtotime($signIn['created_at']))) ?></td>
-                <td><?= e($signIn['actor']) ?></td>
-                <td><span class="admin-overview-status is-good">Success</span></td>
-              </tr>
-            <?php endforeach; if (!$recentSignIns): ?>
-              <tr><td colspan="3" class="text-center text-secondary py-4">No sign-in activity recorded.</td></tr>
-            <?php endif; ?>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section class="admin-overview-panel" aria-labelledby="admin-weekly-title">
-        <div class="admin-overview-panel-heading">
-          <h2 id="admin-weekly-title">Sign-ins this week</h2>
-          <span>Successful sign-ins per day</span>
-        </div>
-        <div class="admin-overview-chart" role="img" aria-label="Successful sign-ins per day this week">
-          <?php foreach ($weekDays as $day): ?>
-            <?php $barHeight = $day['sign_ins'] > 0 ? ($day['sign_ins'] / $maxSignIns * 100) : 0; ?>
-            <div class="admin-overview-chart-day <?= $day['date'] === date('Y-m-d') ? 'is-today' : '' ?>">
-              <span><?= $day['sign_ins'] ?></span>
-              <div><i style="height: <?= $barHeight ?>%"></i></div>
-              <small><?= e($day['label']) ?></small>
-            </div>
-          <?php endforeach; ?>
-        </div>
-      </section>
+<div class="desk desk-admin">
+<?php if ($attention): ?>
+  <section class="desk-panel desk-panel-danger" role="alert">
+    <div class="desk-panel-head">
+      <h2><?= notice_icon('danger') ?>Needs attention</h2>
+      <span class="desk-count"><?= count($attention) ?></span>
     </div>
+    <ul class="desk-flag-list">
+      <?php foreach ($attention as $item): ?>
+        <li><a class="desk-flag-row" href="<?= e($item['href']) ?>">
+          <div><strong><?= e($item['title']) ?></strong><span><?= e($item['text']) ?></span></div>
+          <i class="desk-chev" aria-hidden="true">›</i>
+        </a></li>
+      <?php endforeach; ?>
+    </ul>
+  </section>
+<?php endif; ?>
 
-    <aside class="admin-overview-panel admin-overview-checks" aria-labelledby="admin-checks-title">
-      <div class="admin-overview-panel-heading">
-        <h2 id="admin-checks-title">System checks</h2>
+<section class="desk-stats" aria-label="System at a glance">
+  <a class="desk-stat <?= $backupStale ? 'is-alert' : '' ?>" href="backup.php">
+    <span class="desk-stat-dot <?= $backupStale ? 'is-red' : 'is-green' ?>"></span><span class="desk-stat-label">Last backup</span>
+    <strong><?= $lastBackupTs ? e(date('M j', $lastBackupTs)) : 'None' ?></strong>
+    <small><?= $lastBackupTs ? ($backupAgeDays === 0 ? 'Today, ' . e(date('g:i A', $lastBackupTs)) : $backupAgeDays . ' day' . ($backupAgeDays === 1 ? '' : 's') . ' ago') : 'Run the first backup' ?></small>
+  </a>
+  <a class="desk-stat" href="users.php">
+    <span class="desk-stat-dot is-teal"></span><span class="desk-stat-label">Active users</span>
+    <strong><?= number_format($activeUserCount) ?></strong><small><?= number_format($signInsToday) ?> sign-in<?= $signInsToday === 1 ? '' : 's' ?> today</small>
+  </a>
+  <a class="desk-stat" href="treasurer.php?status=Pending">
+    <span class="desk-stat-dot is-grey"></span><span class="desk-stat-label">Receipts to check</span>
+    <strong><?= $receiptCounts['Pending'] ?></strong><small>Waiting for the treasurer</small>
+  </a>
+  <a class="desk-stat <?= $failedSignInsToday > 0 ? 'is-alert' : '' ?>" href="audit.php">
+    <span class="desk-stat-dot <?= $failedSignInsToday > 0 ? 'is-red' : 'is-green' ?>"></span><span class="desk-stat-label">Failed sign-ins today</span>
+    <strong><?= number_format($failedSignInsToday) ?></strong><small><?= $failedSignInsToday > 0 ? 'Review the audit log' : 'None today' ?></small>
+  </a>
+</section>
+
+<section class="desk-admin-grid">
+  <div class="desk-side">
+  <div class="desk-panel">
+    <div class="desk-panel-head">
+      <h2>Treasurer’s receipt checks</h2>
+      <a href="treasurer.php?status=<?= $receiptCounts['Flagged'] ? 'Flagged' : 'all' ?>">Open receipt checks</a>
+    </div>
+    <div class="desk-chips">
+      <a href="treasurer.php?status=Pending"><b><?= $receiptCounts['Pending'] ?></b> waiting</a>
+      <a href="treasurer.php?status=Flagged" class="<?= $receiptCounts['Flagged'] ? 'is-alert' : '' ?>"><b><?= $receiptCounts['Flagged'] ?></b> flagged</a>
+      <a href="treasurer.php?status=Confirmed"><b><?= $receiptCounts['Confirmed'] ?></b> confirmed</a>
+    </div>
+    <div class="table-responsive">
+      <table class="table-b desk-table">
+        <thead><tr><th>Receipt</th><th>Resident</th><th class="text-end">Amount</th><th>Check</th><th>Treasurer’s note</th><th>When</th></tr></thead>
+        <tbody>
+        <?php foreach ($receiptChecks as $p): ?>
+          <tr>
+            <td class="fw-semibold"><?= e(payment_label($p)) ?></td>
+            <td class="text-nowrap"><?= e($p['first_name'] . ' ' . $p['last_name']) ?></td>
+            <td class="text-end text-nowrap"><?= peso($p['amount']) ?></td>
+            <td><?= treasurer_status_pill($p['treasurer_status']) ?></td>
+            <td class="desk-note"><?= $p['treasurer_note'] ? e($p['treasurer_note']) : '<span class="text-secondary">—</span>' ?></td>
+            <td class="text-secondary text-nowrap"><?= $p['confirmed_at'] ? e(date('M j, g:i A', strtotime($p['confirmed_at']))) : '—' ?></td>
+          </tr>
+        <?php endforeach; if (!$receiptChecks): ?>
+          <tr><td colspan="6" class="desk-empty">The treasurer has not confirmed or flagged any receipt yet.</td></tr>
+        <?php endif; ?>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="desk-panel">
+    <div class="desk-panel-head"><h2>Sign-ins this week</h2><span>Successful sign-ins per day</span></div>
+    <div class="chart">
+      <?php foreach ($weekDays as $day): ?>
+        <div class="<?= $day['date'] === date('Y-m-d') ? 'today' : '' ?>"><?= $day['sign_ins'] ?><i style="height:<?= max(3, round($day['sign_ins'] / $maxSignIns * 100)) ?>px"></i><span><?= e($day['label']) ?></span></div>
+      <?php endforeach; ?>
+    </div>
+  </div>
+  </div>
+
+  <div class="desk-side">
+    <div class="desk-panel">
+      <div class="desk-panel-head">
+        <h2>System checks</h2>
+        <span class="desk-badge <?= $checksPassed === count($systemChecks) ? 'is-good' : 'is-alert' ?>"><?= $checksPassed === count($systemChecks) ? 'All OK' : ($checksPassed . ' of ' . count($systemChecks) . ' OK') ?></span>
       </div>
-      <div class="admin-overview-ring" style="--checks-progress: <?= $checksPercent ?>%">
-        <div><strong><?= $checksPassed ?> of <?= count($systemChecks) ?></strong><span>checks OK</span></div>
-      </div>
-      <ul>
+      <ul class="desk-checks">
         <?php foreach ($systemChecks as $check): ?>
-          <li>
-            <span><?= e($check['label']) ?></span>
-            <span class="admin-overview-status <?= $check['ok'] ? 'is-good' : 'is-warning' ?>"><?= e($check['status']) ?></span>
-          </li>
+          <li><span><?= e($check['label']) ?></span><b class="<?= $check['ok'] ? 'is-good' : 'is-alert' ?>"><?= e($check['status']) ?></b></li>
         <?php endforeach; ?>
       </ul>
-    </aside>
+    </div>
+    <div class="desk-panel">
+      <div class="desk-panel-head"><h2>Recent sign-ins</h2><a href="audit.php">Audit log</a></div>
+      <ul class="desk-checks">
+        <?php foreach ($recentSignIns as $signIn): ?>
+          <li><span><?= e($signIn['actor']) ?></span><b class="text-secondary fw-normal"><?= e(date('M j, g:i A', strtotime($signIn['created_at']))) ?></b></li>
+        <?php endforeach; if (!$recentSignIns): ?>
+          <li><span class="text-secondary">No sign-in recorded yet.</span></li>
+        <?php endif; ?>
+      </ul>
+    </div>
   </div>
+
+</section>
 </div>
 <?php else: ?>
 <div class="desk">
