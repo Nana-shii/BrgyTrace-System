@@ -179,5 +179,26 @@ window.BrgyConfirm = (() => {
   });
 })();
 </script>
+<script>
+// Fade the page out when moving to another BrgyTrace page (normal left clicks on plain links only).
+(() => {
+  if (!window.matchMedia || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const content = document.querySelector('.content');
+  if (!content) return;
+  document.addEventListener('click', ev => {
+    const a = ev.target.closest('a[href]');
+    if (!a || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    if (a.target || a.hasAttribute('download') || a.getAttribute('href').startsWith('#')) return;
+    const url = new URL(a.href, location.href);
+    if (url.origin !== location.origin || !/\.php$/.test(url.pathname) || /logout|export|download|backup_cron/.test(url.pathname) || /download|export|print/.test(url.search)) return;
+    if (url.pathname === location.pathname && url.search === location.search) return;
+    ev.preventDefault();
+    content.classList.add('bt-leaving');
+    setTimeout(() => { location.href = a.href; }, 150);
+    setTimeout(() => content.classList.remove('bt-leaving'), 3000);   // in case the link did not leave the page
+  });
+  window.addEventListener('pageshow', () => content.classList.remove('bt-leaving'));
+})();
+</script>
 </body>
 </html>
