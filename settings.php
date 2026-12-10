@@ -111,6 +111,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $error = 'Enter both the name and the position of each signing official, or remove the row.';
                     break;
                 }
+                if (signer_not_allowed($signerName, $signerPosition, $barangay['secretary'], $barangay['treasurer'])) {
+                    $error = 'The secretary and the treasurer cannot sign certificates. Remove ' . $signerName . ' from the signing officials.';
+                    break;
+                }
                 $signerDays = implode(',', duty_days_parse((string)($dayRows[$i] ?? '')));
                 $signerLines[] = mb_substr($signerName, 0, 100) . ' | ' . mb_substr($signerPosition, 0, 100)
                     . ($signerDays !== '' ? ' | ' . $signerDays : '');
@@ -729,7 +733,7 @@ $lastBackup = local_backup_last_time($pdo);
           <?= $dayPicker($captainDays, 'Punong Barangay is officer of the day on') ?>
         </div>
         <span class="form-label d-block">Other officials who may sign certificates <span class="fw-normal text-secondary">(optional)</span></span>
-        <p class="small text-secondary mb-2">Tick the days each official is officer of the day. When printing, BrgyTrace suggests today's officer, or the Punong Barangay when the person has a pending case. A certificate signed by anyone else carries “BY AUTHORITY OF THE PUNONG BARANGAY”.</p>
+        <p class="small text-secondary mb-2">Tick the days each official is officer of the day. When printing, BrgyTrace suggests today's officer, or the Punong Barangay when the person has a pending case. A certificate signed by anyone else carries “BY AUTHORITY OF THE PUNONG BARANGAY”. The secretary and the treasurer cannot sign.</p>
         <div id="signer-rows">
           <?php foreach ($signerRows as $row): ?>
             <div class="signer-row">

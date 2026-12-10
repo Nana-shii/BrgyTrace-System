@@ -379,6 +379,17 @@ function duty_days_parse(string $text): array {
 }
 
 /** Officials who may sign: the Punong Barangay first, then the rows set in Settings ("Name | Position | Mon,Tue"). */
+/** The secretary and the treasurer may not sign certificates (confirmed with the barangay). */
+function signer_not_allowed(string $name, string $position, string $secretary = '', string $treasurer = ''): bool {
+    if (preg_match('/secretary|treasurer|kalihim|ingat-?yaman/i', $position)) { return true; }
+    $n = mb_strtolower(preg_replace('/\s+/', ' ', trim($name)));
+    foreach ([$secretary, $treasurer] as $staff) {
+        $staff = mb_strtolower(preg_replace('/\s+/', ' ', trim($staff)));
+        if ($n !== '' && $staff !== '' && $n === $staff) { return true; }
+    }
+    return false;
+}
+
 function signing_officials(PDO $pdo): array {
     $list = [];
     $captain = trim(app_setting($pdo, 'barangay_punong_barangay', ''));
@@ -388,7 +399,8 @@ function signing_officials(PDO $pdo): array {
     }
     foreach (preg_split('/\R/', app_setting($pdo, 'signing_officials', '')) as $line) {
         $parts = array_map('trim', explode('|', $line, 3));
-        if ($parts[0] !== '') {
+        if ($parts[0] !== '' && !signer_not_allowed($parts[0], $parts[1] ?? '',
+                app_setting($pdo, 'barangay_secretary', ''), app_setting($pdo, 'barangay_treasurer', ''))) {
             $list[] = ['name' => mb_substr($parts[0], 0, 100), 'position' => mb_substr($parts[1] ?? 'Barangay Kagawad', 0, 100),
                 'days' => duty_days_parse($parts[2] ?? '')];
         }

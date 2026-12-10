@@ -55,7 +55,7 @@ include __DIR__ . '/includes/layout_top.php';
           <li><b>Province, municipality and barangay</b> print in the header of reports and certificates. Choose the municipality first; the barangay list is available for Sulop.</li>
           <li><b>Punong Barangay</b> is required. The name prints under &ldquo;Noted by&rdquo; on every report.</li>
           <li><b>Secretary and treasurer</b> fill the <code>{{barangay_secretary}}</code> and <code>{{barangay_treasurer}}</code> placeholders.</li>
-          <li><b>Other officials who may sign</b>: press <b>+ Add an official</b> and type the name and position, for example Juan Dela Cruz, Barangay Kagawad. Press &times; to remove one. When printing, the secretary chooses the Punong Barangay or one of these.</li>
+          <li><b>Other officials who may sign</b>: press <b>+ Add an official</b> and type the name and position, for example Juan Dela Cruz, Barangay Kagawad. Press &times; to remove one. When printing, the secretary chooses the Punong Barangay or one of these. The secretary and the treasurer cannot be added: they do not sign certificates.</li>
           <li><b>Logos</b>: the left logo (municipality) and right logo (barangay) print at the top of reports; the right logo also prints on certificates. PNG, JPEG or WebP, up to 2 MB each. A preview shows before you save. If a Word template has its own logos, the template is used.</li>
         </ul>
       </article>
