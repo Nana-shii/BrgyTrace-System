@@ -1,13 +1,14 @@
 <?php
 // ---- Database (XAMPP defaults) ----
-// DB_USER is the account the application uses every day. After the first run you can
-// switch it to the least-privilege account created by sql/app_user.sql.
+// DB_USER is the least-privilege account the application uses every day (sql/app_user.sql): it can read and write
+// records but cannot change tables, and can only add to the audit log. If the account does not exist yet, BrgyTrace
+// creates it on first run with the admin account below, using DB_PASS. Change DB_PASS at installation (README.md).
 const DB_HOST = 'localhost';
 const DB_NAME = 'brgytrace_legacy';
-const DB_USER = 'root';
-const DB_PASS = '';
+const DB_USER = 'brgytrace_app';
+const DB_PASS = 'BrgyTrace-App-ChangeMe';
 // Account used only for schema upgrades, audit-log triggers and restoring backups.
-// With XAMPP defaults this is root. Keep it different from DB_USER once sql/app_user.sql is applied.
+// With XAMPP defaults this is root with no password.
 const DB_ADMIN_USER = 'root';
 const DB_ADMIN_PASS = '';
 

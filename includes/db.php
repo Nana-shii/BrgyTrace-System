@@ -20,6 +20,33 @@ function db_admin_pdo(): PDO {
     return $admin;
 }
 
+/**
+ * Creates the least-privilege application account (same grants as sql/app_user.sql) with the admin account.
+ * Records can be read and written; the audit log only read and added to; no table can be changed or dropped.
+ */
+function db_ensure_app_user(PDO $admin): void {
+    if (DB_USER === DB_ADMIN_USER) { return; }
+    $user = $admin->quote(DB_USER) . '@' . $admin->quote('localhost');
+    $admin->exec('CREATE USER IF NOT EXISTS ' . $user . ' IDENTIFIED BY ' . $admin->quote(DB_PASS));
+    $admin->exec('ALTER USER ' . $user . ' IDENTIFIED BY ' . $admin->quote(DB_PASS));
+    $db = '`' . str_replace('`', '``', DB_NAME) . '`';
+    $grants = [
+        'SELECT, INSERT, UPDATE'         => ['users', 'payments', 'certificates'],
+        'SELECT, INSERT, UPDATE, DELETE' => ['app_settings', 'residents', 'blotters', 'blotter_parties', 'certificate_templates'],
+        'SELECT, INSERT'                 => ['certificate_prints', 'audit_log'],
+    ];
+    foreach ($grants as $rights => $tables) {
+        foreach ($tables as $table) {
+            try {
+                $admin->exec("GRANT $rights ON $db.`$table` TO $user");
+            } catch (PDOException $ex) {
+                if ((int)($ex->errorInfo[1] ?? 0) !== 1146) { throw $ex; }   // table not created yet: granted after the upgrade
+            }
+        }
+    }
+    $admin->exec("GRANT SHOW VIEW, LOCK TABLES ON $db.* TO $user");
+}
+
 function db_schema_version(PDO $pdo): int {
     try {
         $st = $pdo->query("SELECT setting_value FROM app_settings WHERE setting_key = 'schema_version'");
@@ -324,9 +351,18 @@ function db_migrate(PDO $db): void {
 }
 
 try {
-    $pdo = db_connect(DB_USER, DB_PASS);
+    try {
+        $pdo = db_connect(DB_USER, DB_PASS);
+    } catch (PDOException $ex) {
+        // First run: the application account does not exist yet (or its password was changed in config.php).
+        if ((int)($ex->errorInfo[1] ?? 0) !== 1045 || DB_USER === DB_ADMIN_USER) { throw $ex; }
+        db_ensure_app_user(db_admin_pdo());
+        $pdo = db_connect(DB_USER, DB_PASS);
+    }
     if (db_schema_version($pdo) < BRGYTRACE_SCHEMA_VERSION) {
-        db_migrate(db_admin_pdo());
+        $admin = db_admin_pdo();
+        db_migrate($admin);
+        db_ensure_app_user($admin);   // grants for tables added by the upgrade
     }
 } catch (PDOException $ex) {
     exit('Cannot connect to or initialize the database. Check MySQL and database permissions. (' . htmlspecialchars($ex->getMessage()) . ')');
