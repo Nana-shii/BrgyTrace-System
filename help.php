@@ -224,7 +224,7 @@ include __DIR__ . '/includes/layout_top.php';
     <div class="help-guide-grid">
       <article class="card-box help-step-card" id="issue">
         <h3><span class="help-step-number">1</span>Request, blotter check and fee</h3>
-        <p>Search for the resident and select the record; add the resident first if not listed. Choose the certificate type and enter the purpose. BrgyTrace checks every party of every open case. If a party written by name only looks like the resident, answer <b>Same person</b> or <b>Not the same person</b>. The fee comes from the fee table; to waive it, tick Waive and choose a reason such as first-time jobseeker (RA 11261). Every waiver is written to the audit log.</p>
+        <p>Search for the resident and select the record; add the resident first if not listed. Choose the certificate type and enter the purpose. BrgyTrace checks every party of every open case. If a party written by name only looks like the resident, answer <b>Same person</b> or <b>Not the same person</b>. The answer counts for this request only; every later request asks again. Only a party linked to the resident record on the case page is found directly. The fee comes from the fee table; to waive it, tick Waive and choose a reason such as first-time jobseeker (RA 11261). Every waiver is written to the audit log.</p>
         <a href="issue.php">Start a certificate request &rarr;</a>
       </article>
       <article class="card-box help-step-card" id="receipt">

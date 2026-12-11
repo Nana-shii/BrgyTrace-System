@@ -2,7 +2,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/treasury.php';
 
-const BRGYTRACE_SCHEMA_VERSION = 9;
+const BRGYTRACE_SCHEMA_VERSION = 10;
 
 function db_connect(string $user, string $pass): PDO {
     return new PDO('mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4', $user, $pass, [
@@ -81,6 +81,30 @@ function db_audit_insert(PDO $pdo, ?int $userId, string $action, string $detail)
             ->execute([$userId, $row['action'], $row['detail'], $row['created_at'], $prev, audit_row_hash($prev, $row)]);
     } finally {
         $pdo->query("SELECT RELEASE_LOCK('brgytrace_audit')");
+    }
+}
+
+/** Unlinks case parties whose only link came from a confirmed near-name match on a certificate request. */
+function db_unlink_confirmed_parties(PDO $db): void {
+    $rows = $db->query("SELECT detail FROM audit_log WHERE action = 'Blotter match confirmed'")->fetchAll(PDO::FETCH_COLUMN);
+    $find = $db->prepare('SELECT id FROM blotter_parties WHERE blotter_id = ? AND party_name = ? AND resident_id IS NOT NULL');
+    $linkedOnPage = $db->prepare("SELECT COUNT(*) FROM audit_log WHERE action = 'Blotter party linked' AND detail LIKE ?");
+    $unlink = $db->prepare('UPDATE blotter_parties SET resident_id = NULL WHERE id = ?');
+    foreach ($rows as $detail) {
+        if (!preg_match('/ is "(.*)" in BL-0*(\d+)$/u', (string)$detail, $m)) {
+            continue;
+        }
+        $caseNo = 'BL-' . str_pad($m[2], 4, '0', STR_PAD_LEFT);
+        $find->execute([(int)$m[2], $m[1]]);
+        foreach ($find->fetchAll(PDO::FETCH_COLUMN) as $partyId) {
+            $linkedOnPage->execute(['%' . $caseNo . ' · party ' . (int)$partyId . ' →%']);
+            if ((int)$linkedOnPage->fetchColumn() > 0) {
+                continue;
+            }
+            $unlink->execute([(int)$partyId]);
+            db_audit_insert($db, null, 'Blotter party unlinked',
+                $caseNo . ' · "' . $m[1] . '" was linked only by a confirmed match; it is asked about again on each request');
+        }
     }
 }
 
@@ -419,6 +443,9 @@ function db_migrate(PDO $db): void {
     $db->exec("DELETE FROM app_settings WHERE setting_key = 'app_grants_version'");
     // v9: certificates carry no QR code (verified by control number, saved record and REPRINT mark).
     $db->exec("DELETE FROM app_settings WHERE setting_key = 'certificate_qr'");
+    // v10: a confirmed near-name match no longer links the case party. Undo links made only by a confirmation
+    // (not by "Link" on the case page), so those parties are asked about again on every request.
+    db_unlink_confirmed_parties($db);
 
     $db->prepare("INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version', ?, NOW())
                   ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = VALUES(updated_at)")

@@ -121,11 +121,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $userId = (int)current_user()['id'];
 
         $pdo->beginTransaction();
-        // A confirmed match links the case party to the resident, so the next check finds it directly.
-        foreach ($confirmed as $party) {
-            $pdo->prepare('UPDATE blotter_parties SET resident_id = ? WHERE id = ? AND resident_id IS NULL')
-                ->execute([$selectedResidentId, (int)$party['party_id']]);
-        }
+        // A confirmed match counts for this request only. The case party stays written by name, so every later
+        // request asks again; only linking the party on the case page makes the check find it directly.
         $draftId = (int)filter_var($_POST['draft_id'] ?? 0, FILTER_VALIDATE_INT);
         $status = $fee > 0 ? 'Waiting for receipt' : 'Ready to print';
         if ($draftId > 0) {
