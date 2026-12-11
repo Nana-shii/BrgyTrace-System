@@ -143,7 +143,8 @@ function or_norm(?string $s): ?string {
  * or null. Any recorded OR counts, whether or not its certificate is printed.
  */
 function or_used_by(PDO $pdo, string $orNorm, ?int $orInt): ?string {
-    $st = $pdo->prepare("SELECT p.id, c.id AS cert_id, c.control_no FROM payments p LEFT JOIN certificates c ON c.payment_id = p.id
+    $st = $pdo->prepare("SELECT p.id, p.date_paid, c.id AS cert_id, c.control_no, r.first_name, r.middle_name, r.last_name, r.suffix
+                         FROM payments p LEFT JOIN certificates c ON c.payment_id = p.id LEFT JOIN residents r ON r.id = p.resident_id
                          WHERE p.receipt_type = 'OR' AND (p.or_number_norm = ? OR (p.or_number_norm IS NULL AND p.no_start = ?))
                          ORDER BY p.id LIMIT 1");
     $st->execute([$orNorm, $orInt ?? -1]);
@@ -151,14 +152,13 @@ function or_used_by(PDO $pdo, string $orNorm, ?int $orInt): ?string {
     if (!$r) {
         return null;
     }
-    if ($r['control_no']) {
-        return $r['control_no'];
-    }
-    return $r['cert_id'] ? 'BT-' . str_pad((string)$r['cert_id'], 4, '0', STR_PAD_LEFT) : 'another payment';
+    $cert = $r['control_no'] ?: ($r['cert_id'] ? 'BT-' . str_pad((string)$r['cert_id'], 4, '0', STR_PAD_LEFT) : 'another payment');
+    $who = $r['last_name'] !== null ? full_name($r) . ', ' : '';
+    return $cert . ' (' . $who . date('M j, Y', strtotime((string)$r['date_paid'])) . ')';
 }
 
 function or_used_message(string $orNo, string $usedFor): string {
-    return 'OR ' . $orNo . ' was already used for certificate ' . $usedFor . '. Each certificate needs its own OR. Check the OR and enter the number again.';
+    return 'OR ' . $orNo . ' was already used for certificate ' . $usedFor . '. Check the receipt from the treasurer.';
 }
 
 function serial_int(?string $s): ?int {

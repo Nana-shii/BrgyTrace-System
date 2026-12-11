@@ -39,7 +39,8 @@ function receipt_valid_date(string $d): bool {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $receiptType = ($_POST['receipt_type'] ?? 'OR') === 'Cash ticket' ? 'Cash ticket' : 'OR';
-    $orNo = trim((string)preg_replace('/\s+/', ' ', (string)($_POST['or_no'] ?? '')));
+    // Spaces of any kind (also a non-breaking space pasted from a document) count as one space; ends are trimmed.
+    $orNo = trim((string)preg_replace('/[\s\x{00A0}\x{2007}\x{202F}]+/u', ' ', (string)($_POST['or_no'] ?? '')));
     $stub = trim((string)($_POST['stub'] ?? ''));
     $pieceFrom = trim((string)($_POST['piece_from'] ?? ''));
     $datePaid = trim((string)($_POST['date_paid'] ?? ''));
@@ -161,7 +162,7 @@ include __DIR__ . '/includes/layout_top.php';
   </div>
   <div class="row g-3 mb-3" id="or-fields">
     <div class="col-sm-6"><label class="form-label" for="or-no">OR number</label>
-      <input class="form-control<?= $orUsed ? ' is-invalid' : '' ?>" id="or-no" name="or_no" maxlength="25" value="<?= e($orNo) ?>" placeholder="2026 26512" inputmode="numeric" pattern="[0-9][0-9 \-]*" title="Numbers only; spaces and dashes are allowed"></div>
+      <input class="form-control<?= $orUsed ? ' is-invalid' : '' ?>" id="or-no" name="or_no" maxlength="25" value="<?= e($orNo) ?>" placeholder="2026 26512" inputmode="numeric" title="Numbers only; spaces and dashes are allowed"></div>
     <div class="col-sm-6"><span class="form-label d-block">Amount</span>
       <div class="form-control fw-bold" style="background:#e3efea"><?= peso($fee) ?></div></div>
   </div>
@@ -245,7 +246,19 @@ include __DIR__ . '/includes/layout_top.php';
   }
   form.querySelectorAll('input[type="radio"]').forEach(r => r.addEventListener('change', update));
   [stub, piece].forEach(i => i.addEventListener('input', update));
-  orNo.addEventListener('input', () => { const d = orNo.value.replace(/[^0-9 ]/g, ''); if (d !== orNo.value) orNo.value = d; });
+  // Digits, spaces and dashes only; spaces at the start and end are trimmed. The server checks it again.
+  function checkOr() {
+    const v = orNo.value.trim();
+    orNo.setCustomValidity(orNo.required && v !== '' && !/^[0-9][0-9 \-]*$/.test(v)
+      ? 'Use numbers only; spaces and dashes are allowed, for example 2026 26512.' : '');
+  }
+  orNo.addEventListener('input', () => {
+    const d = orNo.value.replace(/[\u00A0\u2007\u202F]/g, ' ').replace(/[^0-9 \-]/g, '');
+    if (d !== orNo.value) orNo.value = d;
+    checkOr();
+  });
+  orNo.addEventListener('change', () => { orNo.value = orNo.value.trim(); checkOr(); });
+  form.addEventListener('submit', () => { orNo.value = orNo.value.trim(); checkOr(); }, true);
   update();
 })();
 </script>
