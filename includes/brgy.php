@@ -461,7 +461,7 @@ function cert_text_diff(string $generatedHtml, string $finalHtml, int $limit = 9
 
 function payment_label(array $p): string {
     if (($p['receipt_type'] ?? '') === 'Cash ticket') {
-        $pcs = (int)($p['no_end'] ?? $p['no_start']) - (int)$p['no_start'] + 1;
+        $pcs = payment_pieces($p);
         return 'Cash tickets · ' . $p['no_text'] . ' (' . $pcs . ' pcs)';
     }
     return 'OR ' . $p['no_text'];

@@ -92,10 +92,11 @@ CREATE TABLE payments (
   id INT AUTO_INCREMENT PRIMARY KEY,
   resident_id INT NOT NULL,
   receipt_type ENUM('OR','Cash ticket') NOT NULL,
-  series VARCHAR(30) NOT NULL DEFAULT '',   -- cash-ticket booklet or series; empty for an OR
-  no_start BIGINT UNSIGNED NOT NULL,        -- OR number, or first ticket (as a number)
-  no_end BIGINT UNSIGNED NULL,              -- last ticket (cash ticket only)
-  no_text VARCHAR(40) NOT NULL,             -- number as written, with leading zeros
+  series VARCHAR(30) NOT NULL DEFAULT '',   -- cash tickets: stub number, or '1→2' when the pieces continue into the next stub; empty for an OR
+  no_start BIGINT UNSIGNED NOT NULL,        -- OR number, or first piece in the (first) stub
+  no_end BIGINT UNSIGNED NULL,              -- cash tickets: last piece in the (last) stub
+  pieces INT UNSIGNED NULL,                 -- cash tickets: number of pieces
+  no_text VARCHAR(80) NOT NULL,             -- as written: 'OR 2026 26512' digits, or 'Stub 1 · pcs 196–200; Stub 2 · pcs 1–5'
   no_end_text VARCHAR(40) NULL,
   amount DECIMAL(10,2) NOT NULL,
   date_paid DATE NOT NULL,
@@ -124,7 +125,7 @@ CREATE TABLE certificates (
   review_reason VARCHAR(255) NULL,       -- why the signing official decides
   status ENUM('Waiting for receipt','Waiting for certificate type','Ready to print','Issued') NOT NULL DEFAULT 'Waiting for receipt',
   receipt_type ENUM('OR','Cash ticket') NULL,   -- copy of the payment, for lists and the certificate text
-  receipt_no VARCHAR(40) NULL,
+  receipt_no VARCHAR(80) NULL,
   receipt_no_end VARCHAR(40) NULL,
   receipt_series VARCHAR(30) NULL,
   receipt_date DATE NULL,
@@ -171,7 +172,7 @@ CREATE TRIGGER audit_log_no_update BEFORE UPDATE ON audit_log FOR EACH ROW
 CREATE TRIGGER audit_log_no_delete BEFORE DELETE ON audit_log FOR EACH ROW
   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_log is insert-only';
 
-INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version', '6', NOW());
+INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version', '7', NOW());
 INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('resident_source', 'bims', NOW());
 
 -- Accounts (change the passwords after the first sign-in):
@@ -201,14 +202,14 @@ INSERT INTO blotter_parties (blotter_id, party_role, resident_id, party_name) VA
 (2,'Respondent',4,'Maria Cruz Santos'),
 (2,'Respondent',NULL,'Ana L. Reyez');
 
-INSERT INTO payments (resident_id, receipt_type, series, no_start, no_end, no_text, no_end_text, amount, date_paid, recorded_by, recorded_at, treasurer_status) VALUES
-(4,'OR','',2626512,NULL,'2626512',NULL,100,CURDATE(),1,NOW(),'Pending'),
-(1,'OR','',2626511,NULL,'2626511',NULL,100,DATE_SUB(CURDATE(),INTERVAL 1 DAY),1,DATE_SUB(NOW(),INTERVAL 1 DAY),'Confirmed'),
-(4,'Cash ticket','1',1,10,'Stub 1 · pcs 1–10',NULL,100,DATE_SUB(CURDATE(),INTERVAL 3 DAY),1,DATE_SUB(NOW(),INTERVAL 3 DAY),'Confirmed');
+INSERT INTO payments (resident_id, receipt_type, series, no_start, no_end, pieces, no_text, no_end_text, amount, date_paid, recorded_by, recorded_at, treasurer_status) VALUES
+(4,'OR','',2626512,NULL,NULL,'2626512',NULL,100,CURDATE(),1,NOW(),'Pending'),
+(1,'OR','',2626511,NULL,NULL,'2626511',NULL,100,DATE_SUB(CURDATE(),INTERVAL 1 DAY),1,DATE_SUB(NOW(),INTERVAL 1 DAY),'Confirmed'),
+(4,'Cash ticket','1',1,10,10,'Stub 1 · pcs 1–10',NULL,100,DATE_SUB(CURDATE(),INTERVAL 3 DAY),1,DATE_SUB(NOW(),INTERVAL 3 DAY),'Confirmed');
 
 INSERT INTO certificates (control_no, resident_id, cert_type, purpose, fee, has_pending_case, status, receipt_type, receipt_no, receipt_no_end, receipt_series, receipt_date, payment_id, created_by, created_at, issued_at) VALUES
 (NULL,1,'Barangay Clearance','Employment',100,0,'Waiting for receipt',NULL,NULL,NULL,NULL,NULL,NULL,1,NOW(),NULL),
-(NULL,3,'Barangay Clearance','Employment',200,1,'Waiting for receipt',NULL,NULL,NULL,NULL,NULL,NULL,1,NOW(),NULL),
+(NULL,3,'Barangay Clearance','Employment',100,1,'Waiting for receipt',NULL,NULL,NULL,NULL,NULL,NULL,1,NOW(),NULL),
 (CONCAT('TWL-',YEAR(CURDATE()),'-000001'),4,'Barangay Certification','Employment',100,0,'Ready to print','OR','2626512',NULL,NULL,CURDATE(),1,1,NOW(),NULL),
 (CONCAT('TWL-',YEAR(CURDATE()),'-000002'),5,'Certificate of Indigency','Medical assistance',0,0,'Ready to print',NULL,NULL,NULL,NULL,NULL,NULL,1,NOW(),NULL),
 (CONCAT('TWL-',YEAR(CURDATE()),'-000003'),1,'Barangay Certification','Bank',100,0,'Issued','OR','2626511',NULL,NULL,DATE_SUB(CURDATE(),INTERVAL 1 DAY),2,1,DATE_SUB(NOW(),INTERVAL 1 DAY),DATE_SUB(NOW(),INTERVAL 1 DAY)),

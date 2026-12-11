@@ -204,6 +204,14 @@ include __DIR__ . '/includes/layout_top.php';
         <p>Cash tickets are counted by piece (one stub has 200 pieces). Collections other than certificate fees are not in BrgyTrace.</p>
         <a href="treasurer.php?view=report">Open Receipts of the month &rarr;</a>
       </article>
+      <article class="card-box help-step-card" id="ticket-stub">
+        <h3><span class="help-step-number">3</span>Stub of cash tickets in use</h3>
+        <ol>
+          <li>On <b>Receipts to confirm</b>, under <b>Cash-ticket stub in use</b>, type the stub number and its first unused piece, then press <b>Save stub</b>.</li>
+          <li>Do this when you start a new stub, or when tickets were used for fees other than certificates.</li>
+        </ol>
+        <p>The secretary&rsquo;s next cash-ticket receipt starts there. Only you can change it; the admin can only view it. Every change is written to the audit log.</p>
+      </article>
     </div>
   </section>
 
@@ -223,7 +231,8 @@ include __DIR__ . '/includes/layout_top.php';
         <ul>
           <li>A resident with a pending case always gets an OR.</li>
           <li>An OR number can be recorded only once.</li>
-          <li>Cash tickets have no printed numbers. BrgyTrace counts the pieces in each stub of 200 and continues from the last certificate: if 20 pieces were used, a ₱100 certificate takes pieces 21 to 30. Change the stub or first piece only if the treasurer used tickets for other fees in between.</li>
+          <li>Cash tickets have no printed numbers. The treasurer sets the stub in use. BrgyTrace suggests the piece after the last one recorded in that stub and counts the last piece for you: a ₱100 certificate needs 10 pieces. Check the tickets the resident is holding; tickets may have been used for other fees, so change the stub or first piece if needed. Gaps are allowed, but a piece can be recorded only once.</li>
+          <li>If the pieces pass piece 200, the rest continue at piece 1 of the next stub (for example stub 1 pieces 196&ndash;200 and stub 2 pieces 1&ndash;5). If the stub is used up and the treasurer has not set a new one, BrgyTrace asks you for the new stub number.</li>
           <li>Free and waived certificates skip this step.</li>
         </ul>
         <p>After saving, the certificate gets its control number and the treasurer confirms or flags the receipt. Flagged receipts show on your dashboard.</p>

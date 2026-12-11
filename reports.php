@@ -89,10 +89,10 @@ $typeStmt = $pdo->prepare(
 $typeStmt->execute($certParams);
 $byType = $typeStmt->fetchAll();
 
-// By receipt type; cash tickets also count pieces (last - first + 1)
+// By receipt type; cash tickets also count pieces
 $receiptStmt = $pdo->prepare(
     "SELECT receipt_type, COUNT(*) AS n, COALESCE(SUM(fee), 0) AS fees,
-            COALESCE(SUM(CASE WHEN receipt_type = \"Cash ticket\" THEN (SELECT COALESCE(p.no_end, p.no_start) - p.no_start + 1 FROM payments p WHERE p.id = certificates.payment_id) ELSE 0 END), 0) AS pieces
+            COALESCE(SUM(CASE WHEN receipt_type = \"Cash ticket\" THEN (SELECT COALESCE(p.pieces, COALESCE(p.no_end, p.no_start) - p.no_start + 1) FROM payments p WHERE p.id = certificates.payment_id) ELSE 0 END), 0) AS pieces
      FROM certificates WHERE $certWhere AND receipt_type IS NOT NULL
      GROUP BY receipt_type"
 );

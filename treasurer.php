@@ -7,6 +7,28 @@ require_role('treasurer', 'admin');
 $isTreasurer = current_user()['role'] === 'treasurer';
 $view = ($_GET['view'] ?? '') === 'report' ? 'report' : 'confirm';
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'set_stub') {
+    csrf_check();
+    // Only the treasurer sets the stub of cash tickets in use; the admin can only view it.
+    if (!$isTreasurer) {
+        flash('Only the treasurer can change the stub in use.', 'warning');
+        redirect('treasurer.php');
+    }
+    $size = ticket_stub_size($pdo);
+    $stubNo = filter_var($_POST['stub'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100000]]);
+    $first = filter_var($_POST['first_piece'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => $size]]);
+    if ($stubNo === false || $first === false) {
+        flash('Enter the stub number and its first unused piece (1 to ' . $size . ').', 'warning');
+    } else {
+        $old = ticket_stub_setting($pdo);
+        save_app_setting($pdo, 'cash_ticket_stub', json_encode(['stub' => (string)$stubNo, 'first_piece' => $first, 'saved_at' => now()]));
+        audit($pdo, 'Cash-ticket stub set', 'Stub ' . $stubNo . ', first piece ' . $first
+            . ($old['set'] ? ' (was stub ' . $old['stub'] . ', first piece ' . $old['first_piece'] . ')' : ''));
+        flash('Stub in use saved: stub ' . $stubNo . ', first piece ' . $first . '. The secretary’s next cash-ticket receipt starts there.');
+    }
+    redirect('treasurer.php');
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isTreasurer) {
     csrf_check();
     $paymentId = (int)($_POST['payment_id'] ?? 0);
@@ -36,6 +58,9 @@ $certsFor = static function (PDO $pdo, array $paymentIds): array {
     foreach ($rows as $r) { $out[(int)$r['payment_id']][] = $r; }
     return $out;
 };
+
+$stubSetting = ticket_stub_setting($pdo);
+$stubNext = ticket_suggestion($pdo);
 
 if ($view === 'confirm') {
     $status = in_array($_GET['status'] ?? '', ['Pending', 'Confirmed', 'Flagged', 'all'], true) ? $_GET['status'] : 'Pending';
@@ -68,7 +93,7 @@ if ($view === 'confirm') {
     foreach ($receipts as $p) {
         $tot[$p['treasurer_status']][0]++; $tot[$p['treasurer_status']][1] += (float)$p['amount'];
         $k = $p['receipt_type'] === 'Cash ticket' ? 'Cash ticket' : 'OR';
-        $byType[$k][0] += $k === 'OR' ? 1 : (int)($p['no_end'] ?? $p['no_start']) - (int)$p['no_start'] + 1;
+        $byType[$k][0] += $k === 'OR' ? 1 : payment_pieces($p);
         $byType[$k][1] += (float)$p['amount'];
     }
     $printInfo = print_header_info($pdo);
@@ -99,6 +124,26 @@ include __DIR__ . '/includes/layout_top.php';
 <?php else: ?>
 <p class="text-secondary mb-3">What the treasurer confirmed or flagged in each receipt the secretary recorded. View only: only the treasurer confirms or flags.<?= help_link('confirm-receipts', 'Confirming receipts') ?></p>
 <?php endif; ?>
+
+<div class="card-box mb-3" id="stub-in-use">
+  <h2>Cash-ticket stub in use<?= help_link('ticket-stub', 'Stub in use') ?></h2>
+  <?php if ($isTreasurer): ?>
+  <p class="small text-secondary">Set this when you start a new stub, or when tickets were used for other fees. The secretary’s next cash-ticket receipt starts here.</p>
+  <form method="post" class="t-filter" id="stub-form">
+    <?= csrf_field() ?><input type="hidden" name="action" value="set_stub">
+    <div><label class="form-label small mb-1" for="stub">Stub in use: number</label>
+      <input class="form-control" id="stub" name="stub" type="number" min="1" step="1" required value="<?= (int)$stubSetting['stub'] ?>"></div>
+    <div><label class="form-label small mb-1" for="first-piece">First piece</label>
+      <input class="form-control" id="first-piece" name="first_piece" type="number" min="1" max="<?= ticket_stub_size($pdo) ?>" step="1" required value="<?= (int)$stubSetting['first_piece'] ?>"></div>
+    <button class="btn btn-teal">Save stub</button>
+  </form>
+  <?php else: ?>
+  <p class="small text-secondary mb-2">View only: only the treasurer sets the stub in use.</p>
+  <p class="mb-0" id="stub-view"><?= $stubSetting['set'] ? 'Stub ' . (int)$stubSetting['stub'] . ', first piece ' . (int)$stubSetting['first_piece'] . ' · set ' . e(date('M j, Y', strtotime($stubSetting['saved_at']))) : 'Not set yet by the treasurer.' ?></p>
+  <?php endif; ?>
+  <p class="small mb-0 mt-2">Next suggestion for the secretary:
+    <strong><?= $stubNext['stub'] ? 'stub ' . (int)$stubNext['stub'] . ', piece ' . (int)$stubNext['piece'] : 'stub ' . (int)$stubNext['used_up'] . ' is used up; set the new stub' ?></strong></p>
+</div>
 
 <section class="admin-overview-stats mb-3" aria-label="Receipts by status">
   <?php foreach (['Pending' => $isTreasurer ? 'Waiting for you' : 'Waiting for the treasurer', 'Flagged' => 'Flagged', 'Confirmed' => 'Confirmed'] as $k => $label): ?>

@@ -1,7 +1,8 @@
 <?php
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/treasury.php';
 
-const BRGYTRACE_SCHEMA_VERSION = 6;
+const BRGYTRACE_SCHEMA_VERSION = 7;
 
 function db_connect(string $user, string $pass): PDO {
     return new PDO('mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4', $user, $pass, [
@@ -283,6 +284,38 @@ function db_migrate(PDO $db): void {
     }
     if (!db_has_column($db, 'certificates', 'review_reason')) {
         $db->exec('ALTER TABLE certificates ADD COLUMN review_reason VARCHAR(255) NULL AFTER needs_official_review');
+    }
+
+    // ---- version 7: cash tickets as stub + piece (the treasurer sets the stub in use) ----
+    if (!db_has_column($db, 'payments', 'pieces')) {
+        $db->exec('ALTER TABLE payments ADD COLUMN pieces INT UNSIGNED NULL AFTER no_end');
+    }
+    if (stripos(db_column_type($db, 'payments', 'no_text'), 'varchar(80)') === false) {
+        $db->exec('ALTER TABLE payments MODIFY no_text VARCHAR(80) NOT NULL');
+    }
+    if (stripos(db_column_type($db, 'certificates', 'receipt_no'), 'varchar(80)') === false) {
+        $db->exec('ALTER TABLE certificates MODIFY receipt_no VARCHAR(80) NULL');
+    }
+    // Earlier cash-ticket payments kept one running count over all stubs; convert them to stub + piece once.
+    $size = max(1, (int)($db->query("SELECT setting_value FROM app_settings WHERE setting_key = 'cash_ticket_stub_size'")->fetchColumn() ?: 200));
+    $oldTickets = $db->query("SELECT * FROM payments WHERE receipt_type = 'Cash ticket' AND pieces IS NULL AND series <> 'legacy' ORDER BY id")->fetchAll();
+    $setTicket = $db->prepare('UPDATE payments SET series = ?, no_start = ?, no_end = ?, pieces = ?, no_text = ? WHERE id = ?');
+    $setCopy = $db->prepare('UPDATE certificates SET receipt_no = ? WHERE payment_id = ?');
+    foreach ($oldTickets as $p) {
+        $start = max(1, (int)$p['no_start']);
+        $end = max($start, (int)($p['no_end'] ?? $start));
+        $pieces = $end - $start + 1;
+        $segments = ticket_segments(intdiv($start - 1, $size) + 1, ($start - 1) % $size + 1, $pieces, $size);
+        $firstStub = $segments[0][0];
+        $lastSeg = $segments[count($segments) - 1];
+        $series = count($segments) > 1 ? $firstStub . '→' . $lastSeg[0] : (string)$firstStub;
+        $text = ticket_text($segments);
+        try {
+            $setTicket->execute([$series, $segments[0][1], $lastSeg[2], $pieces, $text, $p['id']]);
+            $setCopy->execute([$text, $p['id']]);
+        } catch (PDOException $ex) {
+            $db->prepare('UPDATE payments SET pieces = ? WHERE id = ?')->execute([$pieces, $p['id']]);   // keep as it was
+        }
     }
 
     $db->prepare("INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version', ?, NOW())

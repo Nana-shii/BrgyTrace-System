@@ -20,13 +20,14 @@ $pieces = ($fee / $ticketPrice == floor($fee / $ticketPrice)) ? (int)($fee / $ti
 $cashAllowed = !$c['has_pending_case'] && $pieces > 0;   // a resident with a blotter case always gets an OR
 $err = '';
 
-// Cash tickets have no printed numbers: the pieces are counted within each stub, continuing from the last payment.
-[$nextRunning, $nextStub, $nextPiece] = ticket_next($pdo);
+// Cash tickets have no printed numbers: the pieces are counted within each stub. The treasurer sets the stub in use;
+// the suggestion is the piece after the last one recorded in that stub. The secretary checks the tickets and may change it.
+$next = ticket_suggestion($pdo);
 
 $receiptType = 'OR';
 $orNo = '';
-$stub = (string)$nextStub;
-$pieceFrom = (string)$nextPiece;
+$stub = $next['stub'] ? (string)$next['stub'] : '';
+$pieceFrom = (string)$next['piece'];
 $datePaid = date('Y-m-d');
 
 function receipt_valid_date(string $d): bool {
@@ -63,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     . $used['first_name'] . ' ' . $used['last_name'] . '. Each certificate needs its own OR. Check the OR and enter the number again.';
                 audit($pdo, 'Duplicate receipt rejected', 'OR ' . $orNo . ' · ' . full_name($c));
             } else {
-                $row = [(int)$c['resident_id'], 'OR', '', $orInt, null, $orNo, null, $fee, $datePaid, current_user()['id'], now()];
+                $row = [(int)$c['resident_id'], 'OR', '', $orInt, null, null, $orNo, null, $fee, $datePaid, current_user()['id'], now()];
             }
         }
     } else {
@@ -72,17 +73,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($stubNo === false || $from === false) {
             $err = 'Enter the stub number and the first piece (1 to ' . $stubSize . ').';
         } else {
-            $start = ticket_running($stubNo, $from, $stubSize);
-            $end = $start + $pieces - 1;
-            $dup = $pdo->prepare('SELECT p.no_text, r.first_name, r.last_name FROM payments p JOIN residents r ON r.id = p.resident_id
-                                  WHERE p.receipt_type = "Cash ticket" AND p.no_start <= ? AND COALESCE(p.no_end, p.no_start) >= ? LIMIT 1');
-            $dup->execute([$end, $start]);
-            if ($used = $dup->fetch()) {
-                $err = 'Cash tickets ' . $used['no_text'] . ' were already counted for ' . $used['first_name'] . ' ' . $used['last_name']
-                    . '. Start after the last piece counted (stub ' . $nextStub . ', piece ' . $nextPiece . ').';
-                audit($pdo, 'Duplicate receipt rejected', 'Cash tickets ' . ticket_text($start, $end, $stubSize) . ' · ' . full_name($c));
+            // A range that passes the last piece of the stub continues at piece 1 of the next stub.
+            $segments = ticket_segments($stubNo, $from, $pieces, $stubSize);
+            $text = ticket_text($segments);
+            if ($hit = ticket_overlap($pdo, $segments)) {
+                [$s, $x, $y, $a, $b, $date] = $hit;
+                $err = 'Pieces ' . $x . '–' . $y . ' of stub ' . $s . ' overlap pieces ' . $a . '–' . $b . ' already recorded on '
+                    . date('M j, Y', strtotime($date)) . '. Check the tickets and enter the first piece again.';
+                audit($pdo, 'Duplicate receipt rejected', 'Cash tickets ' . $text . ' overlap stub ' . $s . ' pcs ' . $a . '–' . $b . ' · ' . full_name($c));
             } else {
-                $row = [(int)$c['resident_id'], 'Cash ticket', (string)$stubNo, $start, $end, ticket_text($start, $end, $stubSize), null, $fee, $datePaid, current_user()['id'], now()];
+                $last = $segments[count($segments) - 1];
+                $series = count($segments) > 1 ? $stubNo . '→' . $last[0] : (string)$stubNo;
+                $row = [(int)$c['resident_id'], 'Cash ticket', $series, $from, $last[2], $pieces, $text, null, $fee, $datePaid, current_user()['id'], now()];
             }
         }
     }
@@ -91,8 +93,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo->beginTransaction();
         try {
             $pdo->prepare(
-                'INSERT INTO payments (resident_id, receipt_type, series, no_start, no_end, no_text, no_end_text, amount, date_paid, recorded_by, recorded_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO payments (resident_id, receipt_type, series, no_start, no_end, pieces, no_text, no_end_text, amount, date_paid, recorded_by, recorded_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             )->execute($row);
             $paymentId = (int)$pdo->lastInsertId();
             $pst = $pdo->prepare('SELECT * FROM payments WHERE id = ?');
@@ -172,7 +174,10 @@ include __DIR__ . '/includes/layout_top.php';
       <div class="col-sm-6"><span class="form-label d-block">Pieces counted</span>
         <div class="form-control fw-bold" style="background:#e3efea" id="ticket-preview">—</div></div>
     </div>
-    <div class="form-text">Cash tickets have no printed numbers. One stub has <?= $stubSize ?> pieces. The count continues from the last certificate paid in cash tickets: stub <?= $nextStub ?>, piece <?= $nextPiece ?>. Change it only if the treasurer used tickets for other fees in between.</div>
+    <?php if (!$next['stub']): ?>
+    <div class="form-text fw-semibold" style="color:var(--attn)">Stub <?= (int)$next['used_up'] ?> is used up and the treasurer has not set a new stub. Enter the number of the new stub the treasurer is using.</div>
+    <?php endif; ?>
+    <div class="form-text">Check the tickets the resident is holding; tickets may have been used for other fees. One stub has <?= $stubSize ?> pieces; <?= $pieces ?: '—' ?> pieces are needed, and the last piece is counted for you. If the pieces pass piece <?= $stubSize ?>, the rest continue at piece 1 of the next stub.</div>
   </div>
   <div class="mb-3">
     <label class="form-label" for="date-paid">Date paid</label>
@@ -187,10 +192,14 @@ include __DIR__ . '/includes/layout_top.php';
 (() => {
   const size = <?= (int)$stubSize ?>, pieces = <?= (int)$pieces ?>;
   const ticketText = (stub, piece) => {
-    const start = (stub - 1) * size + piece, end = start + pieces - 1;
-    const s2 = Math.floor((end - 1) / size) + 1, p2 = (end - 1) % size + 1;
-    return s2 === stub ? 'Stub ' + stub + ' · pcs ' + piece + '–' + p2 + ' (' + pieces + ' pcs)'
-                       : 'Stub ' + stub + ' · pc ' + piece + ' to stub ' + s2 + ' · pc ' + p2 + ' (' + pieces + ' pcs)';
+    const parts = [];
+    let left = pieces;
+    while (left > 0) {
+      const last = Math.min(size, piece + left - 1);
+      parts.push('Stub ' + stub + ' · ' + (last === piece ? 'pc ' + piece : 'pcs ' + piece + '–' + last));
+      left -= last - piece + 1; stub++; piece = 1;
+    }
+    return parts.join('; ') + ' (' + pieces + ' pcs)';
   };
   window.BrgyTicketText = ticketText;
   const B = window.BrgyConfirmBuilders = window.BrgyConfirmBuilders || {};
