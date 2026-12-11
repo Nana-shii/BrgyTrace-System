@@ -50,7 +50,8 @@ $err = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $selectedResidentId = (int)filter_var($_POST['resident_id'] ?? 0, FILTER_VALIDATE_INT);
-    $purpose = trim((string)($_POST['purpose'] ?? ''));
+    // "Employment." -> "Employment": templates add their own full stop.
+    $purpose = (string)preg_replace('/[\s.]+$/u', '', trim((string)($_POST['purpose'] ?? '')));
     $certType = (string)($_POST['cert_type'] ?? '');
     $decisions = is_array($_POST['match'] ?? null) ? $_POST['match'] : [];
     $waive = !empty($_POST['waive']);

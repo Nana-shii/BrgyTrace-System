@@ -43,19 +43,18 @@ foreach ($templates as $t) {
 }
 $signers = signing_officials($pdo);
 
-/** Certificate HTML generated from the records (locked fields + control number block). */
+/**
+ * Certificate HTML generated from the records (locked fields). Nothing is added to the template:
+ * the control number appears only where the template has {{control_number}}.
+ */
 function template_generate(PDO $pdo, array $certificate, array $template): string {
-    $html = certificate_uploaded_document_html($pdo, $certificate, (string)$template['file_name']);
-    return $html . template_control_block($certificate);
+    return certificate_uploaded_document_html($pdo, $certificate, (string)$template['file_name']);
 }
 
-function template_control_block(array $certificate): string {
-    $controlNo = (string)($certificate['control_no'] ?? '');
-    if ($controlNo === '') {
-        return '';
-    }
-    return '<div class="certificate-control" contenteditable="false">'
-        . '<span>Control No. ' . locked_span('control_number', e($controlNo)) . '</span></div>';
+/** Removes the automatic footer (QR code and "Control No." line) that older versions added to saved certificates. */
+function template_strip_old_footer(string $html): string {
+    $html = (string)preg_replace('/<span class="certificate-qr"[^>]*><\/span>/', '', $html);
+    return (string)preg_replace('/<div class="certificate-control"[^>]*>.*?<\/div>/s', '', $html);
 }
 
 /* =========================================================
@@ -144,15 +143,14 @@ if ($issued) {
     $pc->execute([$id]);
     $printCount = (int)$pc->fetchColumn();
     if (!empty($certificate['certificate_text'])) {
-        // Certificates saved before QR codes were removed keep an empty QR placeholder; it is not shown or printed.
-        $previewHtml = preg_replace('/<span class="certificate-qr"[^>]*><\/span>/', '', (string)$certificate['certificate_text']);
+        // Certificates saved by older versions keep an automatic footer (QR code, "Control No." line); it is not shown or printed.
+        $previewHtml = template_strip_old_footer((string)$certificate['certificate_text']);
     } else {
         // Certificates issued before version 3 have no saved text; show them as they were generated then.
         try {
             $previewHtml = !empty($certificate['template_file_name'])
                 ? certificate_uploaded_document_html($pdo, $certificate, (string)$certificate['template_file_name'])
                 : certificate_standard_document_html($pdo, $certificate);
-            $previewHtml .= template_control_block($certificate);
         } catch (RuntimeException $ex) {
             $previewError = 'The template of this certificate is no longer available.';
         }
@@ -304,16 +302,27 @@ include __DIR__ . '/includes/layout_top.php';
   .certificate-edit-preview { position: relative; box-sizing: border-box; width: 100%; max-width: 816px; min-height: 1056px; margin: 0 auto; padding: 48px; background: #fff; border: 1px solid #d5dcd9; box-shadow: 0 4px 16px rgba(20,60,55,.12); outline: none; }
   .certificate-edit-preview[contenteditable="true"] { cursor: text; }
   .locked-field { background: #e3efea; border-radius: 2px; cursor: not-allowed; }
-  .certificate-control { display: flex; align-items: center; gap: 10px; margin-top: 24px; font-size: 11px; }
   .reprint-mark { position: absolute; top: 12px; right: 16px; border: 2px solid #b42318; color: #b42318; font-weight: 700; padding: 2px 10px; letter-spacing: 2px; font-size: 14px; }
   .print-confirm { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); }
   .print-confirm[hidden], .print-confirm-actions [hidden] { display: none !important; }
   .print-confirm-box { width: min(92vw, 440px); padding: 22px; border-radius: 14px; background: #fff; box-shadow: 0 12px 40px rgba(0,0,0,.25); }
   .print-confirm-box p { margin: 0 0 16px; font-weight: 600; }
   .print-confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  /* The watermark seal stays behind the text: the certificate is its own stacking layer. */
+  .certificate-edit-preview, .certificate-print-document { isolation: isolate; }
   @media print {
     .locked-field { background: none; }
     .certificate-edit-preview { border: 0; box-shadow: none; padding: 0; min-height: 0; }
+    /* Nothing may sit over the certificate on paper (dialogs, their dark backdrop, messages). */
+    .modal, .modal-backdrop, .print-confirm, .flash-toast { display: none !important; }
+    body.modal-open { overflow: visible !important; padding-right: 0 !important; }
+    /* Full-strength print: no fading, no filters; text without its own colour prints pure black. */
+    .certificate-print-document { color: #000 !important; background: transparent !important; }
+    .certificate-print-document, .certificate-print-document *:not(.docx-watermark):not(.docx-watermark *) {
+      opacity: 1 !important; filter: none !important; text-shadow: none !important; mix-blend-mode: normal !important;
+      -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    }
+    .certificate-print-preview-wrap, .certificate-print-stage { background: transparent !important; opacity: 1 !important; filter: none !important; }
   }
 </style>
 <script>
@@ -444,7 +453,14 @@ include __DIR__ . '/includes/layout_top.php';
     }
     printPreview.replaceChildren(doc);
     printWasRequested = true;
-    window.print();
+    // A confirm dialog that is still fading out would lie over the page and make the print faint:
+    // remove it (and its backdrop) first, then print on the next frames.
+    document.querySelectorAll('.modal.show').forEach(m => { const i = window.bootstrap && bootstrap.Modal.getInstance(m); if (i) i.hide(); });
+    document.querySelectorAll('.modal-backdrop').forEach(b => b.remove());
+    document.body.classList.remove('modal-open');
+    document.body.style.removeProperty('overflow');
+    document.body.style.removeProperty('padding-right');
+    requestAnimationFrame(() => requestAnimationFrame(() => window.print()));
   }
 
   if (printButton && editor) {

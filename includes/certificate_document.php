@@ -24,7 +24,7 @@ function certificate_document_values(PDO $pdo, array $certificate): array {
         'purok' => (string)$certificate['purok'],
         'address' => (string)($certificate['address'] ?? ''),
         'certificate_type' => (string)$certificate['cert_type'],
-        'purpose' => (string)$certificate['cpurpose'],
+        'purpose' => (string)preg_replace('/[\s.]+$/u', '', (string)$certificate['cpurpose']),
         'reference_number' => ref_no($certificate['cid']),
         'control_number' => (string)($certificate['control_no'] ?? ''),
         'issue_date' => date('F j, Y', $issueTimestamp),
