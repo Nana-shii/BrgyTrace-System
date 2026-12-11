@@ -7,8 +7,12 @@
    (This creates the `brgytrace_legacy` database, the tables, the audit-log triggers and sample data.)
    An older BrgyTrace database is upgraded automatically the first time the system is opened.
 4. Database account (hall computer). The application signs in to MySQL as **`brgytrace_app`**, a least-privilege
-   account: it can read and write records, can only add to the audit log (no UPDATE, no DELETE), and cannot change
-   or drop tables. `root` (`DB_ADMIN_USER`) is used only for upgrades, the audit-log triggers and restoring backups.
+   account: it can read every table (for the backup), write only to the ten tables of Table 12, can only add to the
+   audit log (no UPDATE, no DELETE), and cannot change or drop tables. Any other table is read-only for it.
+   `root` (`DB_ADMIN_USER`) is used only when the account is first created, for upgrades (which also re-apply the
+   grants) and for restoring backups, never on an ordinary page open.
+   The upgrade to schema 8 removes the unused table `bank_deposits` (from an older version), after exporting it once
+   to `C:\BrgyTrace\archive\bank_deposits_YYYYMMDD_HHMMSS.sql`. Keep that file with the other records.
    1. Open `includes/config.php` and change `DB_PASS` to a new password (keep `DB_USER = 'brgytrace_app'`).
    2. Open the system once. If `brgytrace_app` does not exist yet, BrgyTrace creates it with `root` and gives it
       the grants of `sql/app_user.sql`. (Or run `sql/app_user.sql` in phpMyAdmin yourself, with the same password.)

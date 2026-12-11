@@ -66,17 +66,7 @@ function csrf_check() {
  * The database refuses UPDATE and DELETE on audit_log (triggers created in db.php).
  */
 function audit(PDO $pdo, $action, $detail = '', ?int $userId = null) {
-    $uid = $userId ?? (current_user()['id'] ?? null);
-    $pdo->query("SELECT GET_LOCK('brgytrace_audit', 10)");
-    try {
-        $prev = $pdo->query('SELECT row_hash FROM audit_log ORDER BY id DESC LIMIT 1')->fetchColumn();
-        $prev = is_string($prev) && $prev !== '' ? $prev : str_repeat('0', 64);
-        $row = ['user_id' => $uid, 'action' => (string)$action, 'detail' => (string)$detail, 'created_at' => now()];
-        $pdo->prepare('INSERT INTO audit_log (user_id, action, detail, created_at, prev_hash, row_hash) VALUES (?,?,?,?,?,?)')
-            ->execute([$uid, $row['action'], $row['detail'], $row['created_at'], $prev, audit_row_hash($prev, $row)]);
-    } finally {
-        $pdo->query("SELECT RELEASE_LOCK('brgytrace_audit')");
-    }
+    db_audit_insert($pdo, $userId ?? (current_user()['id'] ?? null), (string)$action, (string)$detail);
 }
 
 /** Recomputes the hash chain. Returns ['checked' => n, 'broken' => [ids], 'last_hash' => ..., 'last_id' => ...]. */

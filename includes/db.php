@@ -2,7 +2,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/treasury.php';
 
-const BRGYTRACE_SCHEMA_VERSION = 7;
+const BRGYTRACE_SCHEMA_VERSION = 8;
 
 function db_connect(string $user, string $pass): PDO {
     return new PDO('mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4', $user, $pass, [
@@ -24,52 +24,96 @@ function db_admin_pdo(): PDO {
  * Creates the least-privilege application account (same grants as sql/app_user.sql) with the admin account.
  * Records can be read and written; the audit log only read and added to; no table can be changed or dropped.
  */
-/** Raise this when the grants below change: every computer then re-grants once on its next page load. */
-const BRGYTRACE_GRANTS_VERSION = 2;
+/** The ten tables of the database (Table 12 of the paper) and the application's write rights on each. */
+const BRGYTRACE_TABLE_WRITES = [
+    'app_settings'          => 'INSERT, UPDATE, DELETE',
+    'audit_log'             => 'INSERT',                    // insert-only: no UPDATE, no DELETE
+    'blotter_parties'       => 'INSERT, UPDATE, DELETE',
+    'blotters'              => 'INSERT, UPDATE, DELETE',
+    'certificate_prints'    => 'INSERT',
+    'certificate_templates' => 'INSERT, UPDATE, DELETE',
+    'certificates'          => 'INSERT, UPDATE',
+    'payments'              => 'INSERT, UPDATE',
+    'residents'             => 'INSERT, UPDATE, DELETE',
+    'users'                 => 'INSERT, UPDATE',
+];
 
 /**
- * The everyday application account (Section 5.6).
- * - SELECT on the whole database, so the backup can read every table, including tables left by
- *   older versions (such as bank_deposits) and any table added later.
- * - Write rights table by table. Tables this file does not name (old or new) get INSERT, UPDATE, DELETE.
- * - audit_log stays SELECT, INSERT only: no UPDATE and no DELETE.
+ * The everyday application account (Section 5.6). Called by root only when the account is first
+ * created and during the database upgrade step, never on an ordinary page open.
+ * - SELECT, SHOW VIEW, LOCK TABLES on the whole database: the backup reads every table.
+ * - Write rights only on the ten tables above. Any other table is read-only (SELECT for the backup).
+ * - Table grants left from older versions (other tables, or rights beyond the list) are revoked.
  */
 function db_ensure_app_user(PDO $admin): void {
     if (DB_USER === DB_ADMIN_USER) { return; }
     $user = $admin->quote(DB_USER) . '@' . $admin->quote('localhost');
     $admin->exec('CREATE USER IF NOT EXISTS ' . $user . ' IDENTIFIED BY ' . $admin->quote(DB_PASS));
     $admin->exec('ALTER USER ' . $user . ' IDENTIFIED BY ' . $admin->quote(DB_PASS));
-    $db = '`' . str_replace('`', '``', DB_NAME) . '`';
-    $admin->exec("GRANT SELECT, SHOW VIEW, LOCK TABLES ON $db.* TO $user");
+    $q = static fn(string $name): string => '`' . str_replace('`', '``', $name) . '`';
+    $db = $q(DB_NAME);
 
-    $writes = [
-        'users' => 'INSERT, UPDATE', 'payments' => 'INSERT, UPDATE', 'certificates' => 'INSERT, UPDATE',
-        'certificate_prints' => 'INSERT', 'audit_log' => 'INSERT',
-        'app_settings' => 'INSERT, UPDATE, DELETE', 'residents' => 'INSERT, UPDATE, DELETE',
-        'blotters' => 'INSERT, UPDATE, DELETE', 'blotter_parties' => 'INSERT, UPDATE, DELETE',
-        'certificate_templates' => 'INSERT, UPDATE, DELETE',
-    ];
+    // Remove every table-level grant first, so nothing from an older version is left behind.
+    $old = $admin->prepare('SELECT Table_name FROM mysql.tables_priv WHERE User = ? AND Host = ? AND Db = ?');
+    $old->execute([DB_USER, 'localhost', DB_NAME]);
+    foreach ($old->fetchAll(PDO::FETCH_COLUMN) as $table) {
+        $admin->exec("REVOKE ALL PRIVILEGES ON $db." . $q($table) . " FROM $user");
+    }
+
+    $admin->exec("GRANT SELECT, SHOW VIEW, LOCK TABLES ON $db.* TO $user");
     $st = $admin->prepare("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'BASE TABLE'");
     $st->execute([DB_NAME]);
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $table) {
-        $rights = $writes[$table] ?? 'INSERT, UPDATE, DELETE';
-        $admin->exec("GRANT SELECT, $rights ON $db.`" . str_replace('`', '``', $table) . "` TO $user");
+        if (isset(BRGYTRACE_TABLE_WRITES[$table])) {
+            $admin->exec('GRANT ' . BRGYTRACE_TABLE_WRITES[$table] . " ON $db." . $q($table) . " TO $user");
+        }
     }
 }
 
-function db_grants_version(PDO $pdo): int {
+/** Writes one hash-chained audit entry (the same chain as audit() in auth.php). */
+function db_audit_insert(PDO $pdo, ?int $userId, string $action, string $detail): void {
+    $pdo->query("SELECT GET_LOCK('brgytrace_audit', 10)");
     try {
-        $st = $pdo->query("SELECT setting_value FROM app_settings WHERE setting_key = 'app_grants_version'");
-        return (int)($st->fetchColumn() ?: 0);
-    } catch (PDOException $ex) {
-        return 0;
+        $prev = $pdo->query('SELECT row_hash FROM audit_log ORDER BY id DESC LIMIT 1')->fetchColumn();
+        $prev = is_string($prev) && $prev !== '' ? $prev : str_repeat('0', 64);
+        $row = ['user_id' => $userId, 'action' => $action, 'detail' => $detail, 'created_at' => date('Y-m-d H:i:s')];
+        $pdo->prepare('INSERT INTO audit_log (user_id, action, detail, created_at, prev_hash, row_hash) VALUES (?,?,?,?,?,?)')
+            ->execute([$userId, $row['action'], $row['detail'], $row['created_at'], $prev, audit_row_hash($prev, $row)]);
+    } finally {
+        $pdo->query("SELECT RELEASE_LOCK('brgytrace_audit')");
     }
 }
 
-function db_save_grants_version(PDO $pdo): void {
-    $pdo->prepare("INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('app_grants_version', ?, NOW())
-                   ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = VALUES(updated_at)")
-        ->execute([(string)BRGYTRACE_GRANTS_VERSION]);
+/**
+ * Upgrade step 8: bank_deposits (from an older treasurer module) is no longer used.
+ * It is exported once as a .sql file to DB_ARCHIVE_DIR, then dropped. If the export cannot be
+ * written, the table is kept and the upgrade stops with a message.
+ */
+function db_retire_bank_deposits(PDO $db): void {
+    $st = $db->prepare("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'bank_deposits'");
+    $st->execute();
+    if ((int)$st->fetchColumn() === 0) { return; }
+
+    $create = $db->query('SHOW CREATE TABLE `bank_deposits`')->fetch(PDO::FETCH_NUM);
+    $sql = "-- BrgyTrace: export of bank_deposits before it was removed (upgrade to schema 8), " . date('Y-m-d H:i:s') . "\n"
+         . "-- Kept for safekeeping only. The table is not used by BrgyTrace.\n"
+         . "SET NAMES utf8mb4;\nDROP TABLE IF EXISTS `bank_deposits`;\n" . $create[1] . ";\n";
+    $rows = 0;
+    foreach ($db->query('SELECT * FROM `bank_deposits`', PDO::FETCH_ASSOC) as $r) {
+        $values = array_map(static fn($v) => $v === null ? 'NULL' : $db->quote((string)$v), array_values($r));
+        $cols = array_map(static fn($c) => '`' . str_replace('`', '``', $c) . '`', array_keys($r));
+        $sql .= 'INSERT INTO `bank_deposits` (' . implode(', ', $cols) . ') VALUES (' . implode(', ', $values) . ");\n";
+        $rows++;
+    }
+
+    $dir = DB_ARCHIVE_DIR;
+    $file = $dir . DIRECTORY_SEPARATOR . 'bank_deposits_' . date('Ymd_His') . '.sql';
+    if ((!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) || @file_put_contents($file, $sql, LOCK_EX) !== strlen($sql)) {
+        throw new RuntimeException('The upgrade could not save the export of the unused table bank_deposits to ' . $dir
+            . '. Create that folder (or make it writable) and open BrgyTrace again. Nothing was removed.');
+    }
+    $db->exec('DROP TABLE `bank_deposits`');
+    db_audit_insert($db, null, 'Unused table removed', "bank_deposits ($rows rows) exported to $file, then dropped (upgrade to schema 8).");
 }
 
 function db_schema_version(PDO $pdo): int {
@@ -370,6 +414,10 @@ function db_migrate(PDO $db): void {
         }
     }
 
+    // v8: only the ten tables of Table 12 remain.
+    db_retire_bank_deposits($db);
+    $db->exec("DELETE FROM app_settings WHERE setting_key = 'app_grants_version'");
+
     $db->prepare("INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version', ?, NOW())
                   ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = VALUES(updated_at)")
        ->execute([(string)BRGYTRACE_SCHEMA_VERSION]);
@@ -387,13 +435,10 @@ try {
     if (db_schema_version($pdo) < BRGYTRACE_SCHEMA_VERSION) {
         $admin = db_admin_pdo();
         db_migrate($admin);
-        db_ensure_app_user($admin);   // grants for tables added by the upgrade
-        db_save_grants_version($admin);
-    } elseif (DB_USER !== DB_ADMIN_USER && db_grants_version($pdo) < BRGYTRACE_GRANTS_VERSION) {
-        $admin = db_admin_pdo();
-        db_ensure_app_user($admin);   // the grants changed in this version
-        db_save_grants_version($admin);
+        db_ensure_app_user($admin);   // grants follow the tables after the upgrade
     }
 } catch (PDOException $ex) {
     exit('Cannot connect to or initialize the database. Check MySQL and database permissions. (' . htmlspecialchars($ex->getMessage()) . ')');
+} catch (RuntimeException $ex) {
+    exit(htmlspecialchars($ex->getMessage()));
 }

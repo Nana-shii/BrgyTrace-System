@@ -18,6 +18,10 @@ const DB_ADMIN_PASS = '';
 define('BACKUP_PUBLIC_KEY_PATH', DIRECTORY_SEPARATOR === '\\'
     ? 'C:\\BrgyTrace\\keys\\backup_public.pem'
     : dirname(__DIR__, 2) . '/BrgyTraceKeys/backup_public.pem');
+// Tables retired by an upgrade are exported here once (plain .sql), outside the web folder.
+define('DB_ARCHIVE_DIR', DIRECTORY_SEPARATOR === '\\'
+    ? 'C:\\BrgyTrace\\archive'
+    : dirname(__DIR__, 2) . '/BrgyTraceArchive');
 
 // ---- Barangay information ----
 const BRGY_NAME     = 'Tanwalang';
