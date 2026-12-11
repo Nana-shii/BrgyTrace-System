@@ -353,6 +353,20 @@ function cert_locked_values(string $html): array {
     return $out;
 }
 
+/** Pictures from the template in certificate HTML, as [id, picture hash, size and place] in document order. */
+function cert_locked_pictures(string $html): array {
+    $doc = new DOMDocument();
+    libxml_use_internal_errors(true);
+    $doc->loadHTML('<?xml encoding="UTF-8"><div>' . $html . '</div>', LIBXML_NONET | LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
+    libxml_clear_errors();
+    $out = [];
+    foreach ((new DOMXPath($doc))->query('//*[@data-pic]') as $picture) {
+        $style = strtolower((string)preg_replace('/\s+/', '', $picture->getAttribute('style')));
+        $out[] = [$picture->getAttribute('data-pic'), sha1($picture->getAttribute('src')), rtrim($style, ';')];
+    }
+    return $out;
+}
+
 /** Officials who may sign certificates (Settings), each ['name' => ..., 'position' => ...]. */
 const DUTY_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 

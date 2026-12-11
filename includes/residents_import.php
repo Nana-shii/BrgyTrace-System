@@ -146,6 +146,8 @@ function residents_import_preview(PDO $pdo, string $path): array {
         foreach (residents_import_columns() as $column) {
             $row[$column] = isset($columnIndex[$column], $cells[$columnIndex[$column]]) ? trim((string)$cells[$columnIndex[$column]]) : '';
         }
+        $row['middle_name'] = name_part($row['middle_name']);   // "none", "N/A", "-" mean empty
+        $row['suffix'] = name_part($row['suffix']);
         $item = ['line' => $rowNumber, 'status' => 'error', 'row' => $row, 'message' => '', 'resident' => null, 'fill' => [], 'differs' => []];
 
         $message = '';

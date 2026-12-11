@@ -91,13 +91,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $respond(422, ['ok' => false, 'error' => 'This template could not be read. Ask the admin to upload it again.']);
     }
     $final = cert_sanitize_html((string)($_POST['certificate_html'] ?? ''));
-    if (trim(cert_plain_text($final)) === '' || strlen($final) > 4000000) {
+    if (trim(cert_plain_text($final)) === '') {
         $respond(422, ['ok' => false, 'error' => 'The certificate text is empty. Reload the page.']);
+    }
+    if (strlen($final) > 4000000) {
+        $respond(422, ['ok' => false, 'error' => 'The certificate is too large to save. Ask the admin to upload the template again with smaller pictures.']);
     }
     // The fields filled from the records must be exactly as generated (test case TC-8).
     if (cert_locked_values($final) !== cert_locked_values($generated)) {
         audit($pdo, 'Locked field change refused', $certificate['control_no'] . ' · ' . $type . ' · ' . full_name($certificate));
         $respond(422, ['ok' => false, 'error' => 'A field filled from the records (name, address, purpose, date, fee, receipt, signer or control number) was changed or removed. These fields are locked. Reload the template and edit only the other wording.']);
+    }
+    // Pictures from the template (logos, seal, watermark) must be exactly as generated: same picture, size and place.
+    if (cert_locked_pictures($final) !== cert_locked_pictures($generated)) {
+        audit($pdo, 'Template picture change refused', $certificate['control_no'] . ' · ' . $type . ' · ' . full_name($certificate));
+        $respond(422, ['ok' => false, 'error' => 'A picture from the template (logo, seal or watermark) was moved, resized or removed. Pictures from the template are locked. Reload the template and edit only the wording.']);
     }
     if ($action === 'check_template') {
         $respond(200, ['ok' => true]);
@@ -318,11 +326,16 @@ include __DIR__ . '/includes/layout_top.php';
     body.modal-open { overflow: visible !important; padding-right: 0 !important; }
     /* Full-strength print: no fading, no filters; text without its own colour prints pure black. */
     .certificate-print-document { color: #000 !important; background: transparent !important; }
-    .certificate-print-document, .certificate-print-document *:not(.docx-watermark):not(.docx-watermark *) {
+    .certificate-print-document, .certificate-print-document *:not(.docx-watermark):not(.docx-watermark *):not(.docx-picture) {
       opacity: 1 !important; filter: none !important; text-shadow: none !important; mix-blend-mode: normal !important;
       -webkit-print-color-adjust: exact; print-color-adjust: exact;
     }
     .certificate-print-preview-wrap, .certificate-print-stage { background: transparent !important; opacity: 1 !important; filter: none !important; }
+    /* A Word page prints at its own size and margins (set in @page just before printing). */
+    .certificate-print-document.docx-paper:has(> .docx-page) { padding: 0 !important; min-height: 0 !important; border: 0 !important; width: auto !important; max-width: none !important; box-shadow: none !important; }
+    .certificate-print-preview-wrap:has(.docx-page) { padding: 0 !important; }
+    .docx-page { outline: none !important; box-shadow: none !important; margin: 0 !important; min-height: calc(var(--page-h) - 2px) !important; }
+    html, body, .app, .content, main { margin: 0 !important; padding: 0 !important; }
   }
 </style>
 <script>
@@ -413,10 +426,13 @@ include __DIR__ . '/includes/layout_top.php';
         const range = document.createRange();
         range.setStart(r.startContainer, r.startOffset);
         range.setEnd(r.endContainer, r.endOffset);
-        return Array.from(editor.querySelectorAll('.locked-field')).some(span => range.intersectsNode(span) && !range.collapsed);
+        return Array.from(editor.querySelectorAll('.locked-field, .docx-picture, .docx-watermark')).some(span => range.intersectsNode(span) && !range.collapsed);
       });
       if (touchesLocked) ev.preventDefault();
     });
+    // Pictures from the template cannot be dragged, dropped or replaced.
+    editor.addEventListener('dragstart', ev => { if (ev.target.closest && ev.target.closest('.docx-picture')) ev.preventDefault(); });
+    editor.addEventListener('drop', ev => ev.preventDefault());
     editor.addEventListener('paste', ev => {
       if (!ev.clipboardData) return;
       ev.preventDefault();
@@ -440,8 +456,19 @@ include __DIR__ . '/includes/layout_top.php';
     return { ok: response.ok && result.ok, result };
   }
 
+  // Paper size and margins: those of the Word file when the certificate is a Word page.
+  function setPageSize(doc) {
+    const page = doc.querySelector('.docx-page');
+    const rule = document.getElementById('certificate-page-settings');
+    if (!rule) return;
+    rule.textContent = page && page.dataset.pageW && page.dataset.pageH
+      ? '@page { size: ' + page.dataset.pageW + 'in ' + page.dataset.pageH + 'in; margin: 0; }'
+      : '@page { size: A4 portrait; margin: 0.5in; }';
+  }
+
   function openPrint(isReprint) {
     const doc = editor.cloneNode(true);
+    setPageSize(doc);
     doc.removeAttribute('id');
     doc.removeAttribute('contenteditable');
     doc.classList.add('certificate-print-document');
@@ -449,7 +476,7 @@ include __DIR__ . '/includes/layout_top.php';
       const mark = document.createElement('div');
       mark.className = 'reprint-mark';
       mark.textContent = 'REPRINT';
-      doc.prepend(mark);
+      (doc.querySelector('.docx-page') || doc).prepend(mark);
     }
     printPreview.replaceChildren(doc);
     printWasRequested = true;

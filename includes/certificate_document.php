@@ -15,9 +15,9 @@ function certificate_document_values(PDO $pdo, array $certificate): array {
     return [
         'resident_name' => full_name($certificate),
         'resident_first_name' => (string)$certificate['first_name'],
-        'resident_middle_name' => (string)($certificate['middle_name'] ?? ''),
+        'resident_middle_name' => name_part($certificate['middle_name'] ?? ''),
         'resident_last_name' => (string)$certificate['last_name'],
-        'resident_suffix' => (string)($certificate['suffix'] ?? ''),
+        'resident_suffix' => name_part($certificate['suffix'] ?? ''),
         'resident_age' => (string)$age,
         'sex' => (string)$certificate['sex'],
         'civil_status' => (string)$certificate['civil_status'],

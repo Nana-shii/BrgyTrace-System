@@ -12,6 +12,8 @@ $issueType = is_string($issueTypeValue) ? $issueTypeValue : '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     foreach ($v as $k => $_) { $v[$k] = trim($_POST[$k] ?? ''); }
+    $v['middle_name'] = name_part($v['middle_name']);   // "none" is saved as no middle name / no suffix
+    $v['suffix'] = name_part($v['suffix']);
     if ($v['last_name'] === '' || $v['first_name'] === '' || $v['birthdate'] === '' || $v['purok'] === '') {
         $err = 'Last name, first name, birthdate and purok are required.';
     } elseif (!($bd = DateTime::createFromFormat('!Y-m-d', $v['birthdate'])) || $bd->format('Y-m-d') !== $v['birthdate'] || $bd > new DateTime('today') || (int)$bd->format('Y') < 1900) {

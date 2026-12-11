@@ -102,8 +102,15 @@ function ref_no($id) {
     }
     return $prefix . '-' . str_pad((string)$id, $digits, '0', STR_PAD_LEFT);
 }
+/** A middle name or suffix written as "none", "N/A", "-" and the like means there is none. */
+function name_part(?string $value): string {
+    $value = trim((string)$value);
+    return preg_match('/\A(?:none|n\/?a|-+|\.+)\z/i', $value) ? '' : $value;
+}
 function full_name($r) {
-    return trim($r['first_name'] . ' ' . ($r['middle_name'] ? $r['middle_name'][0] . '. ' : '') . $r['last_name'] . ' ' . ($r['suffix'] ?? ''));
+    $middle = name_part($r['middle_name'] ?? '');
+    $suffix = name_part($r['suffix'] ?? '');
+    return trim($r['first_name'] . ' ' . ($middle !== '' ? mb_substr($middle, 0, 1) . '. ' : '') . $r['last_name'] . ($suffix !== '' ? ' ' . $suffix : ''));
 }
 function peso($n) { return '₱' . number_format((float)$n, 2); }
 

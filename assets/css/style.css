@@ -1904,10 +1904,31 @@ a.admin-overview-card.active { border-color: var(--teal); box-shadow: inset 0 0 
   user-select: none;
 }
 
-.docx-watermark img {
-  max-width: 100%;
-  height: auto;
+/* ---- Word page and its pictures: same size and position as in Word ---- */
+.docx-page {
+  position: relative;
+  isolation: isolate;            /* pictures behind the text stay above the white page */
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  margin: 0 auto;
+  background: #fff;
+  color: #000;
+  font-family: "Times New Roman", serif;
+  overflow-wrap: anywhere;
 }
+.docx-page > .docx-header { box-sizing: border-box; flex: 0 0 auto; }
+.docx-page > .docx-body { flex: 1 0 auto; }
+.docx-page > .docx-footer { box-sizing: border-box; flex: 0 0 auto; display: flex; flex-direction: column; justify-content: flex-end; }
+.docx-page p { position: relative; }
+.docx-page p, .docx-page h1, .docx-page h2 { text-align: inherit; }
+img.docx-picture { max-width: none !important; max-height: none !important; object-fit: fill; vertical-align: baseline; user-select: none; -webkit-user-drag: none; }
+img.docx-anchored { position: absolute; }
+img.docx-settings-watermark { position: absolute; left: 50%; top: 50%; width: 11cm; height: auto; transform: translate(-50%, -50%); opacity: 0.18; z-index: -1; }
+/* The editor shows the Word page itself (no extra padding around it). */
+.certificate-edit-preview.docx-paper:has(> .docx-page) { width: max-content; max-width: none; min-height: 0; padding: 0 !important; border: 0; box-shadow: none; background: transparent; }
+.certificate-edit-preview > .docx-page { outline: 1px solid #d5dcd9; box-shadow: 0 4px 16px rgba(20,60,55,.12); }
+.certificate-preview-scroll:has(.docx-page) { overflow-x: auto; }
 
 .docx-watermark-text {
   font: 700 72px/1 Arial, sans-serif;
@@ -3342,7 +3363,7 @@ a.desk-flag-row:hover { background: #fff8ef; color: inherit; }
 @media (max-width: 1100px) { .desk-admin-grid { grid-template-columns: 1fr; } }
 @media print { .desk-stats, .desk-attention { display: none !important; } }
 /* Logos placed in a Word template with {{left_logo}} / {{right_logo}} */
-.docx-settings-logo { display: inline-block; height: 1in; width: auto; max-width: 1.4in; vertical-align: middle; object-fit: contain; }
+.docx-settings-logo { display: inline-block; height: 2.5cm !important; width: auto !important; vertical-align: middle; }
 
 /* ---------- One colour for "needs attention": orange (teal = normal work, red only for delete/disable) ---------- */
 :root { --attn: #e8740c; --attn-dark: #b4570a; --attn-text: #a14f00; --attn-soft: #fff1df; --attn-line: #f7d3a8; }

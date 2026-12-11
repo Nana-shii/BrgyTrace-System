@@ -119,9 +119,15 @@ function certificate_template_logo_markers(string $escapedText): string {
     return (string)preg_replace_callback('/\x{E003}(left_logo|right_logo|watermark_seal)\|([a-f0-9]{32}\.(?:png|jpg|webp))\x{E004}/iu', static function (array $m): string {
         $src = 'assets/uploads/barangay-seals/' . $m[2];
         if ($m[1] === 'watermark_seal') {
-            return certificate_template_watermark_html($src, 420, 420);
+            // Faint, centered on the page and behind the text.
+            certificate_template_page_picture('<img class="docx-picture docx-settings-watermark" contenteditable="false" draggable="false"'
+                . ' data-pic="' . certificate_template_picture_id($src . '|watermark') . '" src="' . $src . '" alt="">');
+            return '';
         }
-        return '<img class="docx-settings-logo" src="' . $src . '" alt="' . ($m[1] === 'left_logo' ? 'Municipality logo' : 'Barangay seal') . '">';
+        // Fixed default height (2.5 cm); the width follows the picture.
+        return '<img class="docx-picture docx-settings-logo" contenteditable="false" draggable="false"'
+            . ' data-pic="' . certificate_template_picture_id($src . '|' . $m[1]) . '" src="' . $src . '" alt="'
+            . ($m[1] === 'left_logo' ? 'Municipality logo' : 'Barangay seal') . '">';
     }, $escapedText);
 }
 
@@ -150,6 +156,9 @@ function certificate_template_render_html(string $sourcePath, array $values): st
         if (!is_string($documentXml)) {
             throw new RuntimeException('The selected certificate template has no document content.');
         }
+        $state = &certificate_template_state();
+        $state = ['page' => certificate_template_page_geometry($documentXml), 'page_pictures' => [], 'pictures' => 0, 'indent' => 0.0, 'cell' => 0,
+                  'file' => basename($sourcePath)];
         $headerHtml = '';
         $footerHtml = '';
         foreach (certificate_template_active_parts($zip, $documentXml) as $kind => $partName) {
@@ -164,15 +173,24 @@ function certificate_template_render_html(string $sourcePath, array $values): st
                 $values
             );
             if ($kind === 'header') {
-                $headerHtml .= '<header class="docx-header">' . $partHtml . '</header>';
+                $headerHtml .= $partHtml;
             } else {
-                $footerHtml .= '<footer class="docx-footer">' . $partHtml . '</footer>';
+                $footerHtml .= $partHtml;
             }
         }
+        $bodyHtml = certificate_template_render_part($documentXml, $zip, 'word/_rels/document.xml.rels', $values, true);
 
-        return $headerHtml
-            . certificate_template_render_part($documentXml, $zip, 'word/_rels/document.xml.rels', $values, true)
-            . $footerHtml;
+        // One page with the size and margins of the Word file. The header starts at its distance from the
+        // top and the body never starts above the top margin, as in Word; the same for the footer.
+        $g = $state['page'];
+        $px = static fn(float $v): string => rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.') . 'px';
+        return '<div class="docx-page" data-page-w="' . round($g['w'] / 96, 3) . '" data-page-h="' . round($g['h'] / 96, 3) . '"'
+            . ' style="--page-h:' . $px($g['h']) . ';width:' . $px($g['w']) . ';min-height:' . $px($g['h']) . ';padding:0 ' . $px($g['mr']) . ' 0 ' . $px($g['ml']) . '">'
+            . implode('', $state['page_pictures'])
+            . '<header class="docx-header" style="min-height:' . $px($g['mt']) . ';padding-top:' . $px(min($g['hd'], $g['mt'])) . '">' . $headerHtml . '</header>'
+            . '<div class="docx-body">' . $bodyHtml . '</div>'
+            . '<footer class="docx-footer" style="min-height:' . $px($g['mb']) . ';padding-bottom:' . $px(min($g['fd'], $g['mb'])) . '">' . $footerHtml . '</footer>'
+            . '</div>';
     } finally {
         $zip->close();
     }
@@ -264,11 +282,19 @@ function certificate_template_part_images(ZipArchive $zip, string $relationships
         if (!isset($mimeTypes[$extension])) {
             continue;
         }
-        $contents = $zip->getFromName($entryName);
-        if (!is_string($contents) || strlen($contents) > 5 * 1024 * 1024) {
+        $stat = $zip->statName($entryName);
+        if ($stat === false || $stat['size'] > 5 * 1024 * 1024) {
             continue;
         }
-        $images[$relationshipId] = 'data:' . $mimeTypes[$extension] . ';base64,' . base64_encode($contents);
+        // Served from the template file (template_image.php): the certificate keeps a link, not a copy of the picture.
+        $file = (string)(certificate_template_state()['file'] ?? '');
+        if (preg_match('/\A[a-f0-9]{32}\.docx\z/i', $file) && preg_match('#\Aword/[A-Za-z0-9_./-]{1,150}\z#', $entryName)) {
+            $images[$relationshipId] = 'template_image.php?f=' . rawurlencode($file) . '&amp;e=' . rawurlencode($entryName);
+        } else {
+            $contents = $zip->getFromName($entryName);
+            if (!is_string($contents)) { continue; }
+            $images[$relationshipId] = 'data:' . $mimeTypes[$extension] . ';base64,' . base64_encode($contents);
+        }
     }
     return $images;
 }
@@ -301,8 +327,10 @@ function certificate_template_render_node(DOMNode $node, DOMXPath $xpath, array 
 
     switch ($node->localName) {
         case 'p':
-            return '<p style="' . certificate_template_paragraph_style($node, $xpath) . '">'
-                . certificate_template_render_nodes($node, $xpath, $images) . '</p>';
+            $state = &certificate_template_state();
+            $paragraphStyle = certificate_template_paragraph_style($node, $xpath);
+            $state['indent'] = preg_match('/margin-left:([0-9.]+)pt/', $paragraphStyle, $im) ? (float)$im[1] * 96 / 72 : 0.0;
+            return '<p style="' . $paragraphStyle . '">' . certificate_template_render_nodes($node, $xpath, $images) . '</p>';
         case 'tbl':
             $rows = '';
             foreach ($node->childNodes as $child) {
@@ -326,7 +354,11 @@ function certificate_template_render_node(DOMNode $node, DOMXPath $xpath, array 
                 && ctype_digit($cellWidth->getAttribute('w:w'))) {
                 $cellStyle = ' style="width:' . round(min(20000, (int)$cellWidth->getAttribute('w:w')) / 20, 1) . 'pt"';
             }
-            return '<td' . $cellStyle . '>' . certificate_template_render_nodes($node, $xpath, $images) . '</td>';
+            $state = &certificate_template_state();
+            $state['cell']++;
+            $cellHtml = certificate_template_render_nodes($node, $xpath, $images);
+            $state['cell']--;
+            return '<td' . $cellStyle . '>' . $cellHtml . '</td>';
         case 'r':
             return certificate_template_render_run($node, $xpath, $images);
         case 't':
@@ -497,19 +529,124 @@ function certificate_template_active_parts(ZipArchive $zip, string $documentXml)
     return $parts;
 }
 
-function certificate_template_watermark_html(string $source, int $widthPx, int $heightPx): string {
-    $size = ($widthPx > 0 ? 'width:' . min(900, $widthPx) . 'px;' : '') . ($heightPx > 0 ? 'height:' . min(1200, $heightPx) . 'px;' : '');
-    return '<span class="docx-watermark" contenteditable="false"><img src="' . $source . '" alt="" style="' . $size . '"></span>';
+/* ---- Pictures: printed at the size and position saved in the Word file, and locked ---- */
+
+/** Render state of the template being turned into HTML (page size, pictures placed on the page). */
+function &certificate_template_state(): array {
+    static $state = ['page' => null, 'page_pictures' => [], 'pictures' => 0, 'indent' => 0.0, 'cell' => 0, 'file' => ''];
+    if ($state['page'] === null) {
+        $state['page'] = certificate_template_page_geometry('');
+    }
+    return $state;
+}
+
+/** Page size and margins of the Word file in CSS pixels (96 per inch). Letter with 1-inch margins if missing. */
+function certificate_template_page_geometry(string $documentXml): array {
+    $twips = ['w' => 12240, 'h' => 15840, 'mt' => 1440, 'mr' => 1440, 'mb' => 1440, 'ml' => 1440, 'hd' => 720, 'fd' => 720];
+    if ($documentXml !== '' && preg_match_all('/<w:sectPr\b.*?<\/w:sectPr>/s', $documentXml, $sections)) {
+        $section = end($sections[0]);
+        if (preg_match('/<w:pgSz\b([^>]*)>/', $section, $m)) {
+            foreach (['w' => 'w', 'h' => 'h'] as $key => $attr) {
+                if (preg_match('/\bw:' . $attr . '="(\d+)"/', $m[1], $v)) { $twips[$key] = (int)$v[1]; }
+            }
+        }
+        if (preg_match('/<w:pgMar\b([^>]*)>/', $section, $m)) {
+            foreach (['mt' => 'top', 'mr' => 'right', 'mb' => 'bottom', 'ml' => 'left', 'hd' => 'header', 'fd' => 'footer'] as $key => $attr) {
+                if (preg_match('/\bw:' . $attr . '="-?(\d+)"/', $m[1], $v)) { $twips[$key] = (int)$v[1]; }
+            }
+        }
+    }
+    $twips['w'] = max(2880, min(31680, $twips['w']));
+    $twips['h'] = max(2880, min(31680, $twips['h']));
+    return array_map(static fn($t) => $t / 15, $twips);   // 1440 twips = 96 px
+}
+
+/** Stable id of a picture, used to check on the server that template pictures were not changed. */
+function certificate_template_picture_id(string $fingerprint): string {
+    $state = &certificate_template_state();
+    $state['pictures']++;
+    return 'pic-' . $state['pictures'] . '-' . substr(sha1($fingerprint), 0, 12);
+}
+
+/** Adds a picture placed relative to the page (drawn on the page itself, not in a paragraph). */
+function certificate_template_page_picture(string $html): void {
+    $state = &certificate_template_state();
+    $state['page_pictures'][] = $html;
+}
+
+function certificate_template_px(float $value): string {
+    return rtrim(rtrim(number_format($value, 2, '.', ''), '0'), '.') . 'px';
+}
+
+/**
+ * One picture of the template. $place: null = in the line of text (inline); otherwise
+ * ['to' => 'page'|'paragraph', 'left' => px, 'top' => px, 'behind' => bool, 'opacity' => 0..1].
+ * Width and height are the size saved in the Word file: the picture is never stretched or shrunk.
+ */
+function certificate_template_picture_html(string $src, float $width, float $height, ?array $place): string {
+    $id = certificate_template_picture_id($src . '|' . round($width, 2) . '|' . round($height, 2) . '|' . json_encode($place));
+    $size = ($width > 0 ? 'width:' . certificate_template_px($width) . ';' : '') . ($height > 0 ? 'height:' . certificate_template_px($height) . ';' : '');
+    if ($place === null) {
+        return '<img class="docx-picture" contenteditable="false" draggable="false" data-pic="' . $id . '" src="' . $src . '" alt="" style="' . $size . '">';
+    }
+    $style = 'left:' . certificate_template_px($place['left']) . ';top:' . certificate_template_px($place['top']) . ';' . $size
+        . 'z-index:' . ($place['behind'] ? '-1' : '1') . ';'
+        . (($place['opacity'] ?? 1) < 1 ? 'opacity:' . round((float)$place['opacity'], 2) . ';' : '');
+    $html = '<img class="docx-picture docx-anchored" contenteditable="false" draggable="false" data-pic="' . $id . '" src="' . $src . '" alt="" style="' . $style . '">';
+    if ($place['to'] === 'page') {
+        certificate_template_page_picture($html);
+        return '';
+    }
+    return $html;
+}
+
+/**
+ * Where a floating picture goes. Horizontal and vertical positions are measured as Word does
+ * (from the page, the margins or the paragraph); positions on the page are drawn on the page,
+ * positions from the paragraph are drawn in the paragraph.
+ */
+function certificate_template_place(string $hFrom, ?float $hOffset, string $hAlign, string $vFrom, ?float $vOffset, string $vAlign,
+                                    float $width, float $height, bool $behind, float $opacity): array {
+    $state = &certificate_template_state();
+    $g = $state['page'];
+    $inCell = $state['cell'] > 0;
+    $areaH = match ($hFrom) {
+        'page' => [0.0, $g['w']],
+        'leftMargin', 'insideMargin' => [0.0, $g['ml']],
+        'rightMargin', 'outsideMargin' => [$g['w'] - $g['mr'], $g['mr']],
+        default => [$g['ml'], $g['w'] - $g['ml'] - $g['mr']],   // margin, column, character
+    };
+    $x = $hOffset !== null ? $areaH[0] + $hOffset : match ($hAlign) {
+        'center' => $areaH[0] + ($areaH[1] - $width) / 2,
+        'right', 'outside' => $areaH[0] + $areaH[1] - $width,
+        default => $areaH[0],
+    };
+    $pageV = in_array($vFrom, ['page', 'margin', 'topMargin', 'bottomMargin', 'insideMargin', 'outsideMargin'], true);
+    if ($pageV && !$inCell) {
+        $areaV = match ($vFrom) {
+            'page' => [0.0, $g['h']],
+            'topMargin' => [0.0, $g['mt']],
+            'bottomMargin' => [$g['h'] - $g['mb'], $g['mb']],
+            default => [$g['mt'], $g['h'] - $g['mt'] - $g['mb']],
+        };
+        $y = $vOffset !== null ? $areaV[0] + $vOffset : match ($vAlign) {
+            'center' => $areaV[0] + ($areaV[1] - $height) / 2,
+            'bottom', 'outside' => $areaV[0] + $areaV[1] - $height,
+            default => $areaV[0],
+        };
+        return ['to' => 'page', 'left' => $x, 'top' => $y, 'behind' => $behind, 'opacity' => $opacity];
+    }
+    // From the paragraph: the paragraph starts at the left margin plus its indent (in a table cell, at the cell).
+    $left = ($inCell && in_array($hFrom, ['column', 'character'], true)) ? ($hOffset ?? 0.0) : $x - $g['ml'] - $state['indent'];
+    return ['to' => 'paragraph', 'left' => $left, 'top' => $vOffset ?? 0.0, 'behind' => $behind, 'opacity' => $opacity];
 }
 
 function certificate_template_render_drawing(DOMElement $drawing, DOMXPath $xpath, array $images): string {
+    $emu = static fn(string $v): float => is_numeric($v) ? (float)$v / 9525 : 0.0;   // 914400 EMU = 1 inch = 96 px
     $anchor = $xpath->query('./wp:anchor', $drawing)->item(0);
-    $extent = $xpath->query('.//wp:extent', $drawing)->item(0);
-    $widthPx = $extent instanceof DOMElement && ctype_digit($extent->getAttribute('cx'))
-        ? (int)round((int)$extent->getAttribute('cx') / 9525) : 0;
-    $heightPx = $extent instanceof DOMElement && ctype_digit($extent->getAttribute('cy'))
-        ? (int)round((int)$extent->getAttribute('cy') / 9525) : 0;
-    $behindText = $anchor instanceof DOMElement && $anchor->getAttribute('behindDoc') === '1';
+    $extent = $xpath->query('./wp:anchor/wp:extent | ./wp:inline/wp:extent', $drawing)->item(0);
+    $width = $extent instanceof DOMElement ? $emu($extent->getAttribute('cx')) : 0.0;
+    $height = $extent instanceof DOMElement ? $emu($extent->getAttribute('cy')) : 0.0;
 
     $html = '';
     foreach ($xpath->query('.//a:blip', $drawing) as $blip) {
@@ -520,12 +657,39 @@ function certificate_template_render_drawing(DOMElement $drawing, DOMXPath $xpat
         if (!isset($images[$relationshipId])) {
             continue;
         }
-        if ($behindText) {
-            $html .= certificate_template_watermark_html($images[$relationshipId], $widthPx, $heightPx);
-        } else {
-            $html .= '<img class="docx-inline-image" src="' . $images[$relationshipId] . '" alt=""'
-                . ($widthPx > 0 ? ' style="width:' . min(900, $widthPx) . 'px"' : '') . '>';
+        $place = null;
+        if ($anchor instanceof DOMElement) {
+            // Transparency and "Washout" set on the picture in Word.
+            $opacity = 1.0;
+            $alpha = $xpath->query('./a:alphaModFix', $blip)->item(0);
+            if ($alpha instanceof DOMElement && is_numeric($alpha->getAttribute('amt'))) {
+                $opacity = max(0.05, min(1, (float)$alpha->getAttribute('amt') / 100000));
+            }
+            $lum = $xpath->query('./a:lum', $blip)->item(0);
+            if ($lum instanceof DOMElement && (float)$lum->getAttribute('bright') > 0) {
+                $opacity = min($opacity, max(0.15, 1 - (float)$lum->getAttribute('bright') / 100000));
+            }
+            $behind = $anchor->getAttribute('behindDoc') === '1';
+            if ($anchor->getAttribute('simplePos') === '1' && ($simple = $xpath->query('./wp:simplePos', $anchor)->item(0)) instanceof DOMElement) {
+                $place = certificate_template_place('page', $emu($simple->getAttribute('x')), '', 'page', $emu($simple->getAttribute('y')), '',
+                    $width, $height, $behind, $opacity);
+            } else {
+                $pos = [];
+                foreach (['H' => 'positionH', 'V' => 'positionV'] as $axis => $tag) {
+                    $node = $xpath->query('./wp:' . $tag, $anchor)->item(0);
+                    $offset = $node instanceof DOMElement ? $xpath->query('./wp:posOffset', $node)->item(0) : null;
+                    $align = $node instanceof DOMElement ? $xpath->query('./wp:align', $node)->item(0) : null;
+                    $pos[$axis] = [
+                        $node instanceof DOMElement ? $node->getAttribute('relativeFrom') : 'column',
+                        $offset instanceof DOMNode ? $emu(trim($offset->textContent)) : null,
+                        $align instanceof DOMNode ? trim($align->textContent) : 'left',
+                    ];
+                }
+                $place = certificate_template_place($pos['H'][0], $pos['H'][1], $pos['H'][2], $pos['V'][0], $pos['V'][1], $pos['V'][2],
+                    $width, $height, $behind, $opacity);
+            }
         }
+        $html .= certificate_template_picture_html($images[$relationshipId], $width, $height, $place);
     }
     foreach ($xpath->query('.//w:txbxContent', $drawing) as $textBox) {
         $html .= '<span class="docx-textbox">' . certificate_template_render_nodes($textBox, $xpath, $images) . '</span>';
@@ -541,6 +705,10 @@ function certificate_template_vml_points(string $style, string $property): int {
     return (int)round((float)$match[1] * $factor);
 }
 
+function certificate_template_vml_value(string $style, string $property): string {
+    return preg_match('/(?:\A|;)\s*' . preg_quote($property, '/') . '\s*:\s*([^;]+)/i', $style, $m) ? strtolower(trim($m[1])) : '';
+}
+
 function certificate_template_render_pict(DOMElement $pict, DOMXPath $xpath, array $images): string {
     $html = '';
     foreach ($xpath->query('.//v:shape', $pict) as $shape) {
@@ -550,17 +718,35 @@ function certificate_template_render_pict(DOMElement $pict, DOMXPath $xpath, arr
         $style = $shape->getAttribute('style');
         $widthPx = certificate_template_vml_points($style, 'width');
         $heightPx = certificate_template_vml_points($style, 'height');
-        $isWatermark = stripos($shape->getAttribute('id'), 'watermark') !== false
-            || preg_match('/z-index\s*:\s*-/i', $style) === 1;
 
         $imageData = $xpath->query('./v:imagedata', $shape)->item(0);
         if ($imageData instanceof DOMElement) {
             $relationshipId = $imageData->getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
             if (isset($images[$relationshipId])) {
-                $html .= $isWatermark
-                    ? certificate_template_watermark_html($images[$relationshipId], $widthPx, $heightPx)
-                    : '<img class="docx-inline-image" src="' . $images[$relationshipId] . '" alt=""'
-                        . ($widthPx > 0 ? ' style="width:' . min(900, $widthPx) . 'px"' : '') . '>';
+                $place = null;
+                if (certificate_template_vml_value($style, 'position') === 'absolute') {
+                    // Word's picture watermark and other floating VML pictures.
+                    $from = static fn(string $v, string $default): string => match ($v) {
+                        'page' => 'page', 'margin' => 'margin', 'left-margin-area' => 'leftMargin', 'right-margin-area' => 'rightMargin',
+                        'top-margin-area' => 'topMargin', 'bottom-margin-area' => 'bottomMargin', 'line' => 'line', 'char' => 'character',
+                        'text' => $default, default => $default,
+                    };
+                    $hAlign = certificate_template_vml_value($style, 'mso-position-horizontal');
+                    $vAlign = certificate_template_vml_value($style, 'mso-position-vertical');
+                    $washout = $imageData->getAttribute('gain') !== '' || $imageData->getAttribute('blacklevel') !== '';
+                    $place = certificate_template_place(
+                        $from(certificate_template_vml_value($style, 'mso-position-horizontal-relative'), 'column'),
+                        in_array($hAlign, ['left', 'center', 'right', 'inside', 'outside'], true) ? null : (float)certificate_template_vml_points($style, 'margin-left'),
+                        $hAlign ?: 'left',
+                        $from(certificate_template_vml_value($style, 'mso-position-vertical-relative'), 'paragraph'),
+                        in_array($vAlign, ['top', 'center', 'bottom', 'inside', 'outside'], true) ? null : (float)certificate_template_vml_points($style, 'margin-top'),
+                        $vAlign ?: 'top',
+                        (float)$widthPx, (float)$heightPx,
+                        preg_match('/z-index\s*:\s*-/i', $style) === 1,
+                        $washout ? 0.3 : 1.0
+                    );
+                }
+                $html .= certificate_template_picture_html($images[$relationshipId], (float)$widthPx, (float)$heightPx, $place);
             }
         }
         $textPath = $xpath->query('./v:textpath', $shape)->item(0);
@@ -568,9 +754,10 @@ function certificate_template_render_pict(DOMElement $pict, DOMXPath $xpath, arr
             $color = ltrim($shape->getAttribute('fillcolor'), '#');
             $color = preg_match('/\A[0-9a-f]{6}\z/i', $color) ? '#' . $color : '#c0c0c0';
             $rotation = preg_match('/rotation\s*:\s*(-?[0-9.]+)/i', $style, $match) ? (float)$match[1] : 315.0;
-            $html .= '<span class="docx-watermark docx-watermark-text" contenteditable="false" style="color:' . $color
+            // Word's text watermark: centered on the page, behind the text.
+            certificate_template_page_picture('<span class="docx-watermark docx-watermark-text" contenteditable="false" style="color:' . $color
                 . ';transform:translate(-50%,-50%) rotate(' . $rotation . 'deg)">'
-                . htmlspecialchars($textPath->getAttribute('string'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</span>';
+                . htmlspecialchars($textPath->getAttribute('string'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</span>');
         }
         foreach ($xpath->query('.//w:txbxContent', $shape) as $textBox) {
             $html .= '<span class="docx-textbox">' . certificate_template_render_nodes($textBox, $xpath, $images) . '</span>';
