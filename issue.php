@@ -25,7 +25,7 @@ if (isset($_GET['check'])) {
             'date' => date('M j, Y', strtotime($row['incident_date'])),
             'stage' => $row['stage'],
             'summary' => mb_strimwidth((string)$row['summary'], 0, 140, '…'),
-            'counts' => pending_fee_applies_to_role($pdo, (string)$row['party_role']),
+            'counts' => true,   // any party (complainant or respondent) of an open case
             'missed' => $row['party_role'] === 'Respondent' && !empty($row['missed_summon']) ? date('M j, Y', strtotime($row['missed_summon'])) : '',
         ];
     };
@@ -99,9 +99,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($err === '') {
-        // Only the parties chosen in Settings (respondents, or complainants too) pay the pending-case fee.
-        $counting = static fn(array $party): bool => pending_fee_applies_to_role($pdo, (string)$party['party_role']);
-        $hasPendingCase = (bool)array_filter(array_merge($matches['linked'], $confirmed), $counting);
+        // The pending-case fee applies when the requester is any party (complainant or respondent) of an open case:
+        // a linked party, or a possible match the secretary confirmed.
+        $hasPendingCase = (bool)array_merge($matches['linked'], $confirmed);
         $fee = $waiverReason !== null ? 0.0 : cert_fee_for($pdo, $certType, $hasPendingCase);
         // The signing official decides: a conduct certificate with a pending case, or a respondent who did not
         // appear to a summons (revenue code, grounds for non-issuance).
@@ -262,7 +262,6 @@ include __DIR__ . '/includes/layout_top.php';
   const types = <?= json_encode($typeOptions, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
   const previousAnswers = <?= json_encode(is_array($_POST['match'] ?? null) ? $_POST['match'] : new stdClass(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
   const presetResidentId = <?= (int)$selectedResidentId ?>;
-  const pendingFeeParties = <?= json_encode(pending_fee_parties($pdo)) ?>;
   const search = document.getElementById('resident-search');
   const residentId = document.getElementById('resident-id');
   const results = document.getElementById('resident-search-results');
@@ -359,7 +358,7 @@ include __DIR__ . '/includes/layout_top.php';
       });
     }
     parts.push(el('p', 'mb-0 small', 'A pending case does not stop the certificate; it changes the fee and requires an OR. '
-      + (pendingFeeParties === 'both' ? 'Complainants and respondents pay the pending-case fee.' : 'Only respondents pay the pending-case fee.')));
+      + 'Complainants and respondents of an open case pay the pending-case fee.'));
     blotterCheck.replaceChildren(...parts);
     updateFee();
   }

@@ -49,8 +49,7 @@ $flash = flash();
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= e($page_title) ?> · BrgyTrace</title>
 <link rel="stylesheet" href="assets/vendor/bootstrap.min.css">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="assets/css/style.css?v=certificate-desk-49">
+<link rel="stylesheet" href="assets/css/style.css?v=certificate-desk-50">
 </head>
 <body<?= $isAdminDashboard ? ' class="admin-dashboard-view"' : '' ?>>
 <div class="app">

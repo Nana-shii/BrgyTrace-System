@@ -344,7 +344,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $ordinance = $postString('fee_ordinance');
         }
-        $pendingParties = $postString('pending_fee_parties') === 'both' ? 'both' : 'respondent';
         $prefix = strtoupper((string)preg_replace('/[^A-Za-z0-9]/', '', $postString('control_prefix')));
         $ticketInput = isset($_POST['cash_ticket_price']) ? filter_var($postString('cash_ticket_price'), FILTER_VALIDATE_INT) : $cashTicketPrice;
         if ($error === '' && ($ticketInput === false || $ticketInput < 1 || $ticketInput > 1000)) {
@@ -363,7 +362,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $settingsToSave = [
                 'fee_table' => json_encode($table),
                 'fee_ordinance' => $ordinance,
-                'pending_fee_parties' => $pendingParties,
                 'control_prefix' => $prefix,
                 'certificate_qr' => !empty($_POST['certificate_qr']) ? '1' : '0',
                 'cash_ticket_price' => (string)(int)$ticketInput,
@@ -376,7 +374,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($r['enabled']) { $parts[] = $type . ' ' . $r['regular'] . '/' . $r['pending']; }
             }
             $auditAction = $typeNotes ? 'Certificate types changed' : 'Fee table updated';
-            $auditDetail = mb_substr(($typeNotes ? implode('; ', $typeNotes) . ' · ' : '') . ($ordinance !== '' ? $ordinance . ' · ' : '') . implode('; ', $parts) . ' · pending-case fee for ' . ($pendingParties === 'both' ? 'complainants and respondents' : 'respondents only') . ' · prefix ' . $prefix . ' · cash ticket ' . (int)$ticketInput . ' · ' . (int)$stubInput . ' pcs per stub', 0, 900);
+            $auditDetail = mb_substr(($typeNotes ? implode('; ', $typeNotes) . ' · ' : '') . ($ordinance !== '' ? $ordinance . ' · ' : '') . implode('; ', $parts) . ' · prefix ' . $prefix . ' · cash ticket ' . (int)$ticketInput . ' · ' . (int)$stubInput . ' pcs per stub', 0, 900);
         }
     } elseif ($section === 'retention') {
         $years = filter_var($_POST['retention_years'] ?? '', FILTER_VALIDATE_INT);
@@ -802,19 +800,6 @@ $lastBackup = local_backup_last_time($pdo);
         <p class="form-text mb-0">Copy the title of the barangay&rsquo;s revenue (tax) ordinance that sets the certificate fees, for example Barangay Tax Ordinance No. 02, Series of 2026. The secretary sees: <strong id="ordinance-preview"><?= e($ordinanceNo !== '' && $ordinanceYear !== '' ? $ordinanceKind . ' No. ' . $ordinanceNo . ', Series of ' . $ordinanceYear : 'Revenue ordinance not yet entered') ?></strong></p>
         <?php if ($ordinanceSaved !== '' && $ordinanceNo === ''): ?><p class="form-text mb-0">Saved before: <?= e($ordinanceSaved) ?></p><?php endif; ?>
       </fieldset>
-      <?php $pp = $error !== '' && $errorSection === 'fees' ? ($postString('pending_fee_parties') === 'both' ? 'both' : 'respondent') : pending_fee_parties($pdo); ?>
-      <fieldset class="ordinance-box mt-3">
-        <legend class="form-label">Who pays the fee with a pending case</legend>
-        <div class="form-check">
-          <input class="form-check-input" type="radio" name="pending_fee_parties" id="pfp-respondent" value="respondent" <?= $pp === 'respondent' ? 'checked' : '' ?>>
-          <label class="form-check-label" for="pfp-respondent"><strong>Respondents only</strong> &middot; the person complained against in an open case</label>
-        </div>
-        <div class="form-check">
-          <input class="form-check-input" type="radio" name="pending_fee_parties" id="pfp-both" value="both" <?= $pp === 'both' ? 'checked' : '' ?>>
-          <label class="form-check-label" for="pfp-both"><strong>Complainants and respondents</strong> &middot; every party of an open case</label>
-        </div>
-        <p class="form-text mb-0">Follow the revenue ordinance. The secretary still sees every open case of the resident; this only decides the fee, the OR-only rule and the flag for the signing official.</p>
-      </fieldset>
       <div class="table-responsive mt-3">
       <table class="table align-middle fee-table">
         <thead><tr>
@@ -1228,10 +1213,6 @@ $lastBackup = local_backup_last_time($pdo);
     if (tp && Number(tp.value) !== Number(tp.defaultValue)) changes.push(['Price of one cash ticket', '', peso(tp.defaultValue), peso(tp.value)]);
     const qr = form.elements.certificate_qr;
     if (qr && qr.checked !== qr.defaultChecked) changes.push(['QR code on certificates', '', qr.defaultChecked ? 'On' : 'Off', qr.checked ? 'On' : 'Off']);
-    const pfp = [...form.querySelectorAll('input[name="pending_fee_parties"]')];
-    const pfpOld = pfp.find(r => r.defaultChecked), pfpNew = pfp.find(r => r.checked);
-    const pfpLabel = r => r && r.value === 'both' ? 'Complainants and respondents' : 'Respondents only';
-    if (pfpNew && pfpOld !== pfpNew) changes.push(['Who pays the fee with a pending case', '', pfpLabel(pfpOld), pfpLabel(pfpNew)]);
     // The fee with a pending case cannot be lower than the regular fee.
     for (const tr of form.querySelectorAll('.fee-table tbody tr')) {
       const reg = tr.querySelector('input[name^="fee_regular"]'), pen = tr.querySelector('input[name^="fee_pending"]');

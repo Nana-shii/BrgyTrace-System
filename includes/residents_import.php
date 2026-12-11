@@ -9,11 +9,24 @@ function residents_import_columns(): array {
 function residents_import_template_csv(): string {
     $handle = fopen('php://temp', 'r+');
     fputcsv($handle, residents_import_columns(), ',', '"', '');
-    fputcsv($handle, ['Dela Cruz', 'Juan', 'Santos', '', '1990-01-31', 'Male', 'Single', 'Purok 1', 'Purok 1, Tanwalang', '0917 000 0001'], ',', '"', '');
     rewind($handle);
     $csv = stream_get_contents($handle);
     fclose($handle);
     return "\xEF\xBB\xBF" . $csv;
+}
+
+/** Birthdate from the CSV: mm/dd/yyyy (the template), or yyyy-mm-dd from older files. Null when it is not a real date. */
+function residents_import_parse_date(string $value): ?DateTime {
+    $value = trim($value);
+    if (preg_match('#\A(\d{1,2})/(\d{1,2})/(\d{4})\z#', $value, $m)) {
+        [$mo, $d, $y] = [(int)$m[1], (int)$m[2], (int)$m[3]];
+    } elseif (preg_match('#\A(\d{4})[-/](\d{1,2})[-/](\d{1,2})\z#', $value, $m)) {
+        [$y, $mo, $d] = [(int)$m[1], (int)$m[2], (int)$m[3]];
+    } else {
+        return null;
+    }
+    if (!checkdate($mo, $d, $y)) { return null; }
+    return new DateTime(sprintf('%04d-%02d-%02d', $y, $mo, $d));
 }
 
 function residents_import_header_key(string $header): string {
@@ -86,7 +99,7 @@ function residents_import_csv(PDO $pdo, string $path, bool $updateExisting): arr
         $key = residents_import_header_key((string)$name);
         if ($key !== '' && !isset($columnIndex[$key])) { $columnIndex[$key] = $index; }
     }
-    $missing = array_values(array_diff(['last_name', 'first_name', 'birthdate', 'sex', 'purok'], array_keys($columnIndex)));
+    $missing = array_values(array_diff(['last_name', 'first_name', 'birthdate', 'sex', 'civil_status', 'purok'], array_keys($columnIndex)));
     if ($missing) {
         fclose($stream);
         $result['error'] = 'Missing column(s): ' . implode(', ', $missing) . '. Use "Download CSV template" for the correct headings.';
@@ -120,7 +133,7 @@ function residents_import_csv(PDO $pdo, string $path, bool $updateExisting): arr
         }
 
         $missingFields = [];
-        foreach (['last_name', 'first_name', 'purok'] as $required) {
+        foreach (['last_name', 'first_name', 'birthdate', 'sex', 'civil_status', 'purok'] as $required) {
             if ($row[$required] === '') { $missingFields[] = $required; }
         }
         if ($missingFields) { $addProblem($rowNumber, 'missing ' . implode(', ', $missingFields)); continue; }
@@ -131,10 +144,9 @@ function residents_import_csv(PDO $pdo, string $path, bool $updateExisting): arr
         }
         if ($tooLong !== '') { $addProblem($rowNumber, $tooLong); continue; }
 
-        $birth = DateTime::createFromFormat('!Y-m-d', str_replace('/', '-', $row['birthdate']));
-        $birthErrors = DateTime::getLastErrors();
-        if (!$birth || ($birthErrors && ($birthErrors['warning_count'] > 0 || $birthErrors['error_count'] > 0))) {
-            $addProblem($rowNumber, 'birthdate "' . $row['birthdate'] . '" must be YYYY-MM-DD (for example 1990-01-31)');
+        $birth = residents_import_parse_date($row['birthdate']);
+        if (!$birth) {
+            $addProblem($rowNumber, 'birthdate "' . $row['birthdate'] . '" must be mm/dd/yyyy (for example 01/31/1990)');
             continue;
         }
         if ($birth > new DateTime('today') || (int)$birth->format('Y') < 1900) {
@@ -148,9 +160,7 @@ function residents_import_csv(PDO $pdo, string $path, bool $updateExisting): arr
         $row['sex'] = $sexes[$sexKey];
 
         $statusKey = strtolower($row['civil_status']);
-        if ($statusKey === '') {
-            $row['civil_status'] = 'Single';
-        } elseif (isset($statuses[$statusKey])) {
+        if (isset($statuses[$statusKey])) {
             $row['civil_status'] = $statuses[$statusKey];
         } else {
             $addProblem($rowNumber, 'civil_status must be Single, Married, Widowed or Separated');
@@ -258,6 +268,9 @@ function residents_export_csv(array $rows): string {
         $line = [];
         foreach (residents_import_columns() as $column) {
             $value = (string)($r[$column] ?? '');
+            if ($column === 'birthdate' && preg_match('/\A(\d{4})-(\d{2})-(\d{2})\z/', $value, $m)) {
+                $value = $m[2] . '/' . $m[3] . '/' . $m[1];   // mm/dd/yyyy, as in the template
+            }
             // keep spreadsheet programs from treating a value as a formula
             $line[] = preg_match('/\A[=+\-@]/', $value) ? "'" . $value : $value;
         }

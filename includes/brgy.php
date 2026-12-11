@@ -93,18 +93,6 @@ function cert_type_filter_select_options(PDO $pdo, string $selected): string {
     return $html;
 }
 
-/**
- * Which parties of an open blotter case pay the fee with a pending case (Settings, Fees):
- * 'respondent' (default) or 'both' (complainant and respondent).
- */
-function pending_fee_parties(PDO $pdo): string {
-    return app_setting($pdo, 'pending_fee_parties', 'respondent') === 'both' ? 'both' : 'respondent';
-}
-
-function pending_fee_applies_to_role(PDO $pdo, string $role): bool {
-    return pending_fee_parties($pdo) === 'both' || $role === 'Respondent';
-}
-
 /** Where the resident list comes from (Settings, Resident list): 'bims' or 'own' (an Excel list or RBI kept in BrgyTrace). */
 function resident_source_mode(PDO $pdo): string {
     return app_setting($pdo, 'resident_source', 'own') === 'bims' ? 'bims' : 'own';

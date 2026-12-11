@@ -47,8 +47,6 @@ const CERT_TYPES = [
     'Business Clearance'       => 100,
     'Solo Parent'              => 100,
 ];
-// Kept for old pages and help text; the fee table in Settings is what is applied.
-const PENDING_CASE_CERTIFICATE_FEE = 200;
 
 // Reasons for waiving a fee. Every waiver is written to the audit log.
 const FEE_WAIVER_REASONS = [
