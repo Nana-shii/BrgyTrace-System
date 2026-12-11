@@ -2,7 +2,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/treasury.php';
 
-const BRGYTRACE_SCHEMA_VERSION = 8;
+const BRGYTRACE_SCHEMA_VERSION = 9;
 
 function db_connect(string $user, string $pass): PDO {
     return new PDO('mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4', $user, $pass, [
@@ -417,6 +417,8 @@ function db_migrate(PDO $db): void {
     // v8: only the ten tables of Table 12 remain.
     db_retire_bank_deposits($db);
     $db->exec("DELETE FROM app_settings WHERE setting_key = 'app_grants_version'");
+    // v9: certificates carry no QR code (verified by control number, saved record and REPRINT mark).
+    $db->exec("DELETE FROM app_settings WHERE setting_key = 'certificate_qr'");
 
     $db->prepare("INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version', ?, NOW())
                   ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = VALUES(updated_at)")

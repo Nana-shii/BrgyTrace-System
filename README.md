@@ -38,7 +38,7 @@
 ## Settings (admin)
 - Officers and signing officials, logos and watermark: Settings → Barangay information.
 - Fee table (regular rate, rate with a pending case, which types are issued, which speak of conduct), revenue ordinance,
-  control-number prefix and QR code: Settings → Fee table. `CERT_TYPE_DEFAULTS` in `includes/config.php` holds the starting values.
+  and control-number prefix: Settings → Fee table. `CERT_TYPE_DEFAULTS` in `includes/config.php` holds the starting values.
 - Fee waiver reasons: `FEE_WAIVER_REASONS` in `includes/config.php`.
 - Templates: upload, make default, activate or deactivate. A type without an active template cannot be printed.
 - Backup time and folders, and the backup key pair (RSA-3072; every backup sealed with AES-256 and the public key): Settings → Backup.
@@ -61,8 +61,8 @@
 - Audit log: SHA-256 hash chain (`prev_hash`, `row_hash`), BEFORE UPDATE/DELETE triggers, insert-only application account,
   latest hash written to `backup-log.txt` with every backup (daily anchor).
 - Certificates: record fields are locked in the editor and checked again on the server; generated and final text are saved
-  and the difference is logged; control number `PREFIX-YYYY-NNNNNN` and optional QR; reprints are marked "REPRINT".
+  and the difference is logged; control number `PREFIX-YYYY-NNNNNN` (no QR code); reprints are marked "REPRINT".
 - Receipts: `payments` table, OR numbers unique (spaces ignored); cash-ticket pieces checked for overlap within the same stub.
 - Backups: sealed with the public key only; the private key is not on the computer or in the database.
 - All database queries use PDO prepared statements; forms use a CSRF token; passwords are hashed.
-- Bootstrap and the QR library are included locally in `assets/vendor/`, so the system works without internet.
+- Bootstrap is included locally in `assets/vendor/`, so the system works without internet.

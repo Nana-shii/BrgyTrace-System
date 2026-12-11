@@ -1,5 +1,17 @@
 <?php
 
+/**
+ * True when BrgyTrace can really save a file in $dir: writes a small test file, reads it back and removes it.
+ * (is_writable() is not reliable on Windows, especially for USB drives.)
+ */
+function local_backup_can_write(string $dir): bool {
+    if ($dir === '' || !@is_dir($dir)) { return false; }
+    $file = rtrim($dir, '\\/') . DIRECTORY_SEPARATOR . '.brgytrace-write-test-' . bin2hex(random_bytes(4));
+    $ok = @file_put_contents($file, 'BrgyTrace write test') === 20 && @filesize($file) === 20;
+    @unlink($file);
+    return $ok && !file_exists($file);
+}
+
 function local_backup_default_directory(): string {
     return rtrim(dirname(__DIR__, 4), '\\/') . DIRECTORY_SEPARATOR . 'BrgyTraceBackups';
 }

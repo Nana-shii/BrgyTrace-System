@@ -240,12 +240,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'The main backup folder name is too long.';
         } elseif ($backupMain !== '' && !is_dir($backupMain) && !@mkdir($backupMain, 0775, true)) {
             $error = 'The main backup folder could not be created. Choose another folder.';
-        } elseif ($backupMain !== '' && !is_writable($backupMain)) {
-            $error = 'The main backup folder cannot be written to. Choose another folder.';
+        } elseif ($backupMain !== '' && !local_backup_can_write($backupMain)) {
+            $error = 'BrgyTrace could not save a test file in the main backup folder (' . $backupMain . '). Choose another folder.';
         } elseif (strlen($backupDrive) > 200 || strlen($backupCloud) > 100) {
             $error = 'The drive folder or cloud account is too long.';
         } elseif ($backupDrive !== '' && !is_dir($backupDrive)) {
             $error = 'The external drive folder was not found. Plug in the drive and check the folder name.';
+        } elseif ($backupDrive !== '' && !local_backup_can_write($backupDrive)) {
+            $error = 'BrgyTrace could not save a test file in the second-copy folder (' . $backupDrive . '). Check that the USB is plugged in, is not write-protected and has free space, or choose another folder.';
         } else {
             $backupKeep = (int)$keepInput;
             $settingsToSave = [
@@ -390,7 +392,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'fee_table' => json_encode($table),
                 'fee_ordinance' => $ordinance,
                 'control_prefix' => $prefix,
-                'certificate_qr' => !empty($_POST['certificate_qr']) ? '1' : '0',
                 'cash_ticket_price' => (string)(int)$ticketInput,
                 'cash_ticket_stub_size' => (string)(int)$stubInput,
             ];
@@ -857,12 +858,6 @@ $lastBackup = local_backup_last_time($pdo);
           <input class="form-control" id="cash_ticket_stub_size" name="cash_ticket_stub_size" type="number" min="10" max="5000" step="1" value="<?= (int)$ticketStubSize ?>" required>
           <p class="form-text mb-0">Cash tickets have no printed numbers; BrgyTrace counts the pieces in each stub.</p>
         </div>
-        <div class="d-flex align-items-center">
-          <div class="form-check form-switch mt-3">
-            <input class="form-check-input" type="checkbox" role="switch" id="certificate_qr" name="certificate_qr" value="1" <?= app_setting($pdo, 'certificate_qr', '1') === '1' ? 'checked' : '' ?>>
-            <label class="form-check-label" for="certificate_qr">Print a QR code of the control number</label>
-          </div>
-        </div>
       </div>
       <button class="btn btn-teal px-4 mt-3" type="submit">Save fees and receipts</button>
     </form>
@@ -1193,8 +1188,6 @@ $lastBackup = local_backup_last_time($pdo);
     });
     const tp = form.elements.cash_ticket_price;
     if (tp && Number(tp.value) !== Number(tp.defaultValue)) changes.push(['Price of one cash ticket', '', peso(tp.defaultValue), peso(tp.value)]);
-    const qr = form.elements.certificate_qr;
-    if (qr && qr.checked !== qr.defaultChecked) changes.push(['QR code on certificates', '', qr.defaultChecked ? 'On' : 'Off', qr.checked ? 'On' : 'Off']);
     // The fee with a pending case cannot be lower than the regular fee.
     for (const tr of form.querySelectorAll('.fee-table tbody tr')) {
       const reg = tr.querySelector('input[name^="fee_regular"]'), pen = tr.querySelector('input[name^="fee_pending"]');
@@ -1228,6 +1221,14 @@ $lastBackup = local_backup_last_time($pdo);
   <div role="dialog" aria-modal="true" aria-labelledby="fp-title" style="background:#fff;border-radius:14px;width:100%;max-width:520px;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.25);">
     <div style="padding:16px 20px 8px;"><h2 id="fp-title" class="h5 mb-1">Choose a folder</h2>
       <div id="fp-path" class="small text-secondary" style="word-break:break-all;">This computer</div></div>
+    <div style="padding:0 16px 10px;">
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <span class="small fw-semibold">Drives:</span>
+        <span id="fp-drives" class="d-flex gap-2 flex-wrap"></span>
+        <button class="btn btn-outline-secondary btn-sm ms-auto" type="button" id="fp-refresh">Refresh</button>
+      </div>
+      <div id="fp-drives-note" class="small mt-1" style="color:var(--attn)" hidden></div>
+    </div>
     <div id="fp-list" style="overflow:auto;padding:4px 12px;min-height:200px;flex:1;border-top:1px solid #e5e7eb;border-bottom:1px solid #e5e7eb;"></div>
     <div id="fp-error" class="small text-danger px-3 pt-2" hidden></div>
     <div id="fp-new" class="px-3 pt-2" hidden>
@@ -1256,14 +1257,36 @@ $lastBackup = local_backup_last_time($pdo);
   const newBox = document.getElementById('fp-new');
   const newName = document.getElementById('fp-new-name');
   const csrf = <?= json_encode(csrf_token()) ?>;
-  let targetInput = null, current = '', canSelect = false;
+  let targetInput = null, current = '', canSelect = false, canWrite = false;
+  const drivesBox = document.getElementById('fp-drives');
+  const drivesNote = document.getElementById('fp-drives-note');
+
+  // Drives are checked again every time the picker opens and when Refresh is pressed.
+  async function loadDrives() {
+    drivesBox.replaceChildren();
+    drivesNote.hidden = true;
+    try {
+      const res = await fetch('folder_browser.php?drives=1&t=' + Date.now(), { credentials: 'same-origin', cache: 'no-store' });
+      const data = await res.json();
+      (data.drives || []).forEach(d => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn btn-sm ' + (d.usb ? 'btn-teal' : 'btn-outline-teal');
+        b.textContent = d.label;
+        b.addEventListener('click', () => load(d.path));
+        drivesBox.append(b);
+      });
+      drivesNote.textContent = data.note || '';
+      drivesNote.hidden = !data.note;
+    } catch (e) { drivesNote.textContent = 'Could not check the drives. Press Refresh.'; drivesNote.hidden = false; }
+  }
 
   const showError = msg => { errorBox.textContent = msg || ''; errorBox.hidden = !msg; };
 
   async function load(path) {
     showError('');
     try {
-      const res = await fetch('folder_browser.php?path=' + encodeURIComponent(path), { credentials: 'same-origin' });
+      const res = await fetch('folder_browser.php?path=' + encodeURIComponent(path) + '&t=' + Date.now(), { credentials: 'same-origin', cache: 'no-store' });
       const data = await res.json();
       if (!res.ok) {
         if (path !== '') { load(''); return; }
@@ -1285,6 +1308,7 @@ $lastBackup = local_backup_last_time($pdo);
   function render(data) {
     current = data.path;
     canSelect = data.path !== '';
+    canWrite = !!data.writable;
     pathBox.textContent = data.path === '' ? 'This computer' : data.path;
     listBox.replaceChildren();
     if (data.parent !== null) listBox.append(row('Back (up one level)', data.parent, '\u2190'));
@@ -1304,6 +1328,7 @@ $lastBackup = local_backup_last_time($pdo);
     targetInput = input;
     picker.style.display = 'flex';
     picker.hidden = false;
+    loadDrives();
     load(input.value.trim());
   }
   const close = () => { picker.style.display = 'none'; picker.hidden = true; };
@@ -1311,11 +1336,13 @@ $lastBackup = local_backup_last_time($pdo);
   document.querySelectorAll('[data-browse]').forEach(btn => {
     btn.addEventListener('click', () => open(document.getElementById(btn.dataset.browse)));
   });
+  document.getElementById('fp-refresh').addEventListener('click', () => { loadDrives(); load(current); });
   document.getElementById('fp-cancel').addEventListener('click', close);
   picker.addEventListener('click', e => { if (e.target === picker) close(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && picker.style.display === 'flex') close(); });
   document.getElementById('fp-select').addEventListener('click', () => {
     if (!canSelect) return;
+    if (!canWrite) { showError('BrgyTrace cannot save files in this folder. The USB may be write-protected or full. Choose another folder.'); return; }
     targetInput.value = current;
     close();
   });

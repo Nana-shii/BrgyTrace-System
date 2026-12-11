@@ -68,7 +68,7 @@ include __DIR__ . '/includes/layout_top.php';
           <li><b>Fee with a pending case</b>: applies when the secretary confirms that the requester is a party, complainant or respondent, of an open case. Such a resident pays with an OR, and a conduct certificate is flagged for the signing official.</li>
           <li><b>About good conduct</b>: for these certificates (such as a clearance), a pending case is flagged so the signing official decides whether to sign.</li>
           <li>The secretary sees the suggested fee and can waive it only by choosing a reason. Every waiver is written to the audit log.</li>
-          <li><b>Control-number prefix</b>: certificates are numbered PREFIX-YEAR-000001, -000002, and so on; the example under the box changes as you type. Switch on <b>QR code</b> to print the control number as a QR code.</li>
+          <li><b>Control-number prefix</b>: certificates are numbered PREFIX-YEAR-000001, -000002, and so on; the example under the box changes as you type.</li>
           <li><b>Price of one cash ticket</b>: the secretary then sees how many tickets a certificate needs.</li>
           <li><b>+ Add certificate type</b>: for a certificate that is not in the list, type its name, the regular fee and the fee with a pending case (leave it blank if it is the same), then save. It appears at once in the secretary&rsquo;s certificate list and in the template upload list; upload a Word template for it before it is printed. A type you added can be removed with <b>Remove</b> only while no certificate or template uses it; after that, switch off <b>Offered</b> instead. Built-in types can only be switched off. Names must be different from existing ones, ignoring capital letters and spaces.</li>
           <li>Before saving, a popup lists the old and new values. New requests use the new fees; requests already started keep their fee.</li>
@@ -207,6 +207,7 @@ include __DIR__ . '/includes/layout_top.php';
       </article>
       <article class="card-box help-step-card" id="ticket-stub">
         <h3><span class="help-step-number">3</span>Stub of cash tickets in use</h3>
+        <p>Cash tickets have no printed number. Write the stub number on each stub's cover and tear tickets in order; the piece number counts tickets from the start of the stub.</p>
         <ol>
           <li>On <b>Receipts to confirm</b>, under <b>Cash-ticket stub in use</b>, type the stub number and its first unused piece, then press <b>Save stub</b>.</li>
           <li>Do this when you start a new stub, or when tickets were used for fees other than certificates.</li>

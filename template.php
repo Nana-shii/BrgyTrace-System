@@ -42,7 +42,6 @@ foreach ($templates as $t) {
     $templatesById[(int)$t['id']] = $t;
 }
 $signers = signing_officials($pdo);
-$showQr = app_setting($pdo, 'certificate_qr', '1') === '1';
 
 /** Certificate HTML generated from the records (locked fields + control number block). */
 function template_generate(PDO $pdo, array $certificate, array $template): string {
@@ -56,7 +55,6 @@ function template_control_block(array $certificate): string {
         return '';
     }
     return '<div class="certificate-control" contenteditable="false">'
-        . '<span class="certificate-qr" data-qr="' . e($controlNo) . '"></span>'
         . '<span>Control No. ' . locked_span('control_number', e($controlNo)) . '</span></div>';
 }
 
@@ -146,7 +144,8 @@ if ($issued) {
     $pc->execute([$id]);
     $printCount = (int)$pc->fetchColumn();
     if (!empty($certificate['certificate_text'])) {
-        $previewHtml = (string)$certificate['certificate_text'];
+        // Certificates saved before QR codes were removed keep an empty QR placeholder; it is not shown or printed.
+        $previewHtml = preg_replace('/<span class="certificate-qr"[^>]*><\/span>/', '', (string)$certificate['certificate_text']);
     } else {
         // Certificates issued before version 3 have no saved text; show them as they were generated then.
         try {
@@ -306,7 +305,6 @@ include __DIR__ . '/includes/layout_top.php';
   .certificate-edit-preview[contenteditable="true"] { cursor: text; }
   .locked-field { background: #e3efea; border-radius: 2px; cursor: not-allowed; }
   .certificate-control { display: flex; align-items: center; gap: 10px; margin-top: 24px; font-size: 11px; }
-  .certificate-qr svg { width: 72px; height: 72px; display: block; }
   .reprint-mark { position: absolute; top: 12px; right: 16px; border: 2px solid #b42318; color: #b42318; font-weight: 700; padding: 2px 10px; letter-spacing: 2px; font-size: 14px; }
   .print-confirm { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); }
   .print-confirm[hidden], .print-confirm-actions [hidden] { display: none !important; }
@@ -318,13 +316,11 @@ include __DIR__ . '/includes/layout_top.php';
     .certificate-edit-preview { border: 0; box-shadow: none; padding: 0; min-height: 0; }
   }
 </style>
-<script src="assets/vendor/qrcode.js"></script>
 <script>
 (() => {
   const certificateId = <?= $id ?>;
   const issued = <?= $issued ? 'true' : 'false' ?>;
   const printCount = <?= $printCount ?>;
-  const showQr = <?= $showQr ? 'true' : 'false' ?>;
   const editor = document.getElementById('certificate-editor');
   const printButton = document.getElementById('print-button');
   const printPreview = document.getElementById('certificate-print-preview');
@@ -337,15 +333,6 @@ include __DIR__ . '/includes/layout_top.php';
   const confirmClose = document.getElementById('print-confirm-close');
   let printWasRequested = false;
   let reprintReason = '';
-
-  // QR code with the control number (optional, Settings)
-  document.querySelectorAll('.certificate-qr[data-qr]').forEach(box => {
-    if (!showQr || typeof qrcode !== 'function') { box.replaceChildren(); return; }
-    const qr = qrcode(0, 'M');
-    qr.addData(box.dataset.qr);
-    qr.make();
-    box.innerHTML = qr.createSvgTag({ cellSize: 2, margin: 0, scalable: true });
-  });
 
   // Changing the template or signer reloads the certificate (edits are discarded)
   const choiceForm = document.getElementById('template-choice-form');

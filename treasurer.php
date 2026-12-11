@@ -128,6 +128,7 @@ include __DIR__ . '/includes/layout_top.php';
 <div class="card-box mb-3" id="stub-in-use">
   <h2>Cash-ticket stub in use<?= help_link('ticket-stub', 'Stub in use') ?></h2>
   <?php if ($isTreasurer): ?>
+  <p class="small text-secondary mb-1">Cash tickets have no printed number. Write the stub number on each stub's cover and tear tickets in order; the piece number counts tickets from the start of the stub (1 to <?= (int)ticket_stub_size($pdo) ?>).</p>
   <p class="small text-secondary">Set this when you start a new stub, or when tickets were used for other fees. The secretary’s next cash-ticket receipt starts here.</p>
   <form method="post" class="t-filter" id="stub-form">
     <?= csrf_field() ?><input type="hidden" name="action" value="set_stub">
