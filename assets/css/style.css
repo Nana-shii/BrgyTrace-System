@@ -3442,3 +3442,7 @@ a.desk-flag-row:hover { background: #fff8ef; color: inherit; }
 
 /* Hidden frame that print buttons load their print page into */
 .print-frame{position:fixed;right:0;bottom:0;width:0;height:0;border:0}
+
+/* Receipt refused (OR already used, overlapping cash tickets): plain red, not the orange attention tone. */
+.alert.alert-refused { --bs-alert-color: #b42318; --bs-alert-bg: #fdecea; --bs-alert-border-color: #f1b7b0;
+  color: #b42318; background: #fdecea; border-color: #f1b7b0; font-weight: 600; }

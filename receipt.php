@@ -19,6 +19,7 @@ $stubSize = ticket_stub_size($pdo);
 $pieces = ($fee / $ticketPrice == floor($fee / $ticketPrice)) ? (int)($fee / $ticketPrice) : 0;
 $cashAllowed = !$c['has_pending_case'] && $pieces > 0;   // a resident with a blotter case always gets an OR
 $err = '';
+$orUsed = false;
 
 // Cash tickets have no printed numbers: the pieces are counted within each stub. The treasurer sets the stub in use;
 // the suggestion is the piece after the last one recorded in that stub. The secretary checks the tickets and may change it.
@@ -56,6 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!preg_match('/\A[0-9][0-9 \-]{0,24}\z/', $orNo) || $orInt === null || $orNorm === null) {
             $err = 'The OR number must contain numbers only (spaces and dashes are allowed, for example 2026 26512).';
         } elseif ($used = or_used_by($pdo, $orNorm, $orInt)) {
+            $orUsed = true;
             // One OR per certificate: an OR number can be recorded only once, whether or not that certificate is printed.
             $err = or_used_message($orNo, $used);
             audit($pdo, 'Duplicate receipt rejected', 'OR ' . $orNo . ' · ' . full_name($c) . ' · already used for ' . $used);
@@ -145,7 +147,7 @@ include __DIR__ . '/includes/layout_top.php';
       data-resident="<?= e(full_name($c)) ?>" data-cert="<?= e($c['cert_type']) ?>" data-fee="<?= e(number_format($fee, 2, '.', '')) ?>" data-pieces="<?= $pieces ?>">
   <?= csrf_field() ?>
   <h2>Record receipt<?= help_link('receipt', 'Recording a receipt') ?></h2>
-  <?php if ($err): ?><div class="alert alert-warning py-2 small"><?= e($err) ?></div><?php endif; ?>
+  <?php if ($err): ?><div class="alert alert-danger alert-refused py-2 small" role="alert"><?= e($err) ?></div><?php endif; ?>
   <p class="small text-secondary">Copy the details from the receipt the treasurer gave the resident. Each certificate has its own OR or cash tickets.</p>
 
   <div class="mb-3">
@@ -159,7 +161,7 @@ include __DIR__ . '/includes/layout_top.php';
   </div>
   <div class="row g-3 mb-3" id="or-fields">
     <div class="col-sm-6"><label class="form-label" for="or-no">OR number</label>
-      <input class="form-control" id="or-no" name="or_no" maxlength="25" value="<?= e($orNo) ?>" placeholder="2026 26512" inputmode="numeric" pattern="[0-9][0-9 \-]*" title="Numbers only; spaces and dashes are allowed"></div>
+      <input class="form-control<?= $orUsed ? ' is-invalid' : '' ?>" id="or-no" name="or_no" maxlength="25" value="<?= e($orNo) ?>" placeholder="2026 26512" inputmode="numeric" pattern="[0-9][0-9 \-]*" title="Numbers only; spaces and dashes are allowed"></div>
     <div class="col-sm-6"><span class="form-label d-block">Amount</span>
       <div class="form-control fw-bold" style="background:#e3efea"><?= peso($fee) ?></div></div>
   </div>
