@@ -125,7 +125,7 @@ include __DIR__ . '/includes/layout_top.php';
       </article>
       <article class="card-box help-step-card" id="set-retention">
         <h3>Blotter retention</h3>
-        <p>Settled, dismissed and closed cases are kept for the number of years in the barangay&rsquo;s records disposition schedule. Tick <b>Also remove</b> to delete older closed cases now; a popup shows how many will be removed. Pending cases are never removed. Every removal is written to the audit log and can be undone only by restoring a backup.</p>
+        <p>By default every case is kept, with no time limit (0 years), as the barangay keeps its settled and dismissed cases. If the barangay adopts a records disposition schedule, enter its number of years. Tick <b>Also remove</b> to delete older closed cases now; a popup shows how many will be removed. Pending cases are never removed. Every removal is written to the audit log and can be undone only by restoring a backup.</p>
       </article>
       <article class="card-box help-step-card" id="set-receipts">
         <h3>Receipt rules</h3>

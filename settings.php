@@ -380,12 +380,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($section === 'retention') {
         $years = filter_var($_POST['retention_years'] ?? '', FILTER_VALIDATE_INT);
-        if ($years === false || $years < 1 || $years > 50) {
-            $error = 'Enter how many years to keep closed cases (1 to 50).';
+        if ($years === false || $years < 0 || $years > 50) {
+            $error = 'Enter how many years to keep closed cases (0 to 50; 0 keeps every case).';
         } else {
             $settingsToSave = ['blotter_retention_years' => (string)$years];
-            $auditDetail = 'Closed blotter cases are kept ' . $years . ' years';
-            if (!empty($_POST['purge'])) {
+            $auditDetail = $years === 0 ? 'Closed blotter cases are kept with no time limit' : 'Closed blotter cases are kept ' . $years . ' years';
+            if ($years > 0 && !empty($_POST['purge'])) {
                 $openList = "'" . implode("','", BLOTTER_OPEN_STAGES) . "'";
                 $old = $pdo->prepare("SELECT id FROM blotters WHERE stage NOT IN ($openList) AND incident_date < ?");
                 $old->execute([date('Y-m-d', strtotime('-' . $years . ' years'))]);
@@ -651,11 +651,14 @@ $lastBackup = local_backup_last_time($pdo);
       }
       return $html . '</div>';
   };
-  $retentionYears = (int)app_setting($pdo, 'blotter_retention_years', '5');
-  $openListSql = "'" . implode("','", BLOTTER_OPEN_STAGES) . "'";
-  $purgeCount = $pdo->prepare("SELECT COUNT(*) FROM blotters WHERE stage NOT IN ($openListSql) AND incident_date < ?");
-  $purgeCount->execute([date('Y-m-d', strtotime('-' . $retentionYears . ' years'))]);
-  $purgeCount = (int)$purgeCount->fetchColumn();
+  $retentionYears = max(0, (int)app_setting($pdo, 'blotter_retention_years', '0'));   // 0 = keep every case
+  $purgeCount = 0;
+  if ($retentionYears > 0) {
+      $openListSql = "'" . implode("','", BLOTTER_OPEN_STAGES) . "'";
+      $purgeCount = $pdo->prepare("SELECT COUNT(*) FROM blotters WHERE stage NOT IN ($openListSql) AND incident_date < ?");
+      $purgeCount->execute([date('Y-m-d', strtotime('-' . $retentionYears . ' years'))]);
+      $purgeCount = (int)$purgeCount->fetchColumn();
+  }
   $driveStatus = app_setting($pdo, 'backup_drive_status', 'Not set up');
   $hasPassphrase = app_setting($pdo, 'backup_passphrase', '') !== '';
   $settingsNav = [
@@ -1123,14 +1126,15 @@ $lastBackup = local_backup_last_time($pdo);
         <div>
           <label class="form-label" for="retention_years">Keep settled, dismissed and closed cases for</label>
           <div class="input-group">
-            <input class="form-control" type="number" min="1" max="50" id="retention_years" name="retention_years" value="<?= $retentionYears ?>">
+            <input class="form-control" type="number" min="0" max="50" id="retention_years" name="retention_years" value="<?= $retentionYears ?>">
             <span class="input-group-text">years</span>
           </div>
+          <div class="form-text">0 keeps every case, with no time limit.</div>
         </div>
         <div class="d-flex align-items-end">
           <div class="form-check mb-2">
             <input class="form-check-input" type="checkbox" id="purge" name="purge" value="1" <?= $purgeCount ? '' : 'disabled' ?>>
-            <label class="form-check-label" for="purge"><?= $purgeCount ? 'Also remove the ' . $purgeCount . ' older closed case' . ($purgeCount === 1 ? '' : 's') . ' now' : 'No closed cases are older than this' ?></label>
+            <label class="form-check-label" for="purge"><?= $purgeCount ? 'Also remove the ' . $purgeCount . ' older closed case' . ($purgeCount === 1 ? '' : 's') . ' now' : ($retentionYears === 0 ? 'Every case is kept' : 'No closed cases are older than this') ?></label>
           </div>
         </div>
       </div>
