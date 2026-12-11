@@ -11,6 +11,13 @@ const DB_PASS = '';
 const DB_ADMIN_USER = 'root';
 const DB_ADMIN_PASS = '';
 
+// ---- Backup key (Section 5.7.4 e) ----
+// Only the PUBLIC key is kept on this computer, outside the web folder. Backups are sealed with it.
+// The private key is given once to the Punong Barangay (USB drive) and is needed only to restore.
+define('BACKUP_PUBLIC_KEY_PATH', DIRECTORY_SEPARATOR === '\\'
+    ? 'C:\\BrgyTrace\\keys\\backup_public.pem'
+    : dirname(__DIR__, 2) . '/BrgyTraceKeys/backup_public.pem');
+
 // ---- Barangay information ----
 const BRGY_NAME     = 'Tanwalang';
 const BRGY_MUNI     = 'Sulop';

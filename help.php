@@ -35,8 +35,8 @@ include __DIR__ . '/includes/layout_top.php';
         <p>Import the barangay&rsquo;s resident list so the secretary does not type it. <a href="#set-residents">Details</a></p>
       </article>
       <article class="card-box help-step-card">
-        <h3><span class="help-step-number">5</span>Backup and passphrase</h3>
-        <p>Choose the backup time and folders and set the backup passphrase. <a href="#set-backup">Details</a></p>
+        <h3><span class="help-step-number">5</span>Backup and backup key</h3>
+        <p>Choose the backup time and folders and create the backup key; the private key goes to the Punong Barangay&rsquo;s USB drive. <a href="#set-backup">Details</a></p>
       </article>
       <article class="card-box help-step-card">
         <h3><span class="help-step-number">6</span>User accounts</h3>
@@ -108,11 +108,11 @@ include __DIR__ . '/includes/layout_top.php';
           <li><b>Daily backup time</b>: choose a time when the computer is on. A backup also starts when someone signs in after that time, if today&rsquo;s is not done yet.</li>
           <li><b>Keep daily backups</b>: older daily backups are deleted; the last backup of each month is always kept.</li>
           <li><b>Saved on this computer</b>: press Browse to choose or create a folder. Backups already made stay in the old folder.</li>
-          <li><b>Second copy folder</b>: a USB drive, or a folder inside OneDrive or Google Drive for a cloud copy. Copies there are always encrypted.</li>
-          <li><b>Passphrase</b> (at least 12 characters, typed twice): locks the drive copies and downloads with AES-256. Write it down and give it to the custodian, kept apart from the computer. Without it, an encrypted backup cannot be restored.</li>
+          <li><b>Second copy folder</b>: a USB drive kept by the custodian. Copies there are the same sealed files.</li>
+          <li><b>Backup key</b> (once, at setup): type a passphrase of at least 12 characters twice and press <b>Create the key and download the private key</b>. BrgyTrace makes an RSA-3072 key pair. The public key stays on this computer and only locks backups; the private key file downloads once, locked with the passphrase. Save it on the Punong Barangay&rsquo;s USB drive and write the passphrase on paper, kept apart from the drive. Neither is kept on this computer or in the database. Without them, a backup cannot be restored.</li>
         </ul>
-        <p>Each backup holds all records, the logos and the Word templates. On the Backup page, <b>Back up now</b> makes one at once and <b>Download</b> saves it as a file.</p>
-        <p id="restore-backup"><b>Restoring</b> replaces all current data with the chosen backup; anything recorded after it is lost. Type RESTORE (and the passphrase for an encrypted backup), then confirm in the popup. A safety copy of the current data is saved first. Test a restore on another computer from time to time.</p>
+        <p>Each backup is one sealed file (.backup.enc) that holds all records, the logos and the Word templates, sealed with the public key (AES-256). On the Backup page, <b>Back up now</b> makes one at once and <b>Download</b> saves the sealed file.</p>
+        <p id="restore-backup"><b>Restoring</b> replaces all current data with the chosen backup; anything recorded after it is lost. Choose the backup from the list or upload a .backup.enc file, choose the private key file from the Punong Barangay&rsquo;s USB drive, type its passphrase and RESTORE, then confirm in the popup. The key is used only for that restore and is not kept. A sealed safety copy of the current data is saved first. Test a restore on another computer from time to time.</p>
         <p>To back up even when nobody signs in, create a Windows Task Scheduler task (replace YOUR-FOLDER with the project folder):</p>
         <p><code>schtasks /Create /TN "BrgyTrace Backup" /SC MINUTE /MO 30 /TR "\"C:\xampp\php\php.exe\" \"C:\xampp\htdocs\YOUR-FOLDER\backup_cron.php\"" /F</code></p>
       </article>

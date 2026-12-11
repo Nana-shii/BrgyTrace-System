@@ -72,6 +72,43 @@ $postString = static function (string $key): string {
     return is_string($value) ? trim($value) : '';
 };
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['section'] ?? '') === 'backup_key') {
+    csrf_check();
+    // Backup key pair (Section 5.7.4 e): RSA-3072. Only the public key stays on this computer; the private key,
+    // locked with the passphrase typed here, is downloaded once for the Punong Barangay's USB drive.
+    $keyPass = (string)($_POST['key_passphrase'] ?? '');
+    $replace = ($_POST['replace_key'] ?? '') === 'REPLACE';
+    if (strlen($keyPass) < 12) {
+        flash('The passphrase of the private key must have at least 12 characters.', 'warning');
+    } elseif ($keyPass !== (string)($_POST['key_passphrase_confirm'] ?? '')) {
+        flash('The two passphrases are not the same. Type the passphrase again in both boxes.', 'warning');
+    } elseif (local_backup_has_key() && !$replace) {
+        flash('A backup key is already set up. To make a new one, type REPLACE.', 'warning');
+    } else {
+        try {
+            $privatePem = local_backup_create_key_pair($keyPass);
+            // One time: backups made before the key pair are sealed with the new public key, and the old
+            // backup passphrase is removed from the database.
+            $oldPass = (string)($pdo->query("SELECT setting_value FROM app_settings WHERE setting_key = 'backup_passphrase'")->fetchColumn() ?: '');
+            [$sealedOld, $failedOld] = local_backup_seal_old($oldPass);
+            $pdo->exec("DELETE FROM app_settings WHERE setting_key = 'backup_passphrase'");
+            save_app_setting($pdo, 'backup_key_created_at', now());
+            audit($pdo, $replace ? 'Backup key replaced' : 'Backup key created', 'RSA-3072; public key saved at ' . BACKUP_PUBLIC_KEY_PATH
+                . '; private key downloaded for the Punong Barangay' . ($sealedOld ? '; ' . $sealedOld . ' old backup(s) sealed with the new key' : '')
+                . ($failedOld ? '; ' . $failedOld . ' old backup(s) could not be sealed' : ''));
+            flash('Backup key set up. Keep the private key file on the Punong Barangay’s USB drive.' . ($failedOld ? ' ' . $failedOld . ' old backup(s) could not be sealed: see Backup page.' : ''));
+            header('Content-Type: application/x-pem-file');
+            header('Content-Disposition: attachment; filename="brgytrace-backup-private-key-' . date('Y-m-d') . '.pem"');
+            header('Cache-Control: no-store');
+            echo $privatePem;
+            exit;
+        } catch (RuntimeException $ex) {
+            flash($ex->getMessage(), 'danger');
+        }
+    }
+    redirect('settings.php#backups');
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $sectionValue = $_POST['section'] ?? '';
@@ -195,12 +232,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $backupMain = $postString('backup_main_folder');
         $backupDrive = $postString('backup_drive_folder');
         $backupCloud = $postString('backup_cloud_account');
-        $newPassphrase = (string)($_POST['backup_passphrase'] ?? '');
-        if ($newPassphrase !== '' && strlen($newPassphrase) < 12) {
-            $error = 'The backup passphrase must have at least 12 characters.';
-        } elseif ($newPassphrase !== '' && isset($_POST['backup_passphrase_confirm']) && $newPassphrase !== (string)$_POST['backup_passphrase_confirm']) {
-            $error = 'The two passphrases are not the same. Type the passphrase again in both boxes.';
-        } elseif (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $backupTime)) {
+        if (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $backupTime)) {
             $error = 'Enter a valid daily backup time.';
         } elseif ($keepInput === false || $keepInput < 1 || $keepInput > 90) {
             $error = 'Enter how many days to keep backups (1 to 90).';
@@ -226,10 +258,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'backup_cloud_account' => $backupCloud,
                 'backup_schedule_updated_at' => now(),
             ];
-            if ($newPassphrase !== '') {
-                $settingsToSave['backup_passphrase'] = $newPassphrase;
-            }
-            $auditDetail = "Backup settings changed: daily at {$backupTime}, keep {$backupKeep} daily" . ($newPassphrase !== '' ? ', backup passphrase changed' : '');
+            $auditDetail = "Backup settings changed: daily at {$backupTime}, keep {$backupKeep} daily";
         }
     } elseif ($section === 'security') {
         $sessionTimeoutInput = filter_var($_POST['session_timeout_minutes'] ?? '', FILTER_VALIDATE_INT);
@@ -623,7 +652,8 @@ $lastBackup = local_backup_last_time($pdo);
       $purgeCount = (int)$purgeCount->fetchColumn();
   }
   $driveStatus = app_setting($pdo, 'backup_drive_status', 'Not set up');
-  $hasPassphrase = app_setting($pdo, 'backup_passphrase', '') !== '';
+  $hasBackupKey = local_backup_has_key();
+  $keyCreatedAt = app_setting($pdo, 'backup_key_created_at', '');
   $settingsNav = [
       'barangay-info' => 'Barangay', 'fees' => 'Fees', 'certificate-templates' => 'Templates',
       'resident-import' => 'Residents', 'backups' => 'Backup', 'security' => 'Security', 'retention' => 'Old blotters',
@@ -979,25 +1009,39 @@ $lastBackup = local_backup_last_time($pdo);
             <input class="form-control" id="backup_drive_folder" name="backup_drive_folder" maxlength="200" value="<?= e($backupDrive) ?>" placeholder="e.g. E:\BrgyTraceBackups">
             <button class="btn btn-outline-teal" type="button" data-browse="backup_drive_folder">Browse</button>
           </div>
-          <p class="form-text mb-0">Status: <span class="pill <?= $driveStatus === 'Saved' ? 'pill-green' : ($driveStatus === 'Not set up' ? 'pill-grey' : 'pill-amber') ?>"><?= e($driveStatus) ?></span></p>
+          <p class="form-text mb-0">Status: <span class="pill <?= str_starts_with($driveStatus, 'Saved') ? 'pill-green' : ($driveStatus === 'Not set up' ? 'pill-grey' : 'pill-amber') ?>"><?= e($driveStatus) ?></span></p>
         </div>
       </div>
-      <h3 class="settings-sub">Lock the copies with a passphrase <span class="fw-normal small"><?= $hasPassphrase ? '<span class="pill pill-green">Set</span>' : '<span class="pill pill-amber">Not set</span>' ?></span></h3>
-      <div class="settings-form-grid">
-        <div>
-          <label class="form-label" for="backup_passphrase"><?= $hasPassphrase ? 'New passphrase' : 'Passphrase' ?> <span class="fw-normal text-secondary">(at least 12 characters)</span></label>
-          <input class="form-control" type="password" id="backup_passphrase" name="backup_passphrase" minlength="12" autocomplete="new-password" placeholder="<?= $hasPassphrase ? 'Leave blank to keep the current one' : 'e.g. four words you can remember' ?>">
-        </div>
-        <div>
-          <label class="form-label" for="backup_passphrase_confirm">Type it again</label>
-          <input class="form-control" type="password" id="backup_passphrase_confirm" name="backup_passphrase_confirm" minlength="12" autocomplete="new-password">
-        </div>
-      </div>
-      <p class="form-text mb-0 text-danger">Write it down and keep it away from this computer. Without it, the locked copies cannot be restored.</p>
+      <p class="form-text">Every backup is sealed with the backup key below before it is saved here or copied to the drive.</p>
       <div class="d-flex flex-wrap gap-2 mt-3">
         <button class="btn btn-teal px-4" type="submit">Save backup settings</button>
         <a class="btn btn-outline-teal" href="backup.php">Open Backup page</a>
       </div>
+    </form>
+    <h3 class="settings-sub mt-4" id="backup-key">Backup key <span class="fw-normal small"><?= $hasBackupKey ? '<span class="pill pill-green">Set up</span>' : '<span class="pill pill-amber">Not set up</span>' ?></span></h3>
+    <p class="small mb-2">Backups are sealed with a key pair. The <b>public key</b> stays on this computer (<code><?= e(BACKUP_PUBLIC_KEY_PATH) ?></code>) and can only lock backups. The <b>private key</b> is needed to restore a backup. It is downloaded once, locked with the passphrase you type here, and is not kept on this computer or in the database.<?= $hasBackupKey && $keyCreatedAt !== '' ? ' Set up on ' . e(date('M j, Y', strtotime($keyCreatedAt))) . '.' : '' ?></p>
+    <?php if (!$hasBackupKey): ?><div class="alert alert-warning py-2 small">No backup can be saved until the backup key is set up.</div><?php endif; ?>
+    <form method="post" id="backup-key-form" data-confirm-title="<?= $hasBackupKey ? 'Replace the backup key?' : 'Create the backup key?' ?>" data-confirm-ok="Create and download"
+          data-confirm="<?= $hasBackupKey ? 'Backups made from now on need the NEW private key. Keep the old private key too: older backups still need it.' : 'The private key file downloads now. Save it on the Punong Barangay’s USB drive.' ?>">
+      <?= csrf_field() ?><input type="hidden" name="section" value="backup_key">
+      <div class="settings-form-grid">
+        <div>
+          <label class="form-label" for="key_passphrase">Passphrase of the private key <span class="fw-normal text-secondary">(at least 12 characters)</span></label>
+          <input class="form-control" type="password" id="key_passphrase" name="key_passphrase" minlength="12" autocomplete="new-password" required>
+        </div>
+        <div>
+          <label class="form-label" for="key_passphrase_confirm">Type it again</label>
+          <input class="form-control" type="password" id="key_passphrase_confirm" name="key_passphrase_confirm" minlength="12" autocomplete="new-password" required>
+        </div>
+        <?php if ($hasBackupKey): ?>
+        <div>
+          <label class="form-label" for="replace_key">To make a new key, type REPLACE</label>
+          <input class="form-control" id="replace_key" name="replace_key" autocomplete="off" required pattern="REPLACE">
+        </div>
+        <?php endif; ?>
+      </div>
+      <p class="form-text fw-semibold mb-0" style="color:var(--attn-text)">Save this file on the Punong Barangay's USB drive. It is needed to restore a backup and is not kept on this computer. Write the passphrase on paper and keep it with the Punong Barangay, apart from the drive.</p>
+      <button class="btn btn-teal px-4 mt-3" type="submit"><?= $hasBackupKey ? 'Make a new key and download the private key' : 'Create the key and download the private key' ?></button>
     </form>
   </section>
 
@@ -1164,18 +1208,14 @@ $lastBackup = local_backup_last_time($pdo);
     return { title: 'Save these fee changes?', ok: 'Save fee table',
       html: `<table class="confirm-summary">${rows}</table><div class="confirm-warn">New requests use the new values. Certificates already requested keep their fee. Check that the values match the revenue ordinance.</div>` };
   };
-  B['backup-settings'] = form => {
-    const p = form.elements.backup_passphrase;
-    if (!p || p.value === '') return null;
-    const again = form.elements.backup_passphrase_confirm;
-    if (again && again.value !== p.value) {
-      again.setCustomValidity('The two passphrases are not the same.'); again.reportValidity();
-      again.addEventListener('input', () => again.setCustomValidity(''), { once: true });
-      return false;
-    }
-    return { title: 'Set a new backup passphrase?', ok: 'Save passphrase',
-      html: `<p>Backups made from now on are encrypted with the new passphrase.</p><div class="confirm-danger"><strong>Write it down now</strong> and keep it away from this computer. Without it, those backups cannot be restored. Older backups still need the old passphrase.</div>` };
-  };
+  B['backup-settings'] = () => null;
+  // After the private key downloads the page stays; reload it so the key shows as set up.
+  const keyForm = document.getElementById('backup-key-form');
+  if (keyForm) keyForm.addEventListener('submit', () => {
+    const a = keyForm.elements.key_passphrase, b = keyForm.elements.key_passphrase_confirm;
+    if (a.value !== b.value || keyForm.dataset.confirmed !== '1') return;   // only the confirmed submit downloads
+    setTimeout(() => location.reload(), 2500);
+  });
   B['retention'] = form => {
     if (!form.elements.purge || !form.elements.purge.checked) return null;
     const n = form.dataset.purgeCount;

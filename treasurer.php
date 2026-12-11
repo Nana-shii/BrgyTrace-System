@@ -132,9 +132,9 @@ include __DIR__ . '/includes/layout_top.php';
   <form method="post" class="t-filter" id="stub-form">
     <?= csrf_field() ?><input type="hidden" name="action" value="set_stub">
     <div><label class="form-label small mb-1" for="stub">Stub in use: number</label>
-      <input class="form-control" id="stub" name="stub" type="number" min="1" step="1" required value="<?= (int)$stubSetting['stub'] ?>"></div>
+      <input class="form-control" id="stub" name="stub" type="number" min="1" step="1" required value="<?= (int)($stubSetting['set'] ? $stubSetting['stub'] : ($stubNext['stub'] ?? $stubSetting['stub'])) ?>"></div>
     <div><label class="form-label small mb-1" for="first-piece">First piece</label>
-      <input class="form-control" id="first-piece" name="first_piece" type="number" min="1" max="<?= ticket_stub_size($pdo) ?>" step="1" required value="<?= (int)$stubSetting['first_piece'] ?>"></div>
+      <input class="form-control" id="first-piece" name="first_piece" type="number" min="1" max="<?= ticket_stub_size($pdo) ?>" step="1" required value="<?= (int)($stubSetting['set'] ? $stubSetting['first_piece'] : ($stubNext['stub'] ? $stubNext['piece'] : 1)) ?>"></div>
     <button class="btn btn-teal">Save stub</button>
   </form>
   <?php else: ?>

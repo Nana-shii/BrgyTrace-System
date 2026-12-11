@@ -259,7 +259,8 @@ function create_local_backup(PDO $pdo): string {
         throw $ex;
     }
 
-    return $path;
+    // Seal the database dump and the files zip into one .backup.enc with the public key; the plain files are deleted.
+    return local_backup_seal_set($path);
 }
 
 function run_due_local_backup(PDO $pdo): ?string {
@@ -325,27 +326,24 @@ function local_backup_last_time(PDO $pdo): string {
     return $latest > 0 ? date('Y-m-d H:i:s', $latest) : '';
 }
 
+/** Backup files in the main folder, newest first. Sealed backups (.backup.enc) are the current kind. */
 function local_backup_list(): array {
     $directory = local_backup_directory();
     $files = [];
     foreach (is_dir($directory) ? (scandir($directory) ?: []) : [] as $name) {
-        if (preg_match('/\Abrgytrace_legacy_\d{8}_\d{6}\.sql\.enc\z/', $name)) {
-            $type = 'Encrypted';
-        } elseif (preg_match('/\Abrgytrace_legacy_\d{8}_\d{6}\.sql\z/', $name)) {
+        if (preg_match('/\Abrgytrace_\d{8}_\d{6}\.backup\.enc\z/', $name)) {
             $type = 'Daily';
-        } elseif (preg_match('/\Amonthly_\d{6}\.sql\z/', $name)) {
+        } elseif (preg_match('/\Amonthly_\d{6}\.backup\.enc\z/', $name)) {
             $type = 'Monthly';
+        } elseif (preg_match('/\A(?:brgytrace_legacy_\d{8}_\d{6}|monthly_\d{6})\.sql\.enc\z/', $name)) {
+            $type = 'Old (passphrase)';
+        } elseif (preg_match('/\A(?:brgytrace_legacy_\d{8}_\d{6}|monthly_\d{6})\.sql\z/', $name)) {
+            $type = 'Old (not sealed)';
         } else {
             continue;
         }
         $path = $directory . DIRECTORY_SEPARATOR . $name;
-        $files[] = [
-            'name' => $name,
-            'type' => $type,
-            'time' => (int)filemtime($path),
-            'size' => (int)filesize($path),
-            'has_files' => is_file(local_backup_files_zip_path($path)) || is_file((string)preg_replace('/\.sql\.enc\z/', '.files.zip.enc', $path)),
-        ];
+        $files[] = ['name' => $name, 'type' => $type, 'time' => (int)filemtime($path), 'size' => (int)filesize($path)];
     }
     usort($files, static function (array $a, array $b): int { return $b['time'] <=> $a['time']; });
     return $files;
@@ -353,39 +351,24 @@ function local_backup_list(): array {
 
 function finish_local_backup(PDO $pdo, string $path): void {
     $directory = local_backup_directory();
-    // Monthly copy: one file per month, always holding the latest backup of that month.
-    $monthly = $directory . DIRECTORY_SEPARATOR . 'monthly_' . date('Ym') . '.sql';
-    @copy($path, $monthly);
-    if (is_file(local_backup_files_zip_path($path))) {
-        @copy(local_backup_files_zip_path($path), local_backup_files_zip_path($monthly));
-    }
+    // Monthly copy: one sealed file per month, always holding the latest backup of that month.
+    @copy($path, $directory . DIRECTORY_SEPARATOR . 'monthly_' . date('Ym') . '.backup.enc');
 
     // Keep only the newest daily backups (7 or 14).
-    $daily = array_values(array_filter(local_backup_list(), static function (array $file): bool {
-        return $file['type'] === 'Daily';
-    }));
+    $daily = array_values(array_filter(local_backup_list(), static fn(array $file): bool => $file['type'] === 'Daily'));
     foreach (array_slice($daily, local_backup_keep_daily($pdo)) as $old) {
         @unlink($directory . DIRECTORY_SEPARATOR . $old['name']);
-        @unlink(local_backup_files_zip_path($directory . DIRECTORY_SEPARATOR . $old['name']));
     }
 
-    // Copy 1: external drive folder (works with no internet). Only encrypted copies go to the drive.
+    // Copy 1: external drive folder (works with no internet). The file is already sealed with the public key.
     $drive = trim(app_setting($pdo, 'backup_drive_folder', ''));
-    $passphrase = local_backup_passphrase($pdo);
     if ($drive === '') {
         save_app_setting($pdo, 'backup_drive_status', 'Not set up');
-    } elseif ($passphrase === '') {
-        save_app_setting($pdo, 'backup_drive_status', 'Set the backup passphrase');
     } elseif (is_dir($drive) && is_writable($drive)) {
-        try {
-            $target = rtrim($drive, '\\/') . DIRECTORY_SEPARATOR;
-            local_backup_encrypt_file($path, $target . basename($path) . '.enc', $passphrase);
-            if (is_file(local_backup_files_zip_path($path))) {
-                local_backup_encrypt_file(local_backup_files_zip_path($path), $target . basename(local_backup_files_zip_path($path)) . '.enc', $passphrase);
-            }
+        if (@copy($path, rtrim($drive, '\\/') . DIRECTORY_SEPARATOR . basename($path))) {
             save_app_setting($pdo, 'backup_drive_status', 'Saved (encrypted)');
             save_app_setting($pdo, 'backup_drive_last_copy', date('Y-m-d H:i:s'));
-        } catch (RuntimeException $ex) {
+        } else {
             save_app_setting($pdo, 'backup_drive_status', 'Drive copy failed');
         }
     } else {
@@ -399,21 +382,21 @@ function finish_local_backup(PDO $pdo, string $path): void {
     save_app_setting($pdo, 'backup_cloud_status', $cloud === '' ? 'Off' : 'Waiting for connection (encrypted copy only)');
 }
 
-function restore_local_backup(PDO $pdo, string $name, string $passphrase = ''): void {
-    if (!preg_match('/\A(?:brgytrace_legacy_\d{8}_\d{6}|monthly_\d{6})\.sql(?:\.enc)?\z/', $name)) {
-        throw new RuntimeException('Choose a backup from the list.');
-    }
-    $path = local_backup_directory() . DIRECTORY_SEPARATOR . $name;
-    if (!is_file($path)) {
-        throw new RuntimeException('That backup file was not found.');
-    }
-    $encrypted = substr($name, -4) === '.enc';
-    $filesZip = $encrypted ? (string)preg_replace('/\.sql\.enc\z/', '.files.zip.enc', $path) : local_backup_files_zip_path($path);
-    $sql = $encrypted ? local_backup_decrypt_file($path, $passphrase) : file_get_contents($path);
-    if ($sql === false || strpos($sql, '-- BrgyTrace local database backup') !== 0) {
+/**
+ * Restores a sealed backup. $sealedPath is a file from the list or an uploaded .backup.enc; the private key file and its
+ * passphrase are given by the admin for this restore only and are not kept.
+ */
+function restore_local_backup(PDO $pdo, string $sealedPath, string $privateKeyPem, string $passphrase): void {
+    [$sql, $filesZip] = local_backup_open_file($sealedPath, $privateKeyPem, $passphrase);
+    if (strpos($sql, '-- BrgyTrace local database backup') !== 0) {
         throw new RuntimeException('That file is not a BrgyTrace backup.');
     }
-    create_local_backup($pdo);   // safety copy of the current data and uploaded files before they are replaced
+    // On a new computer the public key may not be set up yet: it comes from the private key of the same pair.
+    if (!is_file(BACKUP_PUBLIC_KEY_PATH)) {
+        $key = openssl_pkey_get_private($privateKeyPem, $passphrase);
+        local_backup_save_public_key((string)openssl_pkey_get_details($key)['key']);
+    }
+    create_local_backup($pdo);   // sealed safety copy of the current data and uploaded files before they are replaced
     // Restoring drops and re-creates tables, which needs the admin database account; the audit-log triggers
     // are dropped with the table and are created again afterwards.
     $admin = db_admin_pdo();
@@ -428,130 +411,194 @@ function restore_local_backup(PDO $pdo, string $name, string $passphrase = ''): 
     if ((int)db_schema_version($admin) < BRGYTRACE_SCHEMA_VERSION) {
         db_migrate($admin);
     }
-    if (is_file($filesZip)) {
-        if ($encrypted) {
-            $temporary = tempnam(sys_get_temp_dir(), 'brgy');
-            file_put_contents($temporary, local_backup_decrypt_file($filesZip, $passphrase));
-            try { restore_local_backup_files($temporary); } finally { @unlink($temporary); }
-        } else {
-            restore_local_backup_files($filesZip);   // logos, watermark and Word templates
-        }
+    if ($filesZip !== '') {
+        $temporary = tempnam(sys_get_temp_dir(), 'brgy');
+        file_put_contents($temporary, $filesZip);
+        try { restore_local_backup_files($temporary); } finally { @unlink($temporary); }
     }
 }
 
+/** Sends a backup file from the list as it is. Sealed backups can be opened only with the private key. */
 function local_backup_send_download(PDO $pdo, string $name): void {
-    if (!preg_match('/\A(?:brgytrace_legacy_\d{8}_\d{6}|monthly_\d{6})\.sql(?:\.enc)?\z/', $name)) {
-        throw new RuntimeException('Choose a backup from the list.');
-    }
-    if (!class_exists('ZipArchive')) {
-        throw new RuntimeException('The PHP zip extension is not enabled, so the backup cannot be downloaded.');
-    }
-    $sqlPath = local_backup_directory() . DIRECTORY_SEPARATOR . $name;
-    if (!is_file($sqlPath)) {
-        throw new RuntimeException('That backup file was not found.');
-    }
-
-    $temporary = tempnam(sys_get_temp_dir(), 'brgy');
-    if ($temporary === false) {
-        throw new RuntimeException('Could not prepare the download.');
-    }
-    $zip = new ZipArchive();
-    if ($zip->open($temporary, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
-        unlink($temporary);
-        throw new RuntimeException('Could not prepare the download.');
-    }
-
-    // Downloads leave the computer, so they are encrypted when a backup passphrase is set.
-    $passphrase = local_backup_passphrase($pdo);
-    $filesPath = local_backup_files_zip_path($sqlPath);
-    $cleanup = [];
-    if ($passphrase !== '' && substr($name, -4) !== '.enc') {
-        $encSql = tempnam(sys_get_temp_dir(), 'brgy');
-        local_backup_encrypt_file($sqlPath, $encSql, $passphrase);
-        $zip->addFile($encSql, $name . '.enc');
-        $cleanup[] = $encSql;
-        if (is_file($filesPath)) {
-            $encFiles = tempnam(sys_get_temp_dir(), 'brgy');
-            local_backup_encrypt_file($filesPath, $encFiles, $passphrase);
-            $zip->addFile($encFiles, basename($filesPath) . '.enc');
-            $cleanup[] = $encFiles;
-        }
-    } else {
-        $zip->addFile($sqlPath, $name);
-        if (is_file($filesPath)) {
-            $zip->addFile($filesPath, basename($filesPath));
-        }
-    }
-    $zip->addFromString(
-        'HOW-TO-RESTORE.txt',
-        "BrgyTrace backup\r\n\r\n"
-        . "To restore this backup:\r\n"
-        . "1. Unzip this file.\r\n"
-        . "2. Copy the .sql (or .sql.enc) file and the .files.zip (or .files.zip.enc) file into the BrgyTraceBackups folder (usually C:\\BrgyTraceBackups). Create the folder if it does not exist.\r\n"
-        . "3. Sign in as admin, open Backup and download, and press Restore on that backup. An encrypted backup asks for the backup passphrase.\r\n"
-    );
-    $closed = $zip->close();
-    foreach ($cleanup as $file) { @unlink($file); }
-    if (!$closed) {
-        if (is_file($temporary)) {
-            unlink($temporary);
-        }
-        throw new RuntimeException('Could not prepare the download.');
-    }
-
-    $downloadName = (string)preg_replace('/\.sql\z/', '.zip', $name);
+    $path = local_backup_path_of($name);
     audit($pdo, 'Backup downloaded', $name);
-
-    header('Content-Type: application/zip');
-    header('Content-Disposition: attachment; filename="' . $downloadName . '"');
-    header('Content-Length: ' . filesize($temporary));
+    header('Content-Type: application/octet-stream');
+    header('Content-Disposition: attachment; filename="' . $name . '"');
+    header('Content-Length: ' . filesize($path));
     header('Cache-Control: no-store');
-    readfile($temporary);
-    unlink($temporary);
+    readfile($path);
     exit;
 }
 
-/* ---- Encryption of backup copies (AES-256-GCM, key from the backup passphrase) ---- */
-
-const BACKUP_ENC_MAGIC = "BRGYENC1";
-
-function local_backup_passphrase(PDO $pdo): string {
-    return app_setting($pdo, 'backup_passphrase', '');
+/** Full path of a backup chosen from the list; refuses any other name. */
+function local_backup_path_of(string $name): string {
+    $known = array_column(local_backup_list(), 'name');
+    if (!in_array($name, $known, true)) {
+        throw new RuntimeException('Choose a backup from the list.');
+    }
+    return local_backup_directory() . DIRECTORY_SEPARATOR . $name;
 }
 
-function local_backup_key(string $passphrase, string $salt): string {
-    return hash_pbkdf2('sha256', $passphrase, $salt, 200000, 32, true);
+/* ---- Sealing with the backup key pair (RSA-3072 public key + AES-256-CBC, Section 5.7.4 e) ---- */
+
+const BACKUP_SEAL_MAGIC = "BRGYSEAL1\n";
+
+function local_backup_has_key(): bool {
+    return is_file(BACKUP_PUBLIC_KEY_PATH) && openssl_pkey_get_public((string)file_get_contents(BACKUP_PUBLIC_KEY_PATH)) !== false;
 }
 
-/** Writes an encrypted copy of $source to $target. File layout: magic, salt (16), IV (12), tag (16), ciphertext. */
-function local_backup_encrypt_file(string $source, string $target, string $passphrase): void {
-    if ($passphrase === '') {
-        throw new RuntimeException('Set the backup passphrase in Settings first. Backups are copied to the drive only encrypted.');
+function local_backup_save_public_key(string $pem): void {
+    $dir = dirname(BACKUP_PUBLIC_KEY_PATH);
+    if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) {
+        throw new RuntimeException('Could not create the key folder ' . $dir . '.');
     }
-    $plain = file_get_contents($source);
-    if ($plain === false) {
-        throw new RuntimeException('Could not read the backup to encrypt it.');
-    }
-    $salt = random_bytes(16);
-    $iv = random_bytes(12);
-    $tag = '';
-    $cipher = openssl_encrypt($plain, 'aes-256-gcm', local_backup_key($passphrase, $salt), OPENSSL_RAW_DATA, $iv, $tag);
-    if ($cipher === false || file_put_contents($target, BACKUP_ENC_MAGIC . $salt . $iv . $tag . $cipher) === false) {
-        throw new RuntimeException('Could not write the encrypted backup.');
+    if (file_put_contents(BACKUP_PUBLIC_KEY_PATH, $pem) === false) {
+        throw new RuntimeException('Could not save the public key in ' . $dir . '.');
     }
 }
 
-function local_backup_decrypt_file(string $source, string $passphrase): string {
+/** OpenSSL settings; XAMPP on Windows needs the path of openssl.cnf to make keys. */
+function local_backup_openssl_config(array $extra = []): array {
+    $config = $extra;
+    foreach ([getenv('OPENSSL_CONF') ?: '', 'C:\\xampp\\apache\\conf\\openssl.cnf', 'C:\\xampp\\php\\extras\\openssl\\openssl.cnf'] as $cnf) {
+        if ($cnf !== '' && is_file($cnf)) { $config['config'] = $cnf; break; }
+    }
+    return $config;
+}
+
+/**
+ * Makes a new RSA-3072 key pair. The public key is saved outside the web folder; the private key is returned
+ * encrypted with $passphrase (AES-256) for a one-time download, and is not kept on this computer.
+ */
+function local_backup_create_key_pair(string $passphrase): string {
+    $key = openssl_pkey_new(local_backup_openssl_config(['private_key_bits' => 3072, 'private_key_type' => OPENSSL_KEYTYPE_RSA]));
+    if ($key === false) {
+        throw new RuntimeException('Could not create the key pair. Check that the PHP OpenSSL extension is enabled.');
+    }
+    $privatePem = '';
+    if (!openssl_pkey_export($key, $privatePem, $passphrase, local_backup_openssl_config(['encrypt_key_cipher' => OPENSSL_CIPHER_AES_256_CBC]))) {
+        throw new RuntimeException('Could not protect the private key with the passphrase.');
+    }
+    local_backup_save_public_key((string)openssl_pkey_get_details($key)['key']);
+    return $privatePem;
+}
+
+/** Seals plain bytes into one file: magic, key length, sealed key, IV, ciphertext. */
+function local_backup_seal_bytes(string $plain, string $target): void {
+    $public = local_backup_has_key() ? openssl_pkey_get_public((string)file_get_contents(BACKUP_PUBLIC_KEY_PATH)) : false;
+    if ($public === false) {
+        throw new RuntimeException('Set up the backup key first (Settings → Backup). Backups are saved only sealed.');
+    }
+    $iv = random_bytes(16);
+    $sealed = '';
+    $keys = [];
+    if (openssl_seal($plain, $sealed, $keys, [$public], 'AES-256-CBC', $iv) === false) {
+        throw new RuntimeException('Could not seal the backup.');
+    }
+    $data = BACKUP_SEAL_MAGIC . pack('n', strlen($keys[0])) . $keys[0] . $iv . $sealed;
+    if (file_put_contents($target . '.tmp', $data) === false || !rename($target . '.tmp', $target)) {
+        @unlink($target . '.tmp');
+        throw new RuntimeException('Could not write the sealed backup.');
+    }
+}
+
+/** Puts the plain dump and its files zip into one sealed .backup.enc and deletes the plain files. */
+function local_backup_seal_set(string $sqlPath, ?string $target = null): string {
+    $sql = file_get_contents($sqlPath);
+    $zipPath = local_backup_files_zip_path($sqlPath);
+    $files = is_file($zipPath) ? (string)file_get_contents($zipPath) : '';
+    if ($sql === false) {
+        throw new RuntimeException('Could not read the backup to seal it.');
+    }
+    $target ??= preg_replace('/brgytrace_legacy_(\d{8}_\d{6})\.sql\z/', 'brgytrace_$1.backup.enc', $sqlPath);
+    try {
+        local_backup_seal_bytes(local_backup_pack($sql, $files), $target);
+    } finally {
+        @unlink($sqlPath);
+        @unlink($zipPath);
+    }
+    return $target;
+}
+
+/** Payload of a sealed backup: the database dump and the files zip, each with its length. */
+function local_backup_pack(string $sql, string $files): string {
+    return pack('J', strlen($sql)) . $sql . pack('J', strlen($files)) . $files;
+}
+
+/** Opens a sealed backup with the private key; returns [database dump, files zip]. Nothing is written to disk. */
+function local_backup_open_file(string $path, string $privateKeyPem, string $passphrase): array {
+    $data = is_file($path) ? file_get_contents($path) : false;
+    $m = strlen(BACKUP_SEAL_MAGIC);
+    if ($data === false || strncmp($data, BACKUP_SEAL_MAGIC, $m) !== 0 || strlen($data) < $m + 2 + 16) {
+        throw new RuntimeException('That file is not a sealed BrgyTrace backup (.backup.enc).');
+    }
+    $private = openssl_pkey_get_private($privateKeyPem, $passphrase);
+    if ($private === false) {
+        throw new RuntimeException('The private key file or its passphrase is wrong.');
+    }
+    $keyLength = unpack('n', substr($data, $m, 2))[1];
+    $sealedKey = substr($data, $m + 2, $keyLength);
+    $iv = substr($data, $m + 2 + $keyLength, 16);
+    $plain = '';
+    if (!openssl_open(substr($data, $m + 2 + $keyLength + 16), $plain, $sealedKey, $private, 'AES-256-CBC', $iv)) {
+        throw new RuntimeException('This backup was sealed with a different key, or the file is damaged.');
+    }
+    $sqlLength = unpack('J', substr($plain, 0, 8))[1];
+    $sql = substr($plain, 8, $sqlLength);
+    $filesLength = unpack('J', substr($plain, 8 + $sqlLength, 8))[1];
+    return [$sql, substr($plain, 16 + $sqlLength, $filesLength)];
+}
+
+/**
+ * One-time step: seals the backups made before the key pair (plain .sql files, and .sql.enc files locked with the old
+ * passphrase) with the public key, then deletes the old files. Returns [sealed, failed].
+ */
+function local_backup_seal_old(string $oldPassphrase): array {
+    $directory = local_backup_directory();
+    $sealed = 0;
+    $failed = 0;
+    foreach (local_backup_list() as $file) {
+        if (strpos($file['type'], 'Old') !== 0) { continue; }
+        $path = $directory . DIRECTORY_SEPARATOR . $file['name'];
+        $base = preg_replace('/\.sql(?:\.enc)?\z/', '', $file['name']);
+        $target = $directory . DIRECTORY_SEPARATOR . (strpos($base, 'monthly_') === 0 ? $base : str_replace('brgytrace_legacy_', 'brgytrace_', $base)) . '.backup.enc';
+        try {
+            if ($file['type'] === 'Old (not sealed)') {
+                local_backup_seal_set($path, $target);
+            } else {
+                if ($oldPassphrase === '') { throw new RuntimeException('needs the old passphrase'); }
+                $zipEnc = $directory . DIRECTORY_SEPARATOR . $base . '.files.zip.enc';
+                $files = is_file($zipEnc) ? local_backup_legacy_decrypt($zipEnc, $oldPassphrase) : '';
+                local_backup_seal_bytes(local_backup_pack(local_backup_legacy_decrypt($path, $oldPassphrase), $files), $target);
+                @unlink($path);
+                @unlink($zipEnc);
+            }
+            @touch($target, $file['time']);
+            $sealed++;
+        } catch (RuntimeException $ex) {
+            $failed++;
+        }
+    }
+    // Leftover uploaded-files copies whose database backup is now sealed (or gone) are removed too.
+    foreach (scandir($directory) ?: [] as $name) {
+        if (preg_match('/\A((?:brgytrace_legacy_\d{8}_\d{6}|monthly_\d{6}))\.files\.zip(?:\.enc)?\z/', $name, $m)
+            && !is_file($directory . DIRECTORY_SEPARATOR . $m[1] . '.sql') && !is_file($directory . DIRECTORY_SEPARATOR . $m[1] . '.sql.enc')) {
+            @unlink($directory . DIRECTORY_SEPARATOR . $name);
+        }
+    }
+    return [$sealed, $failed];
+}
+
+/** Reads a backup locked with the old passphrase (AES-256-GCM), only to seal it again with the key pair. */
+function local_backup_legacy_decrypt(string $source, string $passphrase): string {
     $data = file_get_contents($source);
-    if ($data === false || strncmp($data, BACKUP_ENC_MAGIC, 8) !== 0 || strlen($data) < 52) {
-        throw new RuntimeException('That file is not an encrypted BrgyTrace backup.');
+    if ($data === false || strncmp($data, 'BRGYENC1', 8) !== 0 || strlen($data) < 52) {
+        throw new RuntimeException('That file is not an old encrypted BrgyTrace backup.');
     }
-    $salt = substr($data, 8, 16);
-    $iv = substr($data, 24, 12);
-    $tag = substr($data, 36, 16);
-    $plain = openssl_decrypt(substr($data, 52), 'aes-256-gcm', local_backup_key($passphrase, $salt), OPENSSL_RAW_DATA, $iv, $tag);
+    $key = hash_pbkdf2('sha256', $passphrase, substr($data, 8, 16), 200000, 32, true);
+    $plain = openssl_decrypt(substr($data, 52), 'aes-256-gcm', $key, OPENSSL_RAW_DATA, substr($data, 24, 12), substr($data, 36, 16));
     if ($plain === false) {
-        throw new RuntimeException('Wrong passphrase, or the encrypted backup is damaged.');
+        throw new RuntimeException('Wrong old passphrase, or the old backup is damaged.');
     }
     return $plain;
 }
