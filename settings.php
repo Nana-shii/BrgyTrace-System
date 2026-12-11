@@ -46,8 +46,6 @@ foreach ($logoFields as $field => $logo) {
     }
 }
 $residentCount = (int)$pdo->query('SELECT COUNT(*) FROM residents')->fetchColumn();
-$importProblems = $_SESSION['resident_import_problems'] ?? [];
-unset($_SESSION['resident_import_problems']);
 $maxFailedLogins = max(3, min(10, (int)app_setting($pdo, 'max_failed_logins', (string)MAX_FAILED_LOGINS)));
 $lockMinutes = max(1, min(60, (int)app_setting($pdo, 'lock_minutes', (string)LOCK_MINUTES)));
 $sessionTimeoutOptions = [5, 10, 15, 30, 60];
@@ -405,39 +403,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($mode === 'bims') { $settingsToSave['dilg_sync_days'] = (string)$days; }
             $auditAction = 'Resident list source changed';
             $auditDetail = $mode === 'bims' ? 'BIMS · import again every ' . $days . ' days' : 'Own list (Excel / RBI), no BIMS';
-        }
-    } elseif ($section === 'residents') {
-        $csvUpload = $_FILES['residents_csv'] ?? null;
-        $csvError = is_array($csvUpload) ? (int)($csvUpload['error'] ?? UPLOAD_ERR_NO_FILE) : UPLOAD_ERR_NO_FILE;
-        $csvTemporaryPath = is_array($csvUpload) ? ($csvUpload['tmp_name'] ?? '') : '';
-        $csvName = is_array($csvUpload) ? (string)($csvUpload['name'] ?? '') : '';
-        if ($csvError === UPLOAD_ERR_NO_FILE) {
-            $error = 'Choose the residents CSV file first.';
-        } elseif ($csvError === UPLOAD_ERR_INI_SIZE || $csvError === UPLOAD_ERR_FORM_SIZE) {
-            $error = 'The CSV file is too large (maximum 5 MB).';
-        } elseif ($csvError !== UPLOAD_ERR_OK || !is_string($csvTemporaryPath) || !is_uploaded_file($csvTemporaryPath)) {
-            $error = 'The CSV file could not be uploaded. Please try again.';
-        } elseif ((int)($csvUpload['size'] ?? 0) > RESIDENT_IMPORT_MAX_BYTES) {
-            $error = 'The CSV file is too large (maximum 5 MB).';
-        } elseif (!preg_match('/\.(?:csv|txt)\z/i', $csvName)) {
-            $error = 'Upload the residents list saved as a .csv file.';
-        } else {
-            $importResult = residents_import_csv($pdo, $csvTemporaryPath, !empty($_POST['update_existing']));
-            if ($importResult['error'] !== '') {
-                $error = $importResult['error'];
-                $importProblems = $importResult['problems'];
-            } else {
-                $summary = 'Residents imported: ' . $importResult['added'] . ' added';
-                if ($importResult['updated'] > 0) { $summary .= ', ' . $importResult['updated'] . ' updated'; }
-                if ($importResult['existing'] > 0) { $summary .= ', ' . $importResult['existing'] . ' already in the list'; }
-                if ($importResult['possible'] > 0) { $summary .= ', ' . $importResult['possible'] . ' possible matches for the secretary to review'; }
-                if ($importResult['invalid'] > 0) { $summary .= ', ' . $importResult['invalid'] . ' skipped'; }
-                $summary .= '.';
-                audit($pdo, 'Residents imported', mb_substr($summary, 0, 250));
-                $_SESSION['resident_import_problems'] = $importResult['problems'];
-                flash($summary, $importResult['invalid'] > 0 ? 'warning' : 'success');
-                redirect('settings.php#resident-import');
-            }
         }
     } elseif ($section === 'templates') {
         $templateAction = $postString('template_action');
@@ -974,35 +939,8 @@ $lastBackup = local_backup_last_time($pdo);
       <button class="btn btn-teal px-4 mt-2 mb-3" type="submit">Save</button>
     </form>
     <?php if ($error && in_array($errorSection, ['residents', 'resident_source'], true)): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
-    <?php if ($importProblems): ?>
-      <div class="alert alert-warning py-2 small settings-import-problems">
-        <strong>Rows that were not imported</strong>
-        <ul class="mb-0 ps-3">
-          <?php foreach ($importProblems as $problem): ?><li><?= e($problem) ?></li><?php endforeach; ?>
-        </ul>
-        <span class="d-block mt-1">Fix these rows in Excel and import the file again. Rows already imported are skipped.</span>
-      </div>
-    <?php endif; ?>
-    <form method="post" enctype="multipart/form-data">
-      <?= csrf_field() ?>
-      <input type="hidden" name="section" value="residents">
-      <div class="settings-form-grid">
-        <div>
-          <label class="form-label" for="residents_csv">Resident list file (.csv)</label>
-          <input class="form-control" type="file" id="residents_csv" name="residents_csv" accept=".csv,text/csv,application/vnd.ms-excel,text/plain" required>
-        </div>
-        <div class="d-flex align-items-end">
-          <div class="form-check mb-2">
-            <input class="form-check-input" type="checkbox" id="update_existing" name="update_existing" value="1">
-            <label class="form-check-label" for="update_existing">This is an updated list: compare it with the residents already saved</label>
-          </div>
-        </div>
-      </div>
-      <div class="d-flex flex-wrap gap-2 mt-3">
-        <button class="btn btn-teal px-4" type="submit">Import residents</button>
-        <a class="btn btn-outline-teal" href="settings.php?download=residents_template">Download a blank template</a>
-      </div>
-    </form>
+    <p class="small mb-2">The secretary uploads the resident list CSV in <b>Residents → Resident list file</b>. Every row is shown first, and nothing is saved until the secretary presses Confirm.</p>
+    <a class="btn btn-outline-teal" href="settings.php?download=residents_template">Download a blank template</a>
   </section>
 
   <!-- 5 -->

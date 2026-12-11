@@ -97,9 +97,10 @@ include __DIR__ . '/includes/layout_top.php';
         <ol>
           <li>Press <b>Download a blank template</b>, or use the barangay&rsquo;s own Excel list or the Excel export of its BIMS list.</li>
           <li>Columns: <?= e(implode(', ', residents_import_columns())) ?>. Required: last_name, first_name, birthdate, sex, civil_status and purok. Birthdate as mm/dd/yyyy, for example 01/31/1990 (older files in yyyy-mm-dd still work).</li>
-          <li>In Excel: File &rarr; Save As &rarr; <b>CSV UTF-8 (Comma delimited)</b>. Choose the file and press Import residents (up to 5 MB).</li>
+          <li>In Excel: File &rarr; Save As &rarr; <b>CSV UTF-8 (Comma delimited)</b>. The secretary opens <b>Residents &rarr; Resident list file</b>, chooses the file and presses <b>Upload and preview</b> (up to 5 MB).</li>
+          <li>Every row is shown first, and nothing is saved yet: <b>Error</b> (missing field, bad date, bad sex or civil status; skipped), <b>Same person</b> (same last name, first name and birthdate: empty fields are filled, and the secretary chooses for fields that differ), <b>Possible match</b> (same birthdate and a similar name: the secretary chooses Merge or Keep both) and <b>New</b>.</li>
+          <li>Press <b>Confirm and save</b>. Rows with errors are skipped; fix them in Excel and upload again. Cancel deletes the uploaded file.</li>
         </ol>
-        <p>Residents already listed (same name and birthdate) are skipped. Tick <b>This is an updated list</b> when importing a newer list: empty fields are filled, and different values or near-name matches are listed for the secretary to review. Rows with a problem are listed with their row number; fix them in Excel and import again.</p>
       </article>
       <article class="card-box help-step-card" id="set-backup">
         <h3>Backup and restore</h3>

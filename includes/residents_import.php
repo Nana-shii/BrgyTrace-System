@@ -44,8 +44,16 @@ function residents_import_header_key(string $header): string {
     return $aliases[$key] ?? $key;
 }
 
-function residents_import_csv(PDO $pdo, string $path, bool $updateExisting): array {
-    $result = ['error' => '', 'added' => 0, 'updated' => 0, 'existing' => 0, 'possible' => 0, 'invalid' => 0, 'problems' => []];
+/**
+ * Reads a resident CSV and sorts every row, without saving anything (Section 5.7.1, step 1):
+ *   error    - missing required field, bad date, bad sex or civil status
+ *   same     - same last name, first name and birthdate as a saved resident: empty fields are filled, differing fields are listed
+ *   possible - same birthdate and a near name: the secretary chooses Merge or Keep both
+ *   new      - no match: added as a new resident
+ * Returns ['error' => '', 'rows' => [...], 'counts' => [...]]; each row has 'line', 'status', 'row', 'message', 'resident', 'fill', 'differs'.
+ */
+function residents_import_preview(PDO $pdo, string $path): array {
+    $result = ['error' => '', 'rows' => [], 'counts' => ['error' => 0, 'same' => 0, 'possible' => 0, 'new' => 0]];
 
     $content = file_get_contents($path);
     if ($content === false || trim($content) === '') {
@@ -56,7 +64,9 @@ function residents_import_csv(PDO $pdo, string $path, bool $updateExisting): arr
         $result['error'] = 'This looks like an Excel file, not a CSV. In Excel use File → Save As → CSV UTF-8 (Comma delimited), then upload that file.';
         return $result;
     }
+    $converted = false;
     if (!preg_match('//u', $content)) {
+        // Not UTF-8: read it as Windows-1252 (Excel's plain "CSV"), which keeps ñ.
         if (function_exists('mb_convert_encoding')) {
             $content = mb_convert_encoding($content, 'UTF-8', 'Windows-1252');
         } elseif (function_exists('iconv')) {
@@ -65,7 +75,9 @@ function residents_import_csv(PDO $pdo, string $path, bool $updateExisting): arr
             $result['error'] = 'The CSV is not UTF-8. Save it from Excel as CSV UTF-8 and try again.';
             return $result;
         }
+        $converted = true;
     }
+    $result['converted'] = $converted;
     $content = preg_replace('/^\xEF\xBB\xBF/', '', $content);
     $content = preg_replace('/\r\n?/', "\n", $content);
 
@@ -99,7 +111,8 @@ function residents_import_csv(PDO $pdo, string $path, bool $updateExisting): arr
         $key = residents_import_header_key((string)$name);
         if ($key !== '' && !isset($columnIndex[$key])) { $columnIndex[$key] = $index; }
     }
-    $missing = array_values(array_diff(['last_name', 'first_name', 'birthdate', 'sex', 'civil_status', 'purok'], array_keys($columnIndex)));
+    $required = ['last_name', 'first_name', 'birthdate', 'sex', 'civil_status', 'purok'];
+    $missing = array_values(array_diff($required, array_keys($columnIndex)));
     if ($missing) {
         fclose($stream);
         $result['error'] = 'Missing column(s): ' . implode(', ', $missing) . '. Use "Download CSV template" for the correct headings.';
@@ -110,14 +123,17 @@ function residents_import_csv(PDO $pdo, string $path, bool $updateExisting): arr
     $statuses = ['single' => 'Single', 'married' => 'Married', 'widowed' => 'Widowed', 'widow' => 'Widowed', 'widower' => 'Widowed', 'separated' => 'Separated'];
     $sexes = ['male' => 'Male', 'm' => 'Male', 'lalaki' => 'Male', 'female' => 'Female', 'f' => 'Female', 'babae' => 'Female'];
 
-    $problems = [];
-    $addProblem = static function (int $row, string $message) use (&$problems, &$result): void {
-        $result['invalid']++;
-        if (count($problems) < 15) { $problems[] = 'Row ' . $row . ': ' . $message; }
-    };
-
-    $valid = [];
+    $keyOf = static fn(string $last, string $first, string $birth): string => mb_strtolower(trim($last) . '|' . trim($first) . '|' . $birth);
+    $known = [];
+    $byBirth = [];
+    foreach ($pdo->query('SELECT * FROM residents') as $existing) {
+        $known[$keyOf((string)$existing['last_name'], (string)$existing['first_name'], (string)$existing['birthdate'])] = $existing;
+        $byBirth[(string)$existing['birthdate']][] = $existing;
+    }
+    $fields = ['middle_name', 'suffix', 'sex', 'civil_status', 'purok', 'address', 'contact'];
+    $inFile = [];
     $dataRows = 0;
+
     while (($cells = fgetcsv($stream, 0, $delimiter, '"', '')) !== false) {
         $rowNumber++;
         if ($cells === [null] || trim(implode('', array_map('strval', $cells))) === '') { continue; }
@@ -128,136 +144,152 @@ function residents_import_csv(PDO $pdo, string $path, bool $updateExisting): arr
         }
         $row = [];
         foreach (residents_import_columns() as $column) {
-            $row[$column] = isset($columnIndex[$column], $cells[$columnIndex[$column]])
-                ? trim((string)$cells[$columnIndex[$column]]) : '';
+            $row[$column] = isset($columnIndex[$column], $cells[$columnIndex[$column]]) ? trim((string)$cells[$columnIndex[$column]]) : '';
         }
+        $item = ['line' => $rowNumber, 'status' => 'error', 'row' => $row, 'message' => '', 'resident' => null, 'fill' => [], 'differs' => []];
 
-        $missingFields = [];
-        foreach (['last_name', 'first_name', 'birthdate', 'sex', 'civil_status', 'purok'] as $required) {
-            if ($row[$required] === '') { $missingFields[] = $required; }
+        $message = '';
+        $missingFields = array_values(array_filter($required, static fn($f) => $row[$f] === ''));
+        if ($missingFields) {
+            $message = 'Missing ' . str_replace('_', ' ', implode(', ', $missingFields)) . '.';
         }
-        if ($missingFields) { $addProblem($rowNumber, 'missing ' . implode(', ', $missingFields)); continue; }
-
-        $tooLong = '';
-        foreach ($limits as $column => $max) {
-            if (mb_strlen($row[$column]) > $max) { $tooLong = $column . ' is longer than ' . $max . ' characters'; break; }
-        }
-        if ($tooLong !== '') { $addProblem($rowNumber, $tooLong); continue; }
-
-        $birth = residents_import_parse_date($row['birthdate']);
-        if (!$birth) {
-            $addProblem($rowNumber, 'birthdate "' . $row['birthdate'] . '" must be mm/dd/yyyy (for example 01/31/1990)');
-            continue;
-        }
-        if ($birth > new DateTime('today') || (int)$birth->format('Y') < 1900) {
-            $addProblem($rowNumber, 'birthdate "' . $row['birthdate'] . '" is not a valid date');
-            continue;
-        }
-        $row['birthdate'] = $birth->format('Y-m-d');
-
-        $sexKey = strtolower($row['sex']);
-        if (!isset($sexes[$sexKey])) { $addProblem($rowNumber, 'sex must be Male or Female'); continue; }
-        $row['sex'] = $sexes[$sexKey];
-
-        $statusKey = strtolower($row['civil_status']);
-        if (isset($statuses[$statusKey])) {
-            $row['civil_status'] = $statuses[$statusKey];
-        } else {
-            $addProblem($rowNumber, 'civil_status must be Single, Married, Widowed or Separated');
-            continue;
-        }
-        $valid[] = $row;
-    }
-    fclose($stream);
-
-    if (!$valid) {
-        $result['error'] = $result['invalid'] > 0
-            ? 'No rows could be imported. ' . implode(' ', array_slice($problems, 0, 3))
-            : 'No resident rows were found below the header row.';
-        $result['problems'] = $problems;
-        return $result;
-    }
-
-    // Match-and-merge rules for the BIMS export (Table 19 of the paper):
-    //  1. same last name, first name and birthdate  -> same person: empty fields are filled, differing fields go to review
-    //  2. same birthdate and a near match of the name -> possible match: the secretary merges or keeps both
-    //  3. no match                                   -> added with source = BIMS (or Excel import when the barangay has no BIMS)
-    //  4. residents registered in BrgyTrace that are not in the export stay, and are included in the next export
-    $keyOf = static function (string $last, string $first, string $birth): string {
-        return mb_strtolower($last . '|' . $first . '|' . $birth);
-    };
-    $known = [];
-    $byBirth = [];
-    foreach ($pdo->query('SELECT * FROM residents') as $existing) {
-        $known[$keyOf((string)$existing['last_name'], (string)$existing['first_name'], (string)$existing['birthdate'])] = $existing;
-        $byBirth[(string)$existing['birthdate']][] = $existing;
-    }
-    $fields = ['middle_name', 'suffix', 'sex', 'civil_status', 'purok', 'address', 'contact'];
-    $review = json_decode(app_setting($pdo, 'dilg_review', '[]'), true) ?: [];
-
-    $insert = $pdo->prepare(
-        "INSERT INTO residents (last_name, first_name, middle_name, suffix, birthdate, sex, civil_status, purok, address, contact, source, last_synced_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-    );
-    $source = resident_uses_bims($pdo) ? 'DILG' : 'Import';
-    $synced = $pdo->prepare('UPDATE residents SET last_synced_at = ? WHERE id = ?');
-
-    $pdo->beginTransaction();
-    try {
-        foreach ($valid as $row) {
-            $key = $keyOf($row['last_name'], $row['first_name'], $row['birthdate']);
-            if (isset($known[$key])) {
-                $existing = $known[$key];
-                $fill = [];
-                $differs = [];
-                foreach ($fields as $f) {
-                    $old = trim((string)($existing[$f] ?? ''));
-                    $newValue = trim((string)$row[$f]);
-                    if ($newValue === '' || $newValue === $old) { continue; }
-                    if ($old === '') { $fill[$f] = $newValue; } else { $differs[$f] = ['brgytrace' => $old, 'dilg' => $newValue]; }
-                }
-                if ($fill && $updateExisting) {
-                    $sets = implode(', ', array_map(static fn($f) => "$f = ?", array_keys($fill)));
-                    $pdo->prepare("UPDATE residents SET $sets WHERE id = ?")->execute([...array_values($fill), (int)$existing['id']]);
-                }
-                if ($differs && $updateExisting) {
-                    $review[] = ['kind' => 'differs', 'resident_id' => (int)$existing['id'], 'name' => full_name($existing), 'fields' => $differs];
-                }
-                $synced->execute([now(), (int)$existing['id']]);
-                $fill || $differs ? $result['updated']++ : $result['existing']++;
-                continue;
+        if ($message === '') {
+            foreach ($limits as $column => $max) {
+                if (mb_strlen($row[$column]) > $max) { $message = ucfirst(str_replace('_', ' ', $column)) . ' is longer than ' . $max . ' characters.'; break; }
             }
+        }
+        if ($message === '') {
+            $birth = residents_import_parse_date($row['birthdate']);
+            if (!$birth || $birth > new DateTime('today') || (int)$birth->format('Y') < 1900) {
+                $message = 'Birthdate "' . $row['birthdate'] . '" is not a valid date. Use mm/dd/yyyy, for example 01/31/1990.';
+            } else {
+                $row['birthdate'] = $birth->format('Y-m-d');
+            }
+        }
+        if ($message === '') {
+            $sexKey = strtolower($row['sex']);
+            $statusKey = strtolower($row['civil_status']);
+            if (!isset($sexes[$sexKey])) {
+                $message = 'Sex "' . $row['sex'] . '" must be Male or Female.';
+            } elseif (!isset($statuses[$statusKey])) {
+                $message = 'Civil status "' . $row['civil_status'] . '" must be Single, Married, Widowed or Separated.';
+            } else {
+                $row['sex'] = $sexes[$sexKey];
+                $row['civil_status'] = $statuses[$statusKey];
+            }
+        }
+        $key = $message === '' ? $keyOf($row['last_name'], $row['first_name'], $row['birthdate']) : '';
+        if ($message === '' && isset($inFile[$key])) {
+            $message = 'Same person as row ' . $inFile[$key] . ' of this file.';
+        }
+        $item['row'] = $row;
+        if ($message !== '') {
+            $item['message'] = $message;
+            $result['rows'][] = $item;
+            $result['counts']['error']++;
+            continue;
+        }
+        $inFile[$key] = $rowNumber;
+
+        if (isset($known[$key])) {
+            $existing = $known[$key];
+            foreach ($fields as $f) {
+                $old = trim((string)($existing[$f] ?? ''));
+                $newValue = trim((string)$row[$f]);
+                if ($newValue === '' || $newValue === $old) { continue; }
+                if ($old === '') { $item['fill'][$f] = $newValue; } else { $item['differs'][$f] = ['saved' => $old, 'file' => $newValue]; }
+            }
+            $item['status'] = 'same';
+            $item['resident'] = ['id' => (int)$existing['id'], 'name' => full_name($existing), 'purok' => (string)$existing['purok']];
+        } else {
             $near = null;
             foreach ($byBirth[$row['birthdate']] ?? [] as $candidate) {
-                if (function_exists('name_may_match') && name_may_match($candidate, trim($row['first_name'] . ' ' . $row['middle_name'] . ' ' . $row['last_name']))) {
+                if (name_may_match($candidate, trim($row['first_name'] . ' ' . $row['middle_name'] . ' ' . $row['last_name']))) {
                     $near = $candidate;
                     break;
                 }
             }
-            if ($near && $updateExisting) {
-                $review[] = ['kind' => 'possible', 'resident_id' => (int)$near['id'], 'name' => full_name($near), 'row' => $row];
-                $result['possible'] = ($result['possible'] ?? 0) + 1;
+            if ($near) {
+                $item['status'] = 'possible';
+                $item['resident'] = ['id' => (int)$near['id'], 'name' => full_name($near), 'purok' => (string)$near['purok']];
+            } else {
+                $item['status'] = 'new';
+            }
+        }
+        $result['counts'][$item['status']]++;
+        $result['rows'][] = $item;
+    }
+    fclose($stream);
+    if (!$result['rows']) {
+        $result['error'] = 'No resident rows were found below the header row.';
+    }
+    return $result;
+}
+
+/**
+ * Saves a previewed file after the secretary confirms. $choices:
+ *   'diff'  => [line => [field => 'file'|'keep']]  for a same person whose fields differ (default keep)
+ *   'match' => [line => 'merge'|'keep_both']        for every possible match (required)
+ * Rows with errors are skipped. Returns the counts, or ['error' => ...] when a choice is missing.
+ */
+function residents_import_apply(PDO $pdo, array $preview, array $choices, string $source): array {
+    $done = ['added' => 0, 'filled' => 0, 'unchanged' => 0, 'merged' => 0, 'kept_both' => 0, 'skipped' => 0, 'error' => ''];
+    foreach ($preview['rows'] as $item) {
+        if ($item['status'] === 'possible' && !in_array($choices['match'][$item['line']] ?? '', ['merge', 'keep_both'], true)) {
+            $done['error'] = 'Choose Merge or Keep both for row ' . $item['line'] . ' (' . $item['row']['first_name'] . ' ' . $item['row']['last_name'] . ').';
+            return $done;
+        }
+    }
+    $insert = $pdo->prepare(
+        'INSERT INTO residents (last_name, first_name, middle_name, suffix, birthdate, sex, civil_status, purok, address, contact, source, last_synced_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    $allowed = ['middle_name', 'suffix', 'sex', 'civil_status', 'purok', 'address', 'contact'];
+    $pdo->beginTransaction();
+    try {
+        foreach ($preview['rows'] as $item) {
+            $row = $item['row'];
+            $line = $item['line'];
+            if ($item['status'] === 'error') { $done['skipped']++; continue; }
+            if ($item['status'] === 'new' || ($item['status'] === 'possible' && $choices['match'][$line] === 'keep_both')) {
+                $insert->execute([$row['last_name'], $row['first_name'], $row['middle_name'] ?: null, $row['suffix'] ?: null,
+                    $row['birthdate'], $row['sex'], $row['civil_status'], $row['purok'], $row['address'] ?: null, $row['contact'] ?: null,
+                    $source, now(), now()]);
+                $item['status'] === 'new' ? $done['added']++ : $done['kept_both']++;
                 continue;
             }
-            $insert->execute([
-                $row['last_name'], $row['first_name'], $row['middle_name'] ?: null, $row['suffix'] ?: null,
-                $row['birthdate'], $row['sex'], $row['civil_status'], $row['purok'],
-                $row['address'] ?: null, $row['contact'] ?: null, $source, now(), now(),
-            ]);
-            $row['id'] = (int)$pdo->lastInsertId();
-            $known[$key] = $row;
-            $byBirth[$row['birthdate']][] = $row;
-            $result['added']++;
+            $residentId = (int)$item['resident']['id'];
+            if ($item['status'] === 'possible') {
+                // Merge: the saved resident takes the file's spelling and details; empty file values keep what was saved.
+                $pdo->prepare('UPDATE residents SET last_name = ?, first_name = ?, middle_name = COALESCE(?, middle_name), suffix = COALESCE(?, suffix),
+                               sex = ?, civil_status = ?, purok = ?, address = COALESCE(?, address), contact = COALESCE(?, contact), last_synced_at = ? WHERE id = ?')
+                    ->execute([$row['last_name'], $row['first_name'], $row['middle_name'] ?: null, $row['suffix'] ?: null, $row['sex'], $row['civil_status'],
+                               $row['purok'], $row['address'] ?: null, $row['contact'] ?: null, now(), $residentId]);
+                $done['merged']++;
+                continue;
+            }
+            // Same person: fill empty fields, and take the file's value where the secretary chose it.
+            $sets = $item['fill'];
+            foreach ($item['differs'] as $f => $pair) {
+                if (($choices['diff'][$line][$f] ?? 'keep') === 'file') { $sets[$f] = $pair['file']; }
+            }
+            $sets = array_intersect_key($sets, array_flip($allowed));
+            $sql = 'UPDATE residents SET last_synced_at = ?' . implode('', array_map(static fn($f) => ", $f = ?", array_keys($sets))) . ' WHERE id = ?';
+            $pdo->prepare($sql)->execute([now(), ...array_values($sets), $residentId]);
+            $sets ? $done['filled']++ : $done['unchanged']++;
         }
-        save_app_setting($pdo, 'dilg_review', json_encode(array_slice($review, -500)));
         save_app_setting($pdo, 'dilg_last_import_at', now());
         $pdo->commit();
     } catch (Throwable $ex) {
         if ($pdo->inTransaction()) { $pdo->rollBack(); }
         throw $ex;
     }
-    $result['problems'] = $problems;
-    return $result;
+    return $done;
+}
+
+/** Private folder for an uploaded CSV between the preview and the Confirm (outside the web folder). */
+function residents_import_temp_path(string $token): string {
+    return rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'brgytrace-import-' . preg_replace('/[^a-f0-9]/', '', $token) . '.csv';
 }
 
 /** CSV in the same columns as the BIMS export, for residents first registered in BrgyTrace. */

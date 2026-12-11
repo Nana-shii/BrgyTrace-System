@@ -10,6 +10,23 @@ $bims = resident_uses_bims($pdo);
 $review = json_decode(app_setting($pdo, 'dilg_review', '[]'), true) ?: [];
 $error = '';
 
+/** Deletes the uploaded CSV that was waiting for Confirm. */
+function residents_import_discard(): void {
+    $pending = $_SESSION['resident_import'] ?? null;
+    if ($pending) {
+        $path = residents_import_temp_path($pending['token']);
+        if (is_file($path)) { unlink($path); }
+    }
+    unset($_SESSION['resident_import']);
+}
+
+if (($_GET['download'] ?? '') === 'template') {
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="residents-template.csv"');
+    echo residents_import_template_csv();
+    exit;
+}
+
 if (($_GET['download'] ?? '') === 'list') {
     // Without BIMS: the whole resident list, for the barangay's own copy (personal data: the download is logged).
     $rows = $pdo->query('SELECT * FROM residents ORDER BY last_name, first_name')->fetchAll();
@@ -39,23 +56,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $action = (string)($_POST['action'] ?? '');
     if ($action === 'import') {
+        // Step 1: upload and preview. Nothing is saved until the secretary presses Confirm.
         $upload = $_FILES['residents_csv'] ?? null;
         if (!is_array($upload) || (int)$upload['error'] !== UPLOAD_ERR_OK || !is_uploaded_file((string)$upload['tmp_name'])) {
             $error = $bims ? 'Choose the CSV saved from the BIMS Excel export.' : 'Choose the resident list saved from Excel as CSV.';
         } elseif ((int)$upload['size'] > RESIDENT_IMPORT_MAX_BYTES || !preg_match('/\.(?:csv|txt)\z/i', (string)$upload['name'])) {
             $error = 'Upload a .csv file of at most 5 MB.';
         } else {
-            $r = residents_import_csv($pdo, (string)$upload['tmp_name'], true);
-            if ($r['error'] !== '') {
-                $error = $r['error'];
+            residents_import_discard();
+            $token = bin2hex(random_bytes(16));
+            if (!move_uploaded_file((string)$upload['tmp_name'], residents_import_temp_path($token))) {
+                $error = 'The CSV file could not be read. Please try again.';
             } else {
-                $summary = ($bims ? 'BIMS re-import: ' : 'Resident list import: ') . $r['added'] . ' added, ' . $r['updated'] . ' matched with changes, ' . $r['existing'] . ' unchanged, '
-                    . $r['possible'] . ' possible matches to review, ' . $r['invalid'] . ' skipped.';
-                audit($pdo, $bims ? 'Residents re-imported' : 'Residents imported', $summary);
-                flash($summary, $r['invalid'] || $r['possible'] ? 'warning' : 'success');
-                redirect('residents_export.php');
+                $_SESSION['resident_import'] = ['token' => $token, 'name' => mb_substr((string)$upload['name'], 0, 120)];
+                redirect('residents_export.php?preview=1');
             }
         }
+    } elseif ($action === 'cancel_import') {
+        residents_import_discard();
+        flash('Import cancelled. Nothing was saved.');
+        redirect('residents_export.php');
+    } elseif ($action === 'confirm_import') {
+        $pending = $_SESSION['resident_import'] ?? null;
+        $path = $pending ? residents_import_temp_path($pending['token']) : '';
+        if (!$pending || !is_file($path)) {
+            flash('The uploaded file is no longer here. Upload it again.', 'warning');
+            redirect('residents_export.php');
+        }
+        $preview = residents_import_preview($pdo, $path);
+        $choices = ['diff' => (array)($_POST['diff'] ?? []), 'match' => (array)($_POST['match'] ?? [])];
+        $done = $preview['error'] === '' ? residents_import_apply($pdo, $preview, $choices, $bims ? 'DILG' : 'Import') : ['error' => $preview['error']];
+        if ($done['error'] !== '') {
+            flash($done['error'], 'warning');
+            redirect('residents_export.php?preview=1');
+        }
+        residents_import_discard();
+        $summary = ($bims ? 'BIMS import: ' : 'Resident list import: ') . $done['added'] . ' new, ' . $done['filled'] . ' same person updated, '
+            . $done['unchanged'] . ' same person unchanged, ' . $done['merged'] . ' merged, ' . $done['kept_both'] . ' kept as separate residents, '
+            . $done['skipped'] . ' rows with errors skipped.';
+        audit($pdo, $bims ? 'Residents re-imported' : 'Residents imported', $summary . ' File: ' . $pending['name']);
+        flash($summary, $done['skipped'] ? 'warning' : 'success');
+        redirect('residents_export.php');
     } elseif ($action === 'resolve') {
         $i = (int)($_POST['item'] ?? -1);
         $item = $review[$i] ?? null;
@@ -99,6 +140,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+$preview = null;
+if (isset($_GET['preview']) && !empty($_SESSION['resident_import'])) {
+    $path = residents_import_temp_path($_SESSION['resident_import']['token']);
+    if (is_file($path)) {
+        $preview = residents_import_preview($pdo, $path);
+    } else {
+        unset($_SESSION['resident_import']);
+    }
+}
+
 $toExport = (int)$pdo->query("SELECT COUNT(*) FROM residents WHERE source = 'BrgyTrace' AND exported_at IS NULL")->fetchColumn();
 $lastImport = app_setting($pdo, 'dilg_last_import_at', '');
 $lastExport = app_setting($pdo, 'dilg_last_export_at', '');
@@ -106,6 +157,7 @@ $residentTotal = (int)$pdo->query('SELECT COUNT(*) FROM residents')->fetchColumn
 $page_title = $bims ? 'BIMS resident list' : 'Resident list file'; $page_sub = 'Records · Residents'; $active = 'residents';
 include __DIR__ . '/includes/layout_top.php';
 ?>
+<?php if ($preview !== null): include __DIR__ . '/includes/residents_import_preview.php'; else: ?>
 <?php if (!$bims): ?>
 <div class="row g-3">
   <div class="col-lg-6"><div class="card-box h-100">
@@ -115,11 +167,12 @@ include __DIR__ . '/includes/layout_top.php';
     <form method="post" enctype="multipart/form-data">
       <?= csrf_field() ?><input type="hidden" name="action" value="import">
       <input class="form-control mb-2" type="file" name="residents_csv" accept=".csv,text/csv" required>
-      <button class="btn btn-teal">Import and match</button>
+      <button class="btn btn-teal">Upload and preview</button> <a class="btn btn-outline-teal" href="residents_export.php?download=template">Download CSV template</a>
     </form>
     <ul class="small text-secondary mt-3 mb-0">
-      <li>Same last name, first name and birthdate: the same person. Empty fields are filled; different values are listed below for you to choose.</li>
-      <li>Same birthdate and a similar name: listed below as a possible match. Merge, or keep both.</li>
+      <li>You see every row first; nothing is saved until you press Confirm.</li>
+      <li>Same last name, first name and birthdate: the same person. Empty fields are filled; you choose for fields that differ.</li>
+      <li>Same birthdate and a similar name: a possible match. You choose Merge or Keep both.</li>
       <li>No match: added as a new resident (source Excel import).</li>
     </ul>
   </div></div>
@@ -138,11 +191,12 @@ include __DIR__ . '/includes/layout_top.php';
     <form method="post" enctype="multipart/form-data">
       <?= csrf_field() ?><input type="hidden" name="action" value="import">
       <input class="form-control mb-2" type="file" name="residents_csv" accept=".csv,text/csv" required>
-      <button class="btn btn-teal">Import and match</button>
+      <button class="btn btn-teal">Upload and preview</button> <a class="btn btn-outline-teal" href="residents_export.php?download=template">Download CSV template</a>
     </form>
     <ul class="small text-secondary mt-3 mb-0">
-      <li>Same last name, first name and birthdate: the same person. Empty fields are filled; different values are listed below for you to choose.</li>
-      <li>Same birthdate and a similar name: listed below as a possible match. Merge, or keep both.</li>
+      <li>You see every row first; nothing is saved until you press Confirm.</li>
+      <li>Same last name, first name and birthdate: the same person. Empty fields are filled; you choose for fields that differ.</li>
+      <li>Same birthdate and a similar name: a possible match. You choose Merge or Keep both.</li>
       <li>No match: added as a new resident (source BIMS).</li>
     </ul>
   </div></div>
@@ -182,4 +236,5 @@ include __DIR__ . '/includes/layout_top.php';
     </form>
   <?php endforeach; ?>
 </div>
+<?php endif; ?>
 <?php include __DIR__ . '/includes/layout_bottom.php'; ?>
