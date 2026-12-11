@@ -51,6 +51,27 @@ function template_generate(PDO $pdo, array $certificate, array $template): strin
     return certificate_uploaded_document_html($pdo, $certificate, (string)$template['file_name']);
 }
 
+/** The saved text of an issued certificate, built on the server from the record (never from the editor). */
+function template_issued_html(PDO $pdo, array $certificate): string {
+    if (!empty($certificate['certificate_text'])) {
+        // Certificates saved by older versions keep an automatic footer (QR code, "Control No." line); it is not shown or printed.
+        return template_strip_old_footer((string)$certificate['certificate_text']);
+    }
+    // Certificates issued before version 3 have no saved text; show them as they were generated then.
+    return !empty($certificate['template_file_name'])
+        ? certificate_uploaded_document_html($pdo, $certificate, (string)$certificate['template_file_name'])
+        : certificate_standard_document_html($pdo, $certificate);
+}
+
+/** Adds the REPRINT mark at the top of the page. It is the only thing BrgyTrace adds to the template. */
+function template_add_reprint_mark(string $html): string {
+    $mark = '<div class="reprint-mark">REPRINT</div>';
+    $marked = preg_replace('/(<div class="docx-page"[^>]*>)/', '$1' . $mark, $html, 1, $count);
+    return $count ? (string)$marked : $mark . $html;
+}
+
+const LOCKED_FIELD_REFUSED = 'A locked field was changed. The certificate was not saved or printed.';
+
 /** Removes the automatic footer (QR code and "Control No." line) that older versions added to saved certificates. */
 function template_strip_old_footer(string $html): string {
     $html = (string)preg_replace('/<span class="certificate-qr"[^>]*><\/span>/', '', $html);
@@ -69,8 +90,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     };
     $action = (string)($_POST['action'] ?? '');
-    if (!in_array($action, ['check_template', 'finalize_template'], true)) {
+    if ($action === 'check_template') {
+        $action = 'prepare_print';
+    }
+    if (!in_array($action, ['prepare_print', 'finalize_template', 'print_copy'], true)) {
         $respond(400, ['ok' => false, 'error' => 'Invalid action.']);
+    }
+    $label = ($certificate['control_no'] ?: ref_no($id)) . ' · ' . $type . ' · ' . full_name($certificate);
+
+    // Print or reprint of an issued certificate: the page printed is built here from the saved record.
+    if ($action === 'print_copy') {
+        if (!$issued) {
+            $respond(409, ['ok' => false, 'error' => 'This certificate is not issued yet. Reload the page.']);
+        }
+        try {
+            $html = template_issued_html($pdo, $certificate);
+        } catch (RuntimeException $ex) {
+            $respond(422, ['ok' => false, 'error' => 'The template of this certificate is no longer available.']);
+        }
+        // The saved text must still hold the locked fields exactly as generated when it was issued.
+        if (!empty($certificate['generated_text'])) {
+            $problem = cert_locked_problem((string)$certificate['certificate_text'], (string)$certificate['generated_text']);
+            if ($problem === '' && cert_locked_pictures((string)$certificate['certificate_text']) !== cert_locked_pictures((string)$certificate['generated_text'])) {
+                $problem = 'a template picture differs';
+            }
+            if ($problem !== '') {
+                audit($pdo, 'Locked field change refused', $label . ' · saved record · ' . $problem);
+                $respond(422, ['ok' => false, 'error' => 'A locked field in the saved certificate differs from the record. It was not printed. Tell the admin.']);
+            }
+        }
+        $pc = $pdo->prepare('SELECT COUNT(*) FROM certificate_prints WHERE certificate_id = ?');
+        $pc->execute([$id]);
+        $respond(200, ['ok' => true, 'html' => (int)$pc->fetchColumn() > 0 ? template_add_reprint_mark($html) : $html]);
     }
     if ($issued) {
         $respond(409, ['ok' => false, 'error' => 'This certificate is already issued. Use Reprint.']);
@@ -90,33 +141,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (RuntimeException $ex) {
         $respond(422, ['ok' => false, 'error' => 'This template could not be read. Ask the admin to upload it again.']);
     }
-    $final = cert_sanitize_html((string)($_POST['certificate_html'] ?? ''));
+    // Saving uses the copy the server checked and printed, never the editor's HTML sent again.
+    if ($action === 'finalize_template') {
+        $pending = $_SESSION['certificate_print'][$id] ?? null;
+        if (!is_array($pending) || (int)$pending['template_id'] !== (int)$template['id'] || $pending['signer'] !== $signerIndex) {
+            $respond(409, ['ok' => false, 'error' => 'The printed copy was not found. Press Print again.']);
+        }
+        $final = (string)$pending['html'];
+    } else {
+        $final = cert_sanitize_html((string)($_POST['certificate_html'] ?? ''));
+    }
     if (trim(cert_plain_text($final)) === '') {
         $respond(422, ['ok' => false, 'error' => 'The certificate text is empty. Reload the page.']);
     }
     if (strlen($final) > 4000000) {
         $respond(422, ['ok' => false, 'error' => 'The certificate is too large to save. Ask the admin to upload the template again with smaller pictures.']);
     }
-    // The fields filled from the records must be exactly as generated (test case TC-8).
-    if (cert_locked_values($final) !== cert_locked_values($generated)) {
-        audit($pdo, 'Locked field change refused', $certificate['control_no'] . ' · ' . $type . ' · ' . full_name($certificate));
-        $respond(422, ['ok' => false, 'error' => 'A field filled from the records (name, address, purpose, date, fee, receipt, signer or control number) was changed or removed. These fields are locked. Reload the template and edit only the other wording.']);
+    // The fields filled from the records must be exactly as generated from the database (test case TC-8):
+    // same text, same markup, and not hidden.
+    $problem = cert_locked_problem($final, $generated);
+    if ($problem === '' && cert_locked_values($final) !== cert_locked_values($generated)) {
+        $problem = 'locked field text differs';
+    }
+    if ($problem !== '') {
+        unset($_SESSION['certificate_print'][$id]);
+        audit($pdo, 'Locked field change refused', $label . ' · ' . ($action === 'finalize_template' ? 'save' : 'print') . ' · ' . $problem);
+        $respond(422, ['ok' => false, 'error' => LOCKED_FIELD_REFUSED]);
     }
     // Pictures from the template (logos, seal, watermark) must be exactly as generated: same picture, size and place.
     if (cert_locked_pictures($final) !== cert_locked_pictures($generated)) {
-        audit($pdo, 'Template picture change refused', $certificate['control_no'] . ' · ' . $type . ' · ' . full_name($certificate));
+        unset($_SESSION['certificate_print'][$id]);
+        audit($pdo, 'Template picture change refused', $label);
         $respond(422, ['ok' => false, 'error' => 'A picture from the template (logo, seal or watermark) was moved, resized or removed. Pictures from the template are locked. Reload the template and edit only the wording.']);
     }
-    if ($action === 'check_template') {
-        $respond(200, ['ok' => true]);
+    if ($action === 'prepare_print') {
+        // Keep the checked copy: it is what is printed now and what is saved when the print is confirmed.
+        $_SESSION['certificate_print'] = [$id => ['html' => $final, 'template_id' => (int)$template['id'], 'signer' => $signerIndex]];
+        $respond(200, ['ok' => true, 'html' => $final]);
     }
+    unset($_SESSION['certificate_print'][$id]);
 
     $pdo->prepare(
         'UPDATE certificates SET template_id = ?, signer_name = ?, signer_position = ?, generated_text = ?, certificate_text = ?,
                 status = "Issued", issued_at = ?
          WHERE id = ? AND status = "Ready to print"'
     )->execute([(int)$template['id'], $certificate['signer_name'], $certificate['signer_position'], $generated, $final, now(), $id]);
-    $label = $certificate['control_no'] . ' · ' . $type . ' · ' . full_name($certificate);
     audit($pdo, 'Certificate issued', $label . ' · ' . $template['template_name'] . ' · signed by ' . $certificate['signer_name']);
     $diff = cert_text_diff($generated, $final);
     if ($diff !== '') {
@@ -150,18 +219,10 @@ if ($issued) {
     $pc = $pdo->prepare('SELECT COUNT(*) FROM certificate_prints WHERE certificate_id = ?');
     $pc->execute([$id]);
     $printCount = (int)$pc->fetchColumn();
-    if (!empty($certificate['certificate_text'])) {
-        // Certificates saved by older versions keep an automatic footer (QR code, "Control No." line); it is not shown or printed.
-        $previewHtml = template_strip_old_footer((string)$certificate['certificate_text']);
-    } else {
-        // Certificates issued before version 3 have no saved text; show them as they were generated then.
-        try {
-            $previewHtml = !empty($certificate['template_file_name'])
-                ? certificate_uploaded_document_html($pdo, $certificate, (string)$certificate['template_file_name'])
-                : certificate_standard_document_html($pdo, $certificate);
-        } catch (RuntimeException $ex) {
-            $previewError = 'The template of this certificate is no longer available.';
-        }
+    try {
+        $previewHtml = template_issued_html($pdo, $certificate);
+    } catch (RuntimeException $ex) {
+        $previewError = 'The template of this certificate is no longer available.';
     }
 } elseif (!$templates) {
     $previewError = 'No template yet. Ask the admin to add one in Settings.';
@@ -466,18 +527,14 @@ include __DIR__ . '/includes/layout_top.php';
       : '@page { size: A4 portrait; margin: 0.5in; }';
   }
 
-  function openPrint(isReprint) {
-    const doc = editor.cloneNode(true);
-    setPageSize(doc);
-    doc.removeAttribute('id');
-    doc.removeAttribute('contenteditable');
+  // The page printed is the HTML the server built and checked (never the editor itself), so a change made
+  // in the browser's developer tools is not printed. The REPRINT mark is added by the server.
+  function openPrint(html) {
+    const doc = document.createElement('div');
+    doc.className = editor.className;
     doc.classList.add('certificate-print-document');
-    if (isReprint) {
-      const mark = document.createElement('div');
-      mark.className = 'reprint-mark';
-      mark.textContent = 'REPRINT';
-      (doc.querySelector('.docx-page') || doc).prepend(mark);
-    }
+    doc.innerHTML = html;
+    setPageSize(doc);
     printPreview.replaceChildren(doc);
     printWasRequested = true;
     // A confirm dialog that is still fading out would lie over the page and make the print faint:
@@ -503,16 +560,25 @@ include __DIR__ . '/includes/layout_top.php';
           reprintReason = (reason || '').trim();
           if (!reprintReason) return;
         }
-        openPrint(isReprint);
+        printButton.disabled = true;
+        try {
+          const copy = await post('template.php?id=' + certificateId, finalizeForm, { action: 'print_copy' });
+          if (!copy.ok) { showConfirm(copy.result.error || 'Could not prepare the print page.', 'done'); return; }
+          openPrint(copy.result.html);
+        } catch (e) {
+          showConfirm('Could not prepare the print page. Try again.', 'done');
+        } finally {
+          printButton.disabled = false;
+        }
         return;
       }
       printButton.disabled = true;
       try {
-        const check = await post('template.php?id=' + certificateId, finalizeForm, { action: 'check_template', certificate_html: editor.innerHTML });
+        const check = await post('template.php?id=' + certificateId, finalizeForm, { action: 'prepare_print', certificate_html: editor.innerHTML });
         if (!check.ok) { showConfirm(check.result.error || 'Could not prepare the certificate.', 'done'); return; }
         if (window.BrgyConfirm && await BrgyConfirm.ask({ title: 'Ready to print?', ok: 'Print',
             text: 'Check the name, purpose and other details once more. After a successful print, the certificate is saved as Issued and can no longer be edited. A later copy is a reprint and needs a reason.' }) === null) { return; }
-        openPrint(false);
+        openPrint(check.result.html);
       } catch (e) {
         showConfirm('Could not prepare the print page. Try again.', 'done');
       } finally {
@@ -535,7 +601,7 @@ include __DIR__ . '/includes/layout_top.php';
     confirmYes.disabled = confirmNo.disabled = true;
     try {
       if (!issued) {
-        const saved = await post('template.php?id=' + certificateId, finalizeForm, { action: 'finalize_template', certificate_html: editor.innerHTML });
+        const saved = await post('template.php?id=' + certificateId, finalizeForm, { action: 'finalize_template' });
         if (!saved.ok) { showConfirm(saved.result.error || 'Could not save the certificate.', 'done'); return; }
       }
       const logged = await post('print.php', printForm, { reason: reprintReason });

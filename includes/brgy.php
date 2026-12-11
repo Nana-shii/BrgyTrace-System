@@ -353,6 +353,103 @@ function cert_locked_values(string $html): array {
     return $out;
 }
 
+/**
+ * Checks the locked fields of an edited certificate against the certificate generated from the records.
+ * Returns '' when every locked field is unchanged and visible, or a short description for the audit log.
+ * A field counts as changed when its text, its attributes or its content differ, or when it or a box around it
+ * is hidden (hidden attribute, display:none, tiny or white text, no-print, and the like), so a hidden copy of
+ * the right name cannot sit next to a typed one.
+ */
+function cert_locked_problem(string $final, string $generated): string {
+    $load = static function (string $html): DOMXPath {
+        $doc = new DOMDocument();
+        libxml_use_internal_errors(true);
+        $doc->loadHTML('<?xml encoding="UTF-8"><div id="cert-root">' . $html . '</div>', LIBXML_NONET | LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
+        libxml_clear_errors();
+        return new DOMXPath($doc);
+    };
+    $attrs = static function (DOMElement $el): array {
+        $out = [];
+        foreach ($el->attributes as $a) {
+            $out[strtolower($a->name)] = trim((string)preg_replace('/\s+/', ' ', $a->value));
+        }
+        ksort($out);
+        return $out;
+    };
+    $hidden = static function (DOMElement $el): string {
+        $tag = strtolower($el->tagName);
+        if (in_array($tag, ['template', 'noscript', 'del', 's', 'strike', 'title', 'head'], true)) {
+            return 'inside <' . $tag . '>';
+        }
+        if ($el->hasAttribute('hidden') || strtolower($el->getAttribute('aria-hidden')) === 'true') {
+            return 'hidden attribute';
+        }
+        $classes = preg_split('/\s+/', strtolower($el->getAttribute('class')), -1, PREG_SPLIT_NO_EMPTY);
+        if (array_intersect($classes, ['d-none', 'hidden', 'invisible', 'visually-hidden', 'sr-only', 'no-print', 'd-print-none'])) {
+            return 'hidden by class';
+        }
+        $style = strtolower((string)preg_replace('/\s+/', '', $el->getAttribute('style')));
+        if ($style === '') {
+            return '';
+        }
+        if (preg_match('/(^|;)(display:none|visibility:(hidden|collapse)|content-visibility:hidden)/', $style)
+            || preg_match('/(^|;)opacity:(0(\.[0-2]\d*)?|\.[0-2]\d*)(;|$|!)/', $style)
+            || preg_match('/(^|;)color:(#fff\b|#ffffff\b|white\b|transparent\b|rgba?\(255,255,255(,1)?\)|rgba\([^)]*,0(\.0*)?\))/', $style)
+            || preg_match('/(^|;)(clip|clip-path):/', $style)
+            || preg_match('/(^|;)(width|height|max-width|max-height):0(px|pt|em|%)?(;|$|!)/', $style)
+            || preg_match('/(^|;)(left|top|margin-left|margin-top):-\d{4,}/', $style)) {
+            return 'hidden by style';
+        }
+        if (preg_match('/(^|;)font-size:([\d.]+)(px|pt|em|rem|%)?/', $style, $m)) {
+            $size = (float)$m[2];
+            $unit = $m[3] ?? 'px';
+            $min = ['px' => 6, 'pt' => 5, 'em' => 0.5, 'rem' => 0.5, '%' => 50][$unit !== '' ? $unit : 'px'];
+            if ($size < $min) {
+                return 'hidden by a tiny font';
+            }
+        }
+        return '';
+    };
+
+    $genX = $load($generated);
+    $finX = $load($final);
+    $genSpans = iterator_to_array($genX->query('//span[@data-field]'));
+    $finSpans = iterator_to_array($finX->query('//span[@data-field]'));
+    if (count($genSpans) !== count($finSpans)) {
+        return count($finSpans) < count($genSpans) ? 'a locked field was removed' : 'a locked field was added';
+    }
+    foreach ($genSpans as $i => $g) {
+        $f = $finSpans[$i];
+        $field = $g->getAttribute('data-field');
+        $text = static fn(DOMElement $e): string => trim((string)preg_replace('/\s+/u', ' ', $e->textContent));
+        if ($f->getAttribute('data-field') !== $field || $text($f) !== $text($g)) {
+            return $field . ' changed to "' . mb_substr($text($f), 0, 80) . '"';
+        }
+        if ($attrs($f) !== $attrs($g)) {
+            return $field . ': attributes changed';
+        }
+        foreach ($f->childNodes as $child) {
+            if ($child->nodeType !== XML_TEXT_NODE) {
+                return $field . ': markup put inside the field';
+            }
+        }
+        $chain = static function (DOMElement $span) use ($hidden): string {
+            for ($el = $span; $el instanceof DOMElement && $el->getAttribute('id') !== 'cert-root'; $el = $el->parentNode) {
+                $why = $hidden($el);
+                if ($why !== '') {
+                    return $why;
+                }
+            }
+            return '';
+        };
+        $why = $chain($f);
+        if ($why !== '' && $why !== $chain($g)) {   // hidden now, but not in the certificate as generated
+            return $field . ' ' . $why;
+        }
+    }
+    return '';
+}
+
 /** Pictures from the template in certificate HTML, as [id, picture hash, size and place] in document order. */
 function cert_locked_pictures(string $html): array {
     $doc = new DOMDocument();
