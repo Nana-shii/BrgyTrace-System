@@ -2,7 +2,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/treasury.php';
 
-const BRGYTRACE_SCHEMA_VERSION = 10;
+const BRGYTRACE_SCHEMA_VERSION = 11;
 
 function db_connect(string $user, string $pass): PDO {
     return new PDO('mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4', $user, $pass, [
@@ -82,6 +82,39 @@ function db_audit_insert(PDO $pdo, ?int $userId, string $action, string $detail)
     } finally {
         $pdo->query("SELECT RELEASE_LOCK('brgytrace_audit')");
     }
+}
+
+/** Adds payments.or_number_norm (OR digits) with a UNIQUE index. ORs already recorded twice are flagged, not changed. */
+function db_add_or_number_norm(PDO $db): void {
+    if (!db_has_column($db, 'payments', 'or_number_norm')) {
+        $db->exec('ALTER TABLE payments ADD COLUMN or_number_norm VARCHAR(25) NULL AFTER no_text');
+    }
+    if (db_has_index($db, 'payments', 'uq_or_number_norm')) {
+        return;
+    }
+    $rows = $db->query("SELECT p.id, p.no_text, c.control_no, c.id AS cert_id FROM payments p
+                        LEFT JOIN certificates c ON c.payment_id = p.id
+                        WHERE p.receipt_type = 'OR' ORDER BY p.id")->fetchAll();
+    $db->exec('UPDATE payments SET or_number_norm = NULL');
+    $set = $db->prepare('UPDATE payments SET or_number_norm = ? WHERE id = ?');
+    $flag = $db->prepare("UPDATE payments SET treasurer_status = 'Flagged', treasurer_note = ? WHERE id = ?");
+    $seen = [];
+    foreach ($rows as $r) {
+        $norm = or_norm($r['no_text']);
+        if ($norm === null) {
+            continue;
+        }
+        $label = $r['control_no'] ?: ($r['cert_id'] ? 'BT-' . str_pad((string)$r['cert_id'], 4, '0', STR_PAD_LEFT) : 'payment ' . $r['id']);
+        if (isset($seen[$norm])) {
+            $note = 'OR ' . $r['no_text'] . ' is the same number as the OR already recorded for certificate ' . $seen[$norm] . '. Check the OR.';
+            $flag->execute([mb_substr($note, 0, 255), (int)$r['id']]);
+            db_audit_insert($db, null, 'Duplicate OR found', $label . ' · ' . $note);
+            continue;
+        }
+        $seen[$norm] = $label;
+        $set->execute([$norm, (int)$r['id']]);
+    }
+    $db->exec('ALTER TABLE payments ADD UNIQUE KEY uq_or_number_norm (or_number_norm)');
 }
 
 /** Unlinks case parties whose only link came from a confirmed near-name match on a certificate request. */
@@ -446,6 +479,8 @@ function db_migrate(PDO $db): void {
     // v10: a confirmed near-name match no longer links the case party. Undo links made only by a confirmation
     // (not by "Link" on the case page), so those parties are asked about again on every request.
     db_unlink_confirmed_parties($db);
+    // v11: OR numbers are unique in the database by their digits, so "2026 26512" and "202626512" cannot both be saved.
+    db_add_or_number_norm($db);
 
     $db->prepare("INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version', ?, NOW())
                   ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = VALUES(updated_at)")

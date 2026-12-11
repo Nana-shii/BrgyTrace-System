@@ -128,6 +128,39 @@ function ticket_overlap(PDO $pdo, array $segments): ?array {
 }
 
 /** Digits of a serial number as an integer (spaces and dashes are ignored); null when it has no digits. */
+/** OR number as compared for duplicates: digits only (spaces and dashes removed), without leading zeros. */
+function or_norm(?string $s): ?string {
+    $d = preg_replace('/\D/', '', (string)$s);
+    if ($d === '' || strlen($d) > 24) {
+        return null;
+    }
+    $d = ltrim($d, '0');
+    return $d === '' ? '0' : $d;
+}
+
+/**
+ * The certificate an OR number was already used for (control number, or request number if it has none),
+ * or null. Any recorded OR counts, whether or not its certificate is printed.
+ */
+function or_used_by(PDO $pdo, string $orNorm, ?int $orInt): ?string {
+    $st = $pdo->prepare("SELECT p.id, c.id AS cert_id, c.control_no FROM payments p LEFT JOIN certificates c ON c.payment_id = p.id
+                         WHERE p.receipt_type = 'OR' AND (p.or_number_norm = ? OR (p.or_number_norm IS NULL AND p.no_start = ?))
+                         ORDER BY p.id LIMIT 1");
+    $st->execute([$orNorm, $orInt ?? -1]);
+    $r = $st->fetch();
+    if (!$r) {
+        return null;
+    }
+    if ($r['control_no']) {
+        return $r['control_no'];
+    }
+    return $r['cert_id'] ? 'BT-' . str_pad((string)$r['cert_id'], 4, '0', STR_PAD_LEFT) : 'another payment';
+}
+
+function or_used_message(string $orNo, string $usedFor): string {
+    return 'OR ' . $orNo . ' was already used for certificate ' . $usedFor . '. Each certificate needs its own OR. Check the OR and enter the number again.';
+}
+
 function serial_int(?string $s): ?int {
     $d = preg_replace('/\D/', '', (string)$s);
     return ($d === '' || strlen($d) > 18) ? null : (int)$d;

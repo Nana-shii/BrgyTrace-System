@@ -52,20 +52,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $err = 'Choose a valid date paid (not in the future).';
     } elseif ($receiptType === 'OR') {
         $orInt = serial_int($orNo);
-        if (!preg_match('/\A[0-9][0-9 ]{0,24}\z/', $orNo) || $orInt === null) {
-            $err = 'The OR number must contain numbers only (spaces are allowed, for example 2026 26512).';
+        $orNorm = or_norm($orNo);
+        if (!preg_match('/\A[0-9][0-9 \-]{0,24}\z/', $orNo) || $orInt === null || $orNorm === null) {
+            $err = 'The OR number must contain numbers only (spaces and dashes are allowed, for example 2026 26512).';
+        } elseif ($used = or_used_by($pdo, $orNorm, $orInt)) {
+            // One OR per certificate: an OR number can be recorded only once, whether or not that certificate is printed.
+            $err = or_used_message($orNo, $used);
+            audit($pdo, 'Duplicate receipt rejected', 'OR ' . $orNo . ' · ' . full_name($c) . ' · already used for ' . $used);
         } else {
-            // One OR per certificate: an OR number can be recorded only once.
-            $dup = $pdo->prepare('SELECT p.date_paid, r.first_name, r.last_name FROM payments p JOIN residents r ON r.id = p.resident_id
-                                  WHERE p.receipt_type = "OR" AND p.no_start = ? LIMIT 1');
-            $dup->execute([$orInt]);
-            if ($used = $dup->fetch()) {
-                $err = 'OR ' . $orNo . ' was already recorded on ' . date('M j, Y', strtotime($used['date_paid'])) . ' for '
-                    . $used['first_name'] . ' ' . $used['last_name'] . '. Each certificate needs its own OR. Check the OR and enter the number again.';
-                audit($pdo, 'Duplicate receipt rejected', 'OR ' . $orNo . ' · ' . full_name($c));
-            } else {
-                $row = [(int)$c['resident_id'], 'OR', '', $orInt, null, null, $orNo, null, $fee, $datePaid, current_user()['id'], now()];
-            }
+            $row = [(int)$c['resident_id'], 'OR', '', $orInt, null, null, $orNo, $orNorm, null, $fee, $datePaid, current_user()['id'], now()];
         }
     } else {
         $stubNo = filter_var($stub, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100000]]);
@@ -84,7 +79,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $last = $segments[count($segments) - 1];
                 $series = count($segments) > 1 ? $stubNo . '→' . $last[0] : (string)$stubNo;
-                $row = [(int)$c['resident_id'], 'Cash ticket', $series, $from, $last[2], $pieces, $text, null, $fee, $datePaid, current_user()['id'], now()];
+                $row = [(int)$c['resident_id'], 'Cash ticket', $series, $from, $last[2], $pieces, $text, null, null, $fee, $datePaid, current_user()['id'], now()];
             }
         }
     }
@@ -93,8 +88,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo->beginTransaction();
         try {
             $pdo->prepare(
-                'INSERT INTO payments (resident_id, receipt_type, series, no_start, no_end, pieces, no_text, no_end_text, amount, date_paid, recorded_by, recorded_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO payments (resident_id, receipt_type, series, no_start, no_end, pieces, no_text, or_number_norm, no_end_text, amount, date_paid, recorded_by, recorded_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             )->execute($row);
             $paymentId = (int)$pdo->lastInsertId();
             $pst = $pdo->prepare('SELECT * FROM payments WHERE id = ?');
@@ -115,6 +110,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->rollBack();
             if ((string)$ex->getCode() !== '23000' && $ex->getMessage() !== 'Certificate already has a receipt.') { throw $ex; }
             $err = 'That receipt was just recorded by someone else. Check the receipt and try again.';
+            if ($receiptType === 'OR' && ($used = or_used_by($pdo, (string)or_norm($orNo), serial_int($orNo)))) {
+                $err = or_used_message($orNo, $used);
+            }
         }
         if ($err === '') {
             audit($pdo, 'Receipt recorded',
@@ -161,7 +159,7 @@ include __DIR__ . '/includes/layout_top.php';
   </div>
   <div class="row g-3 mb-3" id="or-fields">
     <div class="col-sm-6"><label class="form-label" for="or-no">OR number</label>
-      <input class="form-control" id="or-no" name="or_no" maxlength="25" value="<?= e($orNo) ?>" placeholder="2026 26512" inputmode="numeric" pattern="[0-9][0-9 ]*" title="Numbers only; spaces are allowed"></div>
+      <input class="form-control" id="or-no" name="or_no" maxlength="25" value="<?= e($orNo) ?>" placeholder="2026 26512" inputmode="numeric" pattern="[0-9][0-9 \-]*" title="Numbers only; spaces and dashes are allowed"></div>
     <div class="col-sm-6"><span class="form-label d-block">Amount</span>
       <div class="form-control fw-bold" style="background:#e3efea"><?= peso($fee) ?></div></div>
   </div>

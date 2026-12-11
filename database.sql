@@ -1,4 +1,4 @@
--- BrgyTrace database (MySQL / MariaDB in XAMPP) — schema version 10
+-- BrgyTrace database (MySQL / MariaDB in XAMPP) — schema version 11
 -- Import this file in phpMyAdmin for a new installation. An older BrgyTrace database is
 -- upgraded automatically the first time the system is opened (see includes/db.php).
 SET NAMES utf8mb4;
@@ -97,6 +97,7 @@ CREATE TABLE payments (
   no_end BIGINT UNSIGNED NULL,              -- cash tickets: last piece in the (last) stub
   pieces INT UNSIGNED NULL,                 -- cash tickets: number of pieces
   no_text VARCHAR(80) NOT NULL,             -- as written: 'OR 2026 26512' digits, or 'Stub 1 · pcs 196–200; Stub 2 · pcs 1–5'
+  or_number_norm VARCHAR(25) NULL,          -- OR only: digits without spaces, dashes or leading zeros; one OR per certificate
   no_end_text VARCHAR(40) NULL,
   amount DECIMAL(10,2) NOT NULL,
   date_paid DATE NOT NULL,
@@ -107,6 +108,7 @@ CREATE TABLE payments (
   confirmed_by INT NULL,
   confirmed_at DATETIME NULL,
   UNIQUE KEY uq_payment_receipt (receipt_type, series, no_start),
+  UNIQUE KEY uq_or_number_norm (or_number_norm),
   INDEX (resident_id),
   INDEX (treasurer_status)
 ) ENGINE=InnoDB;
@@ -172,7 +174,7 @@ CREATE TRIGGER audit_log_no_update BEFORE UPDATE ON audit_log FOR EACH ROW
 CREATE TRIGGER audit_log_no_delete BEFORE DELETE ON audit_log FOR EACH ROW
   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_log is insert-only';
 
-INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version','10', NOW());
+INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version','11', NOW());
 INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('resident_source', 'bims', NOW());
 
 -- Accounts (change the passwords after the first sign-in):
@@ -206,6 +208,7 @@ INSERT INTO payments (resident_id, receipt_type, series, no_start, no_end, piece
 (4,'OR','',2626512,NULL,NULL,'2626512',NULL,100,CURDATE(),1,NOW(),'Pending'),
 (1,'OR','',2626511,NULL,NULL,'2626511',NULL,100,DATE_SUB(CURDATE(),INTERVAL 1 DAY),1,DATE_SUB(NOW(),INTERVAL 1 DAY),'Confirmed'),
 (4,'Cash ticket','1',1,10,10,'Stub 1 · pcs 1–10',NULL,100,DATE_SUB(CURDATE(),INTERVAL 3 DAY),1,DATE_SUB(NOW(),INTERVAL 3 DAY),'Confirmed');
+UPDATE payments SET or_number_norm = no_text WHERE receipt_type = 'OR';
 
 INSERT INTO certificates (control_no, resident_id, cert_type, purpose, fee, has_pending_case, status, receipt_type, receipt_no, receipt_no_end, receipt_series, receipt_date, payment_id, created_by, created_at, issued_at) VALUES
 (NULL,1,'Barangay Clearance','Employment',100,0,'Waiting for receipt',NULL,NULL,NULL,NULL,NULL,NULL,1,NOW(),NULL),
