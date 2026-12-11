@@ -1,4 +1,4 @@
--- BrgyTrace database (MySQL / MariaDB in XAMPP) — schema version 3
+-- BrgyTrace database (MySQL / MariaDB in XAMPP) — schema version 7
 -- Import this file in phpMyAdmin for a new installation. An older BrgyTrace database is
 -- upgraded automatically the first time the system is opened (see includes/db.php).
 SET NAMES utf8mb4;
