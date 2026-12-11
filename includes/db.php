@@ -24,27 +24,52 @@ function db_admin_pdo(): PDO {
  * Creates the least-privilege application account (same grants as sql/app_user.sql) with the admin account.
  * Records can be read and written; the audit log only read and added to; no table can be changed or dropped.
  */
+/** Raise this when the grants below change: every computer then re-grants once on its next page load. */
+const BRGYTRACE_GRANTS_VERSION = 2;
+
+/**
+ * The everyday application account (Section 5.6).
+ * - SELECT on the whole database, so the backup can read every table, including tables left by
+ *   older versions (such as bank_deposits) and any table added later.
+ * - Write rights table by table. Tables this file does not name (old or new) get INSERT, UPDATE, DELETE.
+ * - audit_log stays SELECT, INSERT only: no UPDATE and no DELETE.
+ */
 function db_ensure_app_user(PDO $admin): void {
     if (DB_USER === DB_ADMIN_USER) { return; }
     $user = $admin->quote(DB_USER) . '@' . $admin->quote('localhost');
     $admin->exec('CREATE USER IF NOT EXISTS ' . $user . ' IDENTIFIED BY ' . $admin->quote(DB_PASS));
     $admin->exec('ALTER USER ' . $user . ' IDENTIFIED BY ' . $admin->quote(DB_PASS));
     $db = '`' . str_replace('`', '``', DB_NAME) . '`';
-    $grants = [
-        'SELECT, INSERT, UPDATE'         => ['users', 'payments', 'certificates'],
-        'SELECT, INSERT, UPDATE, DELETE' => ['app_settings', 'residents', 'blotters', 'blotter_parties', 'certificate_templates'],
-        'SELECT, INSERT'                 => ['certificate_prints', 'audit_log'],
+    $admin->exec("GRANT SELECT, SHOW VIEW, LOCK TABLES ON $db.* TO $user");
+
+    $writes = [
+        'users' => 'INSERT, UPDATE', 'payments' => 'INSERT, UPDATE', 'certificates' => 'INSERT, UPDATE',
+        'certificate_prints' => 'INSERT', 'audit_log' => 'INSERT',
+        'app_settings' => 'INSERT, UPDATE, DELETE', 'residents' => 'INSERT, UPDATE, DELETE',
+        'blotters' => 'INSERT, UPDATE, DELETE', 'blotter_parties' => 'INSERT, UPDATE, DELETE',
+        'certificate_templates' => 'INSERT, UPDATE, DELETE',
     ];
-    foreach ($grants as $rights => $tables) {
-        foreach ($tables as $table) {
-            try {
-                $admin->exec("GRANT $rights ON $db.`$table` TO $user");
-            } catch (PDOException $ex) {
-                if ((int)($ex->errorInfo[1] ?? 0) !== 1146) { throw $ex; }   // table not created yet: granted after the upgrade
-            }
-        }
+    $st = $admin->prepare("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'BASE TABLE'");
+    $st->execute([DB_NAME]);
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $table) {
+        $rights = $writes[$table] ?? 'INSERT, UPDATE, DELETE';
+        $admin->exec("GRANT SELECT, $rights ON $db.`" . str_replace('`', '``', $table) . "` TO $user");
     }
-    $admin->exec("GRANT SHOW VIEW, LOCK TABLES ON $db.* TO $user");
+}
+
+function db_grants_version(PDO $pdo): int {
+    try {
+        $st = $pdo->query("SELECT setting_value FROM app_settings WHERE setting_key = 'app_grants_version'");
+        return (int)($st->fetchColumn() ?: 0);
+    } catch (PDOException $ex) {
+        return 0;
+    }
+}
+
+function db_save_grants_version(PDO $pdo): void {
+    $pdo->prepare("INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('app_grants_version', ?, NOW())
+                   ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = VALUES(updated_at)")
+        ->execute([(string)BRGYTRACE_GRANTS_VERSION]);
 }
 
 function db_schema_version(PDO $pdo): int {
@@ -363,6 +388,11 @@ try {
         $admin = db_admin_pdo();
         db_migrate($admin);
         db_ensure_app_user($admin);   // grants for tables added by the upgrade
+        db_save_grants_version($admin);
+    } elseif (DB_USER !== DB_ADMIN_USER && db_grants_version($pdo) < BRGYTRACE_GRANTS_VERSION) {
+        $admin = db_admin_pdo();
+        db_ensure_app_user($admin);   // the grants changed in this version
+        db_save_grants_version($admin);
     }
 } catch (PDOException $ex) {
     exit('Cannot connect to or initialize the database. Check MySQL and database permissions. (' . htmlspecialchars($ex->getMessage()) . ')');
