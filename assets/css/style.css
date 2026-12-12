@@ -1922,7 +1922,8 @@ a.admin-overview-card.active { border-color: var(--teal); box-shadow: inset 0 0 
 .docx-page > .docx-footer { box-sizing: border-box; flex: 0 0 auto; display: flex; flex-direction: column; justify-content: flex-end; }
 .docx-page p { position: relative; }
 .docx-page p, .docx-page h1, .docx-page h2 { text-align: inherit; }
-img.docx-picture { max-width: none !important; max-height: none !important; object-fit: fill; vertical-align: baseline; user-select: none; -webkit-user-drag: none; }
+img.docx-picture { max-width: none !important; max-height: none !important; object-fit: fill; vertical-align: baseline; user-select: none; -webkit-user-drag: none; resize: none; }
+#certificate-editor img.docx-picture { pointer-events: none; }   /* no resize handles, no drag, no crop in the editor */
 img.docx-anchored { position: absolute; }
 img.docx-settings-watermark { position: absolute; left: 50%; top: 50%; width: 11cm; height: auto; transform: translate(-50%, -50%); opacity: 0.18; z-index: -1; }
 /* The editor shows the Word page itself (no extra padding around it). */

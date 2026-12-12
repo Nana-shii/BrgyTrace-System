@@ -450,6 +450,67 @@ function cert_locked_problem(string $final, string $generated): string {
     return '';
 }
 
+/**
+ * Checks the pictures of an edited certificate against the certificate generated from the template and Settings.
+ * Every picture must be there once, with the same file and the same attributes (size, place, layer, opacity),
+ * inside boxes with the same attributes (a box squeezed or cropped around a logo counts as a change), and no
+ * picture may be added. Returns '' when all is the same, or a short description for the audit log.
+ */
+function cert_picture_problem(string $final, string $generated): string {
+    $load = static function (string $html): DOMXPath {
+        $doc = new DOMDocument();
+        libxml_use_internal_errors(true);
+        $doc->loadHTML('<?xml encoding="UTF-8"><div id="cert-root">' . $html . '</div>', LIBXML_NONET | LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
+        libxml_clear_errors();
+        return new DOMXPath($doc);
+    };
+    $attrs = static function (DOMElement $el): array {
+        $out = [];
+        foreach ($el->attributes as $a) {
+            $value = trim((string)preg_replace('/\s+/', ' ', $a->value));
+            if (strtolower($a->name) === 'style') {
+                $value = rtrim(strtolower((string)preg_replace('/\s+/', '', $value)), ';');
+            }
+            $out[strtolower($a->name)] = $value;
+        }
+        ksort($out);
+        return $out;
+    };
+    // The picture and the boxes around it, up to the page: tag and attributes of each.
+    $chain = static function (DOMElement $img) use ($attrs): array {
+        $out = [];
+        for ($el = $img; $el instanceof DOMElement && $el->getAttribute('id') !== 'cert-root'; $el = $el->parentNode) {
+            $out[] = [strtolower($el->tagName), $attrs($el)];
+        }
+        return $out;
+    };
+    $gen = $load($generated);
+    $fin = $load($final);
+    $genImgs = iterator_to_array($gen->query('//img | //picture | //svg | //canvas | //object | //video'));
+    $finImgs = iterator_to_array($fin->query('//img | //picture | //svg | //canvas | //object | //video'));
+    if (count($finImgs) > count($genImgs)) {
+        return 'a picture was added';
+    }
+    if (count($finImgs) < count($genImgs)) {
+        return 'a picture was removed';
+    }
+    foreach ($genImgs as $i => $g) {
+        $f = $finImgs[$i];
+        $name = $g->getAttribute('data-pic') ?: ('picture ' . ($i + 1));
+        if ($f->getAttribute('data-pic') !== $g->getAttribute('data-pic')) {
+            return $name . ' was replaced or moved';
+        }
+        if ($attrs($f) !== $attrs($g)) {
+            $changed = array_keys(array_diff_assoc($attrs($f), $attrs($g)) + array_diff_assoc($attrs($g), $attrs($f)));
+            return $name . ' changed (' . implode(', ', $changed) . ')';
+        }
+        if ($chain($f) !== $chain($g)) {
+            return $name . ': the box around the picture was changed';
+        }
+    }
+    return '';
+}
+
 /** Pictures from the template in certificate HTML, as [id, picture hash, size and place] in document order. */
 function cert_locked_pictures(string $html): array {
     $doc = new DOMDocument();

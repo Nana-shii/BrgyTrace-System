@@ -111,8 +111,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // The saved text must still hold the locked fields exactly as generated when it was issued.
         if (!empty($certificate['generated_text'])) {
             $problem = cert_locked_problem((string)$certificate['certificate_text'], (string)$certificate['generated_text']);
-            if ($problem === '' && cert_locked_pictures((string)$certificate['certificate_text']) !== cert_locked_pictures((string)$certificate['generated_text'])) {
-                $problem = 'a template picture differs';
+            if ($problem === '') {
+                $problem = cert_picture_problem((string)$certificate['certificate_text'], (string)$certificate['generated_text']);
             }
             if ($problem !== '') {
                 audit($pdo, 'Locked field change refused', $label . ' · saved record · ' . $problem);
@@ -168,11 +168,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         audit($pdo, 'Locked field change refused', $label . ' · ' . ($action === 'finalize_template' ? 'save' : 'print') . ' · ' . $problem);
         $respond(422, ['ok' => false, 'error' => LOCKED_FIELD_REFUSED]);
     }
-    // Pictures from the template (logos, seal, watermark) must be exactly as generated: same picture, size and place.
-    if (cert_locked_pictures($final) !== cert_locked_pictures($generated)) {
+    // Pictures from the template and Settings (logos, seal, watermark) must be exactly as generated: same file,
+    // size, place and box around them. A picture is a locked field like the name.
+    $problem = cert_picture_problem($final, $generated);
+    if ($problem === '' && cert_locked_pictures($final) !== cert_locked_pictures($generated)) {
+        $problem = 'a picture differs';
+    }
+    if ($problem !== '') {
         unset($_SESSION['certificate_print'][$id]);
-        audit($pdo, 'Template picture change refused', $label);
-        $respond(422, ['ok' => false, 'error' => 'A picture from the template (logo, seal or watermark) was moved, resized or removed. Pictures from the template are locked. Reload the template and edit only the wording.']);
+        audit($pdo, 'Locked field change refused', $label . ' · ' . ($action === 'finalize_template' ? 'save' : 'print') . ' · ' . $problem);
+        $respond(422, ['ok' => false, 'error' => LOCKED_FIELD_REFUSED]);
     }
     if ($action === 'prepare_print') {
         // Keep the checked copy: it is what is printed now and what is saved when the print is confirmed.
@@ -491,8 +496,31 @@ include __DIR__ . '/includes/layout_top.php';
       });
       if (touchesLocked) ev.preventDefault();
     });
-    // Pictures from the template cannot be dragged, dropped or replaced.
+    // Pictures from the template cannot be dragged, dropped, resized, cropped or replaced.
     editor.addEventListener('dragstart', ev => { if (ev.target.closest && ev.target.closest('.docx-picture')) ev.preventDefault(); });
+    try { document.execCommand('enableObjectResizing', false, 'false'); } catch (e) { /* not every browser has resize handles */ }
+    try { document.execCommand('enableInlineTableEditing', false, 'false'); } catch (e) { /* idem */ }
+    ['mousedown', 'pointerdown', 'dblclick', 'contextmenu'].forEach(type => editor.addEventListener(type, ev => {
+      if (ev.target.closest && ev.target.closest('.docx-picture')) ev.preventDefault();
+    }));
+    // A picture changed on screen anyway (a resize handle or the developer tools) is put back as it came from the
+    // template. The print is checked again on the server, so a change that is not put back is refused there.
+    const pictureAttrs = new Map();
+    editor.querySelectorAll('[data-pic]').forEach(pic => {
+      pictureAttrs.set(pic, Array.from(pic.attributes).map(a => [a.name, a.value]));
+    });
+    const pictureWatch = new MutationObserver(records => {
+      const changed = new Set(records.map(r => r.target).filter(t => pictureAttrs.has(t)));
+      changed.forEach(pic => {
+        const want = pictureAttrs.get(pic);
+        const same = pic.attributes.length === want.length && want.every(([name, value]) => pic.getAttribute(name) === value);
+        if (same) return;
+        Array.from(pic.attributes).forEach(a => pic.removeAttribute(a.name));
+        want.forEach(([name, value]) => pic.setAttribute(name, value));
+      });
+      pictureWatch.takeRecords();   // the changes made here to put the pictures back are not changes to undo
+    });
+    pictureWatch.observe(editor, { attributes: true, subtree: true });
     editor.addEventListener('drop', ev => ev.preventDefault());
     editor.addEventListener('paste', ev => {
       if (!ev.clipboardData) return;
