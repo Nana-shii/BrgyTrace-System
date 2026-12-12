@@ -250,7 +250,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'BrgyTrace could not save a test file in the second-copy folder (' . $backupDrive . '). Check that the USB is plugged in, is not write-protected and has free space, or choose another folder.';
         } else {
             $backupKeep = (int)$keepInput;
-            $settingsToSave = [
+            $settingsToSave = $backupTime !== app_setting($pdo, 'backup_time', '20:00') ? ['backup_schedule_updated_at' => now()] : [];
+            $settingsToSave += [
                 'backup_enabled' => '1',
                 'backup_frequency' => 'daily',
                 'backup_time' => $backupTime,
@@ -258,7 +259,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'backup_main_folder' => (rtrim($backupMain, '\\/') === rtrim(local_backup_default_directory(), '\\/')) ? '' : $backupMain,
                 'backup_drive_folder' => $backupDrive,
                 'backup_cloud_account' => $backupCloud,
-                'backup_schedule_updated_at' => now(),
             ];
             $auditDetail = "Backup settings changed: daily at {$backupTime}, keep {$backupKeep} daily";
         }

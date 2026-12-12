@@ -77,6 +77,10 @@ $driveSet = trim(app_setting($pdo, 'backup_drive_folder', '')) !== '';
 $driveStatus = app_setting($pdo, 'backup_drive_status', 'Not set up');
 $cloudStatus = app_setting($pdo, 'backup_cloud_status', 'Not set up');
 $keep = local_backup_keep_daily($pdo);
+$missed = json_decode(app_setting($pdo, 'backup_last_missed', ''), true);
+$missed = is_array($missed) && ($missed['done'] ?? '') === app_setting($pdo, 'backup_last_run', '') ? $missed : null;
+$missed = json_decode(app_setting($pdo, 'backup_last_missed', ''), true);
+$missed = is_array($missed) && ($missed['done'] ?? '') === app_setting($pdo, 'backup_last_run', '') ? $missed : null;
 $driveClass = str_starts_with($driveStatus, 'Saved') ? 'pill-green' : ($driveStatus === 'Not set up' ? 'pill-grey' : 'pill-amber');
 $page_title = 'Backup and download'; $page_sub = 'System'; $active = 'backup';
 include __DIR__ . '/includes/layout_top.php';
@@ -115,6 +119,9 @@ include __DIR__ . '/includes/layout_top.php';
   </div>
 </div>
 
+<?php if ($missed): ?>
+<div class="notice notice-warning mt-3" role="status"><?= notice_icon('warning') ?><div class="notice-body"><p class="notice-title">Missed backup at <?= e(date('g:i A', strtotime($missed['scheduled']))) ?> (<?= e(date('M j, Y', strtotime($missed['scheduled']))) ?>), done at <?= e(date('M j, Y, g:i A', strtotime($missed['done']))) ?></p><p class="notice-text">The computer was off or asleep at backup time, so the backup ran when BrgyTrace was next opened.</p></div></div>
+<?php endif; ?>
 <?php if (!$hasKey): ?>
 <div class="notice notice-warning mt-3" role="status"><?= notice_icon('warning') ?><div class="notice-body"><p class="notice-title">The backup key is not set up</p><p class="notice-text">No backup can be saved until the admin creates the backup key in Settings.</p></div><div class="notice-actions"><a class="notice-action" href="settings.php#backup-key">Set up</a></div></div>
 <?php endif; ?>

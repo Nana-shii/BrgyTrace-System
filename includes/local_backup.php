@@ -137,21 +137,23 @@ function restore_local_backup_files(string $zipPath): void {
     }
 }
 
+/** The latest daily backup time that has already passed: today's, or yesterday's if today's is still ahead. */
+function local_backup_last_slot(PDO $pdo, DateTimeImmutable $now): DateTimeImmutable {
+    $time = app_setting($pdo, 'backup_time', '20:00');
+    if (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $time)) {
+        $time = '20:00';
+    }
+    $slot = new DateTimeImmutable($now->format('Y-m-d') . ' ' . $time);
+    return $now < $slot ? $slot->modify('-1 day') : $slot;
+}
+
 function local_backup_is_due(PDO $pdo, DateTimeImmutable $now): bool {
     if (app_setting($pdo, 'backup_enabled', '1') !== '1') {
         return false;
     }
 
-    $time = app_setting($pdo, 'backup_time', '20:00');
-    if (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $time)) {
-        $time = '20:00';
-    }
-
-    $scheduledDate = new DateTimeImmutable($now->format('Y-m-d'));
-    $scheduledAt = new DateTimeImmutable($scheduledDate->format('Y-m-d') . ' ' . $time);
-    if ($now < $scheduledAt) {
-        return false;
-    }
+    // A backup missed while the computer was off or asleep runs the next time BrgyTrace is opened.
+    $scheduledAt = local_backup_last_slot($pdo, $now);
 
     $scheduleUpdated = app_setting($pdo, 'backup_schedule_updated_at', '1970-01-01 00:00:00');
     $scheduleUpdatedTimestamp = strtotime($scheduleUpdated);
@@ -305,7 +307,13 @@ function run_due_local_backup(PDO $pdo): ?string {
         $pdo->beginTransaction();
         try {
             save_app_setting($pdo, 'backup_last_run', $now->format('Y-m-d H:i:s'));
-            audit($pdo, 'Scheduled local backup created', basename($path));
+            $slot = local_backup_last_slot($pdo, $now);
+            if ($now->getTimestamp() - $slot->getTimestamp() > 30 * 60) {
+                save_app_setting($pdo, 'backup_last_missed', json_encode(['scheduled' => $slot->format('Y-m-d H:i:s'), 'done' => $now->format('Y-m-d H:i:s')]));
+                audit($pdo, 'Scheduled local backup created', basename($path) . ' · missed backup of ' . $slot->format('M j, Y, g:i A') . ' (the computer was off or asleep)');
+            } else {
+                audit($pdo, 'Scheduled local backup created', basename($path));
+            }
             $pdo->commit();
         } catch (PDOException $ex) {
             if ($pdo->inTransaction()) {

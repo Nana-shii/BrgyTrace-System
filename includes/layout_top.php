@@ -91,6 +91,7 @@ $flash = flash();
               <button type="submit" aria-label="Search residents"><?= icon('search') ?></button>
               <input type="search" name="q" placeholder="Search residents..." aria-label="Search residents">
             </form>
+            <span class="tag-sample">Sample data</span>
           <?php else: ?>
             <?php if ($active === 'help'): ?>
               <span class="help-role-badge"><?= $user['role'] === 'admin' ? 'Admin guide' : 'Staff guide' ?></span>

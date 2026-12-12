@@ -93,7 +93,7 @@ if ($isAdmin) {
     // Things the admin should act on, shown only when there is a problem
     $lastBackup = local_backup_last_time($pdo);
     $lastBackupTs = $lastBackup !== '' ? strtotime($lastBackup) : false;
-    $backupAgeDays = $lastBackupTs ? (int)floor((time() - $lastBackupTs) / 86400) : null;
+    $backupAgeDays = $lastBackupTs ? (int)(new DateTimeImmutable('today'))->diff(new DateTimeImmutable(date('Y-m-d', $lastBackupTs)))->days : null;
     $backupStale = $lastBackupTs === false || time() - $lastBackupTs > 36 * 3600;
     $attention = [];
     if ($backupStale) {
@@ -225,7 +225,7 @@ include __DIR__ . '/includes/layout_top.php';
   <a class="desk-stat <?= $backupStale ? 'is-alert' : '' ?>" href="backup.php">
     <span class="desk-stat-dot <?= $backupStale ? 'is-red' : 'is-green' ?>"></span><span class="desk-stat-label">Last backup</span>
     <strong><?= $lastBackupTs ? e(date('M j, Y', $lastBackupTs)) : 'None' ?></strong>
-    <small><?= $lastBackupTs ? ($backupAgeDays === 0 ? 'Today, ' . e(date('g:i A', $lastBackupTs)) : $backupAgeDays . ' day' . ($backupAgeDays === 1 ? '' : 's') . ' ago') : 'Run the first backup' ?></small>
+    <small><?= $lastBackupTs ? ($backupAgeDays === 0 ? 'Today, ' . e(date('g:i A', $lastBackupTs)) : ($backupAgeDays === 1 ? 'Yesterday, ' . e(date('g:i A', $lastBackupTs)) : $backupAgeDays . ' days ago')) : 'Run the first backup' ?></small>
   </a>
   <a class="desk-stat" href="users.php">
     <span class="desk-stat-dot is-teal"></span><span class="desk-stat-label">Active users</span>
