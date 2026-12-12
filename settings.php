@@ -293,6 +293,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $auditDetail = "Cash ticket price changed to {$cashTicketPrice}";
         }
     } elseif ($section === 'fees') {
+        $oldFeeTable = cert_fee_table($pdo);
         $table = [];
         $typeNotes = [];
         $removeKey = (string)($_POST['remove_type'] ?? '');
@@ -401,8 +402,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach ($table as $type => $r) {
                 if ($r['enabled']) { $parts[] = $type . ' ' . $r['regular'] . '/' . $r['pending']; }
             }
+            // Every fee change, with the old and the new amount.
+            $feeChanges = [];
+            foreach ($oldFeeTable as $type => $old) {
+                if (!isset($table[$type])) { continue; }
+                foreach (['regular' => 'regular fee', 'pending' => 'fee with a pending case'] as $col => $what) {
+                    if (round((float)$old[$col], 2) !== round((float)$table[$type][$col], 2)) {
+                        $feeChanges[] = $type . ' ' . $what . ' ' . peso($old[$col]) . ' → ' . peso($table[$type][$col]);
+                    }
+                }
+            }
+            foreach ($table as $type => $r) {
+                if (!isset($oldFeeTable[$type])) {
+                    $feeChanges[] = $type . ' (new) regular fee ' . peso($r['regular']) . ', fee with a pending case ' . peso($r['pending']);
+                }
+            }
             $auditAction = $typeNotes ? 'Certificate types changed' : 'Fee table updated';
-            $auditDetail = mb_substr(($typeNotes ? implode('; ', $typeNotes) . ' · ' : '') . ($ordinance !== '' ? $ordinance . ' · ' : '') . implode('; ', $parts) . ' · prefix ' . $prefix . ' · cash ticket ' . (int)$ticketInput . ' · ' . (int)$stubInput . ' pcs per stub', 0, 900);
+            $auditDetail = mb_substr(($feeChanges ? 'Changed: ' . implode('; ', $feeChanges) . ' · ' : '') . ($typeNotes ? implode('; ', $typeNotes) . ' · ' : '') . ($ordinance !== '' ? $ordinance . ' · ' : '') . implode('; ', $parts) . ' · prefix ' . $prefix . ' · cash ticket ' . (int)$ticketInput . ' · ' . (int)$stubInput . ' pcs per stub', 0, 900);
         }
     } elseif ($section === 'retention') {
         $years = filter_var($_POST['retention_years'] ?? '', FILTER_VALIDATE_INT);
@@ -811,8 +827,8 @@ $lastBackup = local_backup_last_time($pdo);
           <tr>
             <td class="fw-semibold"><?= e($type) ?><?= $row['custom'] ? ' <span class="pill pill-grey">Added</span>' : '' ?></td>
             <td class="text-center"><div class="form-check form-switch d-inline-block m-0"><input class="form-check-input" type="checkbox" role="switch" name="fee_enabled[<?= $k ?>]" value="1" <?= $row['enabled'] ? 'checked' : '' ?> aria-label="<?= e($type) ?> offered"></div></td>
-            <td><div class="input-group input-group-sm fee-input"><span class="input-group-text">₱</span><input class="form-control" type="number" min="0" step="0.01" name="fee_regular[<?= $k ?>]" value="<?= e((string)$row['regular']) ?>" aria-label="<?= e($type) ?> regular fee"></div></td>
-            <td><div class="input-group input-group-sm fee-input"><span class="input-group-text">₱</span><input class="form-control" type="number" min="0" step="0.01" name="fee_pending[<?= $k ?>]" value="<?= e((string)$row['pending']) ?>" aria-label="<?= e($type) ?> fee with a pending case"></div></td>
+            <td><div class="input-group input-group-sm fee-input"><span class="input-group-text">₱</span><input class="form-control" type="number" min="0" step="1" name="fee_regular[<?= $k ?>]" value="<?= e((string)$row['regular']) ?>" aria-label="<?= e($type) ?> regular fee"></div></td>
+            <td><div class="input-group input-group-sm fee-input"><span class="input-group-text">₱</span><input class="form-control" type="number" min="0" step="1" name="fee_pending[<?= $k ?>]" value="<?= e((string)$row['pending']) ?>" aria-label="<?= e($type) ?> fee with a pending case"></div></td>
             <td class="text-center"><input class="form-check-input" type="checkbox" name="fee_conduct[<?= $k ?>]" value="1" <?= $row['conduct'] ? 'checked' : '' ?> aria-label="<?= e($type) ?> is about good conduct"></td>
             <td class="text-end">
               <?php if ($row['custom']): ?>
@@ -830,8 +846,8 @@ $lastBackup = local_backup_last_time($pdo);
           <tr class="fee-new-row" id="fee-new-row" <?= $error !== '' && $errorSection === 'fees' && $postString('new_type_name') !== '' ? '' : 'hidden' ?>>
             <td><input class="form-control form-control-sm" id="new_type_name" name="new_type_name" maxlength="40" placeholder="Name, e.g. Certificate of Late Registration" value="<?= e($errorSection === 'fees' ? $postString('new_type_name') : '') ?>" aria-label="New certificate name"></td>
             <td class="text-center"><span class="small text-secondary">on</span></td>
-            <td><div class="input-group input-group-sm fee-input"><span class="input-group-text">₱</span><input class="form-control" type="number" min="0" step="0.01" name="new_type_regular" placeholder="100" aria-label="New certificate regular fee"></div></td>
-            <td><div class="input-group input-group-sm fee-input"><span class="input-group-text">₱</span><input class="form-control" type="number" min="0" step="0.01" name="new_type_pending" placeholder="same" aria-label="New certificate fee with a pending case"></div></td>
+            <td><div class="input-group input-group-sm fee-input"><span class="input-group-text">₱</span><input class="form-control" type="number" min="0" step="1" name="new_type_regular" placeholder="100" aria-label="New certificate regular fee"></div></td>
+            <td><div class="input-group input-group-sm fee-input"><span class="input-group-text">₱</span><input class="form-control" type="number" min="0" step="1" name="new_type_pending" placeholder="same" aria-label="New certificate fee with a pending case"></div></td>
             <td class="text-center"><input class="form-check-input" type="checkbox" name="new_type_conduct" value="1" aria-label="New certificate is about good conduct"></td>
             <td class="text-end"><button type="button" class="btn btn-sm btn-outline-teal" id="fee-new-cancel">Cancel</button></td>
           </tr>
@@ -1150,6 +1166,21 @@ $lastBackup = local_backup_last_time($pdo);
   const B = window.BrgyConfirmBuilders = window.BrgyConfirmBuilders || {};
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const peso = v => '₱' + Number(v || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // Fee boxes: the arrows move by ₱1; the mouse wheel never changes a fee; a fee with centavos can still be
+  // saved after the warning (its box accepts centavos only for that save).
+  const FEE_BOXES = 'input[name^="fee_regular"], input[name^="fee_pending"], input[name="new_type_regular"], input[name="new_type_pending"]';
+  document.querySelectorAll(FEE_BOXES).forEach(box => {
+    box.addEventListener('wheel', ev => { if (document.activeElement === box) { ev.preventDefault(); box.blur(); } }, { passive: false });
+    box.addEventListener('input', () => { box.step = '1'; });
+  });
+  document.addEventListener('click', ev => {
+    const button = ev.target.closest && ev.target.closest('button[type="submit"], button:not([type]), input[type="submit"]');
+    const form = button && button.form;
+    if (!form || form.dataset.confirmBuilder !== 'fee-table') return;
+    form.querySelectorAll(FEE_BOXES).forEach(box => {
+      box.step = box.value !== '' && !Number.isInteger(Number(box.value)) ? 'any' : '1';
+    });
+  }, true);
   B['fee-table'] = (form, submitter) => {
     if (submitter && submitter.name === 'remove_type') {
       return { title: 'Remove this certificate type?', ok: 'Remove', tone: 'danger',
@@ -1196,10 +1227,15 @@ $lastBackup = local_backup_last_time($pdo);
         pen.reportValidity(); pen.addEventListener('input', () => pen.setCustomValidity(''), { once: true }); return false;
       }
     }
-    if (!changes.length) return null;
+    // Fees with centavos are allowed, but barangay fees are usually whole pesos: ask first.
+    const centavos = Array.from(form.querySelectorAll(FEE_BOXES))
+      .filter(i => i.value !== '' && !Number.isInteger(Math.round(Number(i.value) * 100) / 100)).map(i => peso(i.value));
+    const centavoWarn = centavos.length
+      ? `<div class="confirm-warn"><strong>Fees are usually whole pesos. Save ${esc([...new Set(centavos)].join(', '))}?</strong></div>` : '';
+    if (!changes.length && !centavos.length) return null;
     const rows = changes.map(([a, b, o, n]) => `<tr><th>${esc(a)}${b ? '<br><span class="fw-normal">' + esc(b) + '</span>' : ''}</th><td><span class="confirm-change-old">${esc(o)}</span> → ${esc(n)}</td></tr>`).join('');
     return { title: 'Save these fee changes?', ok: 'Save fee table',
-      html: `<table class="confirm-summary">${rows}</table><div class="confirm-warn">New requests use the new values. Certificates already requested keep their fee. Check that the values match the revenue ordinance.</div>` };
+      html: `${centavoWarn}<table class="confirm-summary">${rows}</table><div class="confirm-warn">New requests use the new values. Certificates already requested keep their fee. Check that the values match the revenue ordinance.</div>` };
   };
   B['backup-settings'] = () => null;
   // After the private key downloads the page stays; reload it so the key shows as set up.
