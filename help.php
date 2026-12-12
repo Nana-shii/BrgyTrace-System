@@ -252,6 +252,10 @@ include __DIR__ . '/includes/layout_top.php';
         </ul>
         <p>To print an issued certificate again, open it from Certificates and press Reprint. Give the reason in the popup; the copy is marked &ldquo;REPRINT&rdquo; with the same control number.</p>
       </article>
+      <article class="card-box help-step-card" id="dash-flagged">
+        <h3><span class="help-step-number">5</span>Receipts flagged by the treasurer</h3>
+        <p>The dashboard lists the receipts the treasurer flagged, with the treasurer&rsquo;s note. Check each receipt against the OR or cash-ticket stub, then talk to the treasurer. When the receipt is corrected, the treasurer opens it and presses Confirm.</p>
+      </article>
     </div>
   </section>
 

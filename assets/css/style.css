@@ -752,21 +752,6 @@ body.admin-dashboard-view {
   gap: 12px;
 }
 
-.admin-dashboard-view .page-head > div:first-child {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.admin-dashboard-view .page-head h1 {
-  margin: 0;
-  font-size: 18px;
-}
-
-.admin-dashboard-view .crumb {
-  font-size: 11px;
-}
-
 .admin-resident-search {
   display: flex;
   align-items: center;
@@ -3461,3 +3446,10 @@ input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin
 .form-text, p.small.text-secondary, div.small.text-secondary, .hint-list { font-size: 14px; }
 .hint-list { margin: 0 0 12px; padding-left: 1.2rem; color: #4B5563; }
 .hint-list li { margin-bottom: 2px; }
+
+/* Dashboards: the same action buttons on every role, one line, same height */
+.tiles { display: flex; flex-wrap: wrap; gap: 14px; }
+.tiles .tile, .admin-dashboard-view .tiles .tile {
+  width: 210px; min-width: 0; max-width: none; height: 44px; min-height: 44px;
+  padding: 0 14px; white-space: nowrap; font-size: 13px;
+}

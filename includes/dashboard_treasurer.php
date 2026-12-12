@@ -42,12 +42,12 @@ $weekMax = max(1.0, ...array_column($weekDays, 'total'));
 $weekTotal = array_sum(array_column($weekDays, 'total'));
 
 $page_title = 'Collections desk';
-$page_sub = 'Barangay ' . app_setting($pdo, 'barangay_name', BRGY_NAME) . '  ›  ' . date('l, M j, Y');
+$page_sub = 'Barangay ' . app_setting($pdo, 'barangay_name', BRGY_NAME) . ' · ' . date('l, M j, Y');
 $active = 'dashboard';
 include __DIR__ . '/layout_top.php';
 ?>
 <section class="tiles">
-  <a class="tile" href="treasurer.php"><span class="b"><?= icon('shield') ?></span>Receipts to confirm<?php if ($byStatus['Pending'][0]): ?> <span class="td-badge"><?= $byStatus['Pending'][0] ?></span><?php endif; ?></a>
+  <a class="tile tile-primary" href="treasurer.php"><span class="b"><?= icon('shield') ?></span>Receipts to confirm<?php if ($byStatus['Pending'][0]): ?> <span class="td-badge"><?= $byStatus['Pending'][0] ?></span><?php endif; ?></a>
   <a class="tile" href="treasurer.php?view=report"><span class="b"><?= icon('audit') ?></span>Receipts of the month</a>
 </section>
 
@@ -56,17 +56,29 @@ include __DIR__ . '/layout_top.php';
     <?= notice_icon('warning') ?>
     <div class="notice-body">
       <p class="notice-title"><?= $oldWaiting ?> receipt<?= $oldWaiting === 1 ? '' : 's' ?> still waiting after <?= $oldDays ?> days</p>
-      <p class="notice-text">Paid more than <?= $oldDays ?> days ago and not yet confirmed. Check <?= $oldWaiting === 1 ? 'it' : 'them' ?> against your stubs before you prepare your RCD.</p>
+      <p class="notice-text">Check <?= $oldWaiting === 1 ? 'it' : 'them' ?> against your stubs.<?= help_link('confirm-receipts', 'Confirming receipts') ?></p>
     </div>
     <div class="notice-actions"><a class="notice-action" href="treasurer.php?status=Pending">Check now</a></div>
   </div>
 <?php endif; ?>
 
-<section class="admin-overview-stats mb-3" aria-label="Collections">
-  <article class="admin-overview-card"><span>Collected today</span><strong><?= peso($todayTotal) ?></strong><small><?= $todayCount ?> receipt<?= $todayCount === 1 ? '' : 's' ?></small></article>
-  <a class="admin-overview-card" href="treasurer.php?view=report"><span>This month</span><strong><?= peso($monthTotal) ?></strong><small><?= $monthCount ?> receipt<?= $monthCount === 1 ? '' : 's' ?> &middot; <?= e(date('F')) ?></small></a>
-  <a class="admin-overview-card" href="treasurer.php?status=Pending"><span>Waiting for you</span><strong><?= $byStatus['Pending'][0] ?></strong><small><?= peso($byStatus['Pending'][1]) ?> to check</small></a>
-  <a class="admin-overview-card" href="treasurer.php?status=Flagged"><span>Flagged</span><strong><?= $byStatus['Flagged'][0] ?></strong><small><?= $byStatus['Flagged'][0] ? 'Waiting to be fixed' : 'None' ?></small></a>
+<section class="desk-stats mb-3" aria-label="Collections">
+  <div class="desk-stat">
+    <span class="desk-stat-dot is-teal"></span><span class="desk-stat-label">Collected today</span>
+    <strong><?= peso($todayTotal) ?></strong><small><?= $todayCount ?> receipt<?= $todayCount === 1 ? '' : 's' ?></small>
+  </div>
+  <a class="desk-stat" href="treasurer.php?view=report">
+    <span class="desk-stat-dot is-green"></span><span class="desk-stat-label">This month</span>
+    <strong><?= peso($monthTotal) ?></strong><small><?= $monthCount ?> receipt<?= $monthCount === 1 ? '' : 's' ?> &middot; <?= e(date('F')) ?></small>
+  </a>
+  <a class="desk-stat" href="treasurer.php?status=Pending">
+    <span class="desk-stat-dot is-grey"></span><span class="desk-stat-label">Waiting for you</span>
+    <strong><?= $byStatus['Pending'][0] ?></strong><small><?= peso($byStatus['Pending'][1]) ?> to check</small>
+  </a>
+  <a class="desk-stat <?= $byStatus['Flagged'][0] ? 'is-alert' : '' ?>" href="treasurer.php?status=Flagged">
+    <span class="desk-stat-dot is-red"></span><span class="desk-stat-label">Flagged</span>
+    <strong><?= $byStatus['Flagged'][0] ?></strong><small><?= $byStatus['Flagged'][0] ? 'Waiting to be fixed' : 'None' ?></small>
+  </a>
 </section>
 
 <section class="dash-grid">
@@ -106,7 +118,7 @@ include __DIR__ . '/layout_top.php';
   <div class="card-box">
     <div class="d-flex justify-content-between"><h2>Flagged receipts</h2><?php if ($flaggedList): ?><a href="treasurer.php?status=Flagged" class="small fw-semibold">Open</a><?php endif; ?></div>
     <?php if ($flaggedList): ?>
-      <p class="small text-secondary">The secretary sees these on the secretary's dashboard. When the receipt is corrected, open it and press Confirm.</p>
+      <p class="small text-secondary">Open each corrected receipt and press Confirm.<?= help_link('confirm-receipts', 'Confirming receipts') ?></p>
       <ul class="td-flag-list">
         <?php foreach ($flaggedList as $p): ?>
           <li>

@@ -175,7 +175,7 @@ if ($isAdmin) {
 }
 
 $page_title = $isAdmin ? 'System overview' : 'Certificate desk';
-$page_sub = $isAdmin ? 'Barangay ' . app_setting($pdo, 'barangay_name', BRGY_NAME) . '  ›  ' . date('l, M j, Y') : null;
+$page_sub = 'Barangay ' . app_setting($pdo, 'barangay_name', BRGY_NAME) . ' · ' . date('l, M j, Y');
 $active = 'dashboard';
 include __DIR__ . '/includes/layout_top.php';
 ?>
@@ -339,7 +339,7 @@ include __DIR__ . '/includes/layout_top.php';
       <h2><?= notice_icon('danger') ?>Flagged by the treasurer</h2>
       <span class="desk-count"><?= $flaggedTotal ?></span>
     </div>
-    <p class="desk-panel-text">Check each receipt against the OR or cash-ticket stub, then talk to the treasurer.</p>
+    <p class="desk-panel-text">Check each receipt with the treasurer.<?= help_link('dash-flagged', 'Flagged receipts') ?></p>
     <ul class="desk-flag-list">
       <?php foreach (array_slice($flagged, 0, 3) as $p): ?>
         <li>

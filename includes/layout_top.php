@@ -79,9 +79,6 @@ $flash = flash();
           <div class="crumb">System guide</div>
           <h1><?= e($page_title) ?></h1>
           <p class="help-page-subtitle"><?= $user['role'] === 'admin' ? 'Quick instructions for system setup and daily administration.' : 'Quick instructions for common barangay office tasks.' ?></p>
-        <?php elseif ($isAdminDashboard): ?>
-          <h1><?= e($page_title) ?></h1>
-          <div class="crumb"><?= e($page_sub) ?></div>
         <?php else: ?>
           <div class="crumb"><?= e($page_sub ?? 'Barangay ' . $barangayName) ?></div>
           <h1><?= e($page_title) ?></h1>
