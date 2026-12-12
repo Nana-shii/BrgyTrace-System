@@ -2,7 +2,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/treasury.php';
 
-const BRGYTRACE_SCHEMA_VERSION = 11;
+const BRGYTRACE_SCHEMA_VERSION = 12;
 
 function db_connect(string $user, string $pass): PDO {
     return new PDO('mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4', $user, $pass, [
@@ -147,30 +147,39 @@ function db_unlink_confirmed_parties(PDO $db): void {
  * written, the table is kept and the upgrade stops with a message.
  */
 function db_retire_bank_deposits(PDO $db): void {
-    $st = $db->prepare("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'bank_deposits'");
-    $st->execute();
+    db_retire_table($db, 'bank_deposits', 8);
+}
+
+/**
+ * Removes a table that BrgyTrace no longer uses: exports it (structure and rows) to DB_ARCHIVE_DIR first,
+ * drops it only if the export was saved, and records it in the audit log.
+ */
+function db_retire_table(PDO $db, string $table, int $schema): void {
+    $st = $db->prepare("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?");
+    $st->execute([$table]);
     if ((int)$st->fetchColumn() === 0) { return; }
 
-    $create = $db->query('SHOW CREATE TABLE `bank_deposits`')->fetch(PDO::FETCH_NUM);
-    $sql = "-- BrgyTrace: export of bank_deposits before it was removed (upgrade to schema 8), " . date('Y-m-d H:i:s') . "\n"
+    $q = '`' . str_replace('`', '``', $table) . '`';
+    $create = $db->query("SHOW CREATE TABLE $q")->fetch(PDO::FETCH_NUM);
+    $sql = "-- BrgyTrace: export of $table before it was removed (upgrade to schema $schema), " . date('Y-m-d H:i:s') . "\n"
          . "-- Kept for safekeeping only. The table is not used by BrgyTrace.\n"
-         . "SET NAMES utf8mb4;\nDROP TABLE IF EXISTS `bank_deposits`;\n" . $create[1] . ";\n";
+         . "SET NAMES utf8mb4;\nDROP TABLE IF EXISTS $q;\n" . $create[1] . ";\n";
     $rows = 0;
-    foreach ($db->query('SELECT * FROM `bank_deposits`', PDO::FETCH_ASSOC) as $r) {
+    foreach ($db->query("SELECT * FROM $q", PDO::FETCH_ASSOC) as $r) {
         $values = array_map(static fn($v) => $v === null ? 'NULL' : $db->quote((string)$v), array_values($r));
         $cols = array_map(static fn($c) => '`' . str_replace('`', '``', $c) . '`', array_keys($r));
-        $sql .= 'INSERT INTO `bank_deposits` (' . implode(', ', $cols) . ') VALUES (' . implode(', ', $values) . ");\n";
+        $sql .= "INSERT INTO $q (" . implode(', ', $cols) . ') VALUES (' . implode(', ', $values) . ");\n";
         $rows++;
     }
 
     $dir = DB_ARCHIVE_DIR;
-    $file = $dir . DIRECTORY_SEPARATOR . 'bank_deposits_' . date('Ymd_His') . '.sql';
+    $file = $dir . DIRECTORY_SEPARATOR . $table . '_' . date('Ymd_His') . '.sql';
     if ((!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) || @file_put_contents($file, $sql, LOCK_EX) !== strlen($sql)) {
-        throw new RuntimeException('The upgrade could not save the export of the unused table bank_deposits to ' . $dir
+        throw new RuntimeException('The upgrade could not save the export of the unused table ' . $table . ' to ' . $dir
             . '. Create that folder (or make it writable) and open BrgyTrace again. Nothing was removed.');
     }
-    $db->exec('DROP TABLE `bank_deposits`');
-    db_audit_insert($db, null, 'Unused table removed', "bank_deposits ($rows rows) exported to $file, then dropped (upgrade to schema 8).");
+    $db->exec("DROP TABLE $q");
+    db_audit_insert($db, null, 'Unused table removed', "$table ($rows rows) exported to $file, then dropped (upgrade to schema $schema).");
 }
 
 function db_schema_version(PDO $pdo): int {
@@ -481,6 +490,8 @@ function db_migrate(PDO $db): void {
     db_unlink_confirmed_parties($db);
     // v11: OR numbers are unique in the database by their digits, so "2026 26512" and "202626512" cannot both be saved.
     db_add_or_number_norm($db);
+    // v12: form_movements (stock of accountable forms, from the removed treasurer forms screen) is not used either.
+    db_retire_table($db, 'form_movements', 12);
 
     $db->prepare("INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version', ?, NOW())
                   ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = VALUES(updated_at)")

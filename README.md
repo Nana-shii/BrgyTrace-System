@@ -11,8 +11,9 @@
    audit log (no UPDATE, no DELETE), and cannot change or drop tables. Any other table is read-only for it.
    `root` (`DB_ADMIN_USER`) is used only when the account is first created, for upgrades (which also re-apply the
    grants) and for restoring backups, never on an ordinary page open.
-   The upgrade to schema 8 removes the unused table `bank_deposits` (from an older version), after exporting it once
-   to `C:\BrgyTrace\archive\bank_deposits_YYYYMMDD_HHMMSS.sql`. Keep that file with the other records.
+   The upgrades to schema 8 and 12 remove the unused tables `bank_deposits` and `form_movements` (from an older
+   treasurer screen), after exporting each once to `C:\BrgyTrace\archive\<table>_YYYYMMDD_HHMMSS.sql`. A table is
+   dropped only if its export was saved. Keep those files with the other records.
    1. Open `includes/config.php` and change `DB_PASS` to a new password (keep `DB_USER = 'brgytrace_app'`).
    2. Open the system once. If `brgytrace_app` does not exist yet, BrgyTrace creates it with `root` and gives it
       the grants of `sql/app_user.sql`. (Or run `sql/app_user.sql` in phpMyAdmin yourself, with the same password.)

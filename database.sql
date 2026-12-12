@@ -1,4 +1,4 @@
--- BrgyTrace database (MySQL / MariaDB in XAMPP) — schema version 11
+-- BrgyTrace database (MySQL / MariaDB in XAMPP) — schema version 12
 -- Import this file in phpMyAdmin for a new installation. An older BrgyTrace database is
 -- upgraded automatically the first time the system is opened (see includes/db.php).
 SET NAMES utf8mb4;
@@ -174,7 +174,7 @@ CREATE TRIGGER audit_log_no_update BEFORE UPDATE ON audit_log FOR EACH ROW
 CREATE TRIGGER audit_log_no_delete BEFORE DELETE ON audit_log FOR EACH ROW
   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_log is insert-only';
 
-INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version','11', NOW());
+INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version','12', NOW());
 INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('resident_source', 'bims', NOW());
 
 -- Accounts (change the passwords after the first sign-in):
