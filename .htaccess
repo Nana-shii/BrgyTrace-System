@@ -1,5 +1,9 @@
 # BrgyTrace: block direct browsing of internal files and folders (Apache 2.4, XAMPP)
 Options -Indexes
+
+# Only the barangay computer itself may open BrgyTrace: http://localhost/... and http://<this computer's IP>/...
+# Phones, laptops and other devices on the same Wi-Fi get 403 Forbidden.
+Require local
 <FilesMatch "\.(sql|enc|zip|docx|md|log|txt|bak)$">
     Require all denied
 </FilesMatch>
