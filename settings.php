@@ -805,7 +805,7 @@ $lastBackup = local_backup_last_time($pdo);
           <input class="form-control" id="ordinance_kind" name="ordinance_kind" maxlength="60" list="ordinance-kinds" value="<?= e($ordinanceKind) ?>" placeholder="Revenue Ordinance" aria-label="Kind of ordinance, as written on its title">
           <datalist id="ordinance-kinds"><option value="Barangay Tax Ordinance"><option value="Revenue Ordinance"><option value="Tax Ordinance"></datalist>
           <label for="ordinance_no">No.</label>
-          <input class="form-control" id="ordinance_no" name="ordinance_no" maxlength="20" value="<?= e($ordinanceNo) ?>" placeholder="3" inputmode="numeric">
+          <input class="form-control" type="text" id="ordinance_no" name="ordinance_no" maxlength="20" value="<?= e($ordinanceNo) ?>" placeholder="02" autocomplete="off" spellcheck="false">
           <label for="ordinance_year">Series of</label>
           <input class="form-control" id="ordinance_year" name="ordinance_year" type="number" min="1950" max="<?= (int)date('Y') + 1 ?>" value="<?= e($ordinanceYear) ?>" placeholder="<?= date('Y') ?>">
         </div>
