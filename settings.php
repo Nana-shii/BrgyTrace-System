@@ -668,7 +668,7 @@ $lastBackup = local_backup_last_time($pdo);
       $purgeCount->execute([date('Y-m-d', strtotime('-' . $retentionYears . ' years'))]);
       $purgeCount = (int)$purgeCount->fetchColumn();
   }
-  $driveStatus = app_setting($pdo, 'backup_drive_status', 'Not set up');
+  $driveStatus = local_backup_drive_status($pdo);
   $hasBackupKey = local_backup_has_key();
   $keyCreatedAt = app_setting($pdo, 'backup_key_created_at', '');
   $settingsNav = [

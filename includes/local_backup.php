@@ -161,8 +161,9 @@ function local_backup_is_due(PDO $pdo, DateTimeImmutable $now): bool {
         return false;
     }
 
-    $lastRun = app_setting($pdo, 'backup_last_run', '');
-    if ($lastRun === '' || strtotime($lastRun) === false) {
+    // Only a sealed file in this BrgyTrace's backup folder counts as a backup.
+    $lastRun = local_backup_last_time($pdo);
+    if ($lastRun === '') {
         return true;
     }
     return new DateTimeImmutable($lastRun) < $scheduledAt;
@@ -331,19 +332,42 @@ function run_due_local_backup(PDO $pdo): ?string {
 
 /* ---- Backup page helpers: keep rules, monthly copy, external drive, list, restore ---- */
 
+/** Status of the second copy (USB drive) of the newest backup. */
+function local_backup_drive_status(PDO $pdo): string {
+    if (trim(app_setting($pdo, 'backup_drive_folder', '')) === '') {
+        return 'Not set up';
+    }
+    $result = json_decode(app_setting($pdo, 'backup_drive_result', ''), true);
+    return is_array($result) && isset($result['status']) ? (string)$result['status'] : 'Not copied yet';
+}
+
 function local_backup_keep_daily(PDO $pdo): int {
     $keep = (int)app_setting($pdo, 'backup_keep_daily', '14');
     return ($keep >= 1 && $keep <= 90) ? $keep : 14;
 }
 
-/** Time of the newest backup: the recorded run, or the newest backup file if that is later (for example after a restore). */
+/** Time of the newest sealed backup file in the backup folder ('' when there is none). */
 function local_backup_last_time(PDO $pdo): string {
+    foreach (local_backup_list() as $file) {
+        if (strpos($file['type'], 'Old') !== 0) {
+            return date('Y-m-d H:i:s', $file['time']);
+        }
+    }
+    return '';
+}
+
+/**
+ * A backup recorded in the database (backup_last_run) with no matching file in the backup folder, for example one
+ * made by an old copy of BrgyTrace on the same database. Returns the recorded time, or ''.
+ */
+function local_backup_unlisted_run(PDO $pdo): string {
     $recorded = app_setting($pdo, 'backup_last_run', '');
-    $recordedTs = $recorded !== '' ? (int)strtotime($recorded) : 0;
-    $files = local_backup_list();
-    $fileTs = $files ? (int)$files[0]['time'] : 0;
-    $latest = max($recordedTs, $fileTs);
-    return $latest > 0 ? date('Y-m-d H:i:s', $latest) : '';
+    $recordedTs = $recorded !== '' ? strtotime($recorded) : false;
+    if ($recordedTs === false) {
+        return '';
+    }
+    $last = local_backup_last_time($pdo);
+    return ($last === '' || $recordedTs - strtotime($last) > 120) ? $recorded : '';
 }
 
 /** Backup files in the main folder, newest first. Sealed backups (.backup.enc) are the current kind. */
@@ -363,7 +387,9 @@ function local_backup_list(): array {
             continue;
         }
         $path = $directory . DIRECTORY_SEPARATOR . $name;
-        $files[] = ['name' => $name, 'type' => $type, 'time' => (int)filemtime($path), 'size' => (int)filesize($path)];
+        // A daily backup's time is the time in its file name (when it was made), not the file's modified time.
+        $time = preg_match('/_(\d{8}_\d{6})\./', $name, $m) && ($t = DateTimeImmutable::createFromFormat('Ymd_His', $m[1])) ? $t->getTimestamp() : (int)filemtime($path);
+        $files[] = ['name' => $name, 'type' => $type, 'time' => $time, 'size' => (int)filesize($path)];
     }
     usort($files, static function (array $a, array $b): int { return $b['time'] <=> $a['time']; });
     return $files;
@@ -383,17 +409,19 @@ function finish_local_backup(PDO $pdo, string $path): void {
     // Copy 1: external drive folder (works with no internet). The file is already sealed with the public key.
     $drive = trim(app_setting($pdo, 'backup_drive_folder', ''));
     if ($drive === '') {
-        save_app_setting($pdo, 'backup_drive_status', 'Not set up');
+        $driveStatus = 'Not set up';
     } elseif (is_dir($drive) && is_writable($drive)) {
-        if (@copy($path, rtrim($drive, '\\/') . DIRECTORY_SEPARATOR . basename($path))) {
-            save_app_setting($pdo, 'backup_drive_status', 'Saved (encrypted)');
+        // The second copy is the same file, already sealed with the public key: no passphrase is used.
+        $driveStatus = @copy($path, rtrim($drive, '\\/') . DIRECTORY_SEPARATOR . basename($path)) ? 'Saved (encrypted)' : 'Drive copy failed';
+        if ($driveStatus === 'Saved (encrypted)') {
             save_app_setting($pdo, 'backup_drive_last_copy', date('Y-m-d H:i:s'));
-        } else {
-            save_app_setting($pdo, 'backup_drive_status', 'Drive copy failed');
         }
     } else {
-        save_app_setting($pdo, 'backup_drive_status', 'Drive not found');
+        $driveStatus = 'Drive not found';
     }
+    save_app_setting($pdo, 'backup_drive_result', json_encode(['file' => basename($path), 'status' => $driveStatus, 'at' => date('Y-m-d H:i:s')]));
+    // Settings left by the old passphrase design are not used and are removed.
+    $pdo->exec("DELETE FROM app_settings WHERE setting_key IN ('backup_drive_status', 'backup_passphrase')");
     local_backup_write_anchor($pdo, basename($path), [$directory, $drive]);
 
     // Copy 2: cloud storage is off by default (Section 5.7.4). It may be turned on only for encrypted

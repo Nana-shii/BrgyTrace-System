@@ -68,19 +68,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $files = local_backup_list();
 $hasKey = local_backup_has_key();
 $sealedFiles = array_values(array_filter($files, static fn($f) => strpos($f['type'], 'Old') !== 0));
+// Two backups made in the same minute are told apart by their seconds.
+$minuteCount = array_count_values(array_map(static fn($f) => $f['type'] . date('YmdHi', $f['time']), $sealedFiles));
+$backupWhen = static fn(array $f): string => date($minuteCount[$f['type'] . date('YmdHi', $f['time'])] > 1 ? 'M j, Y, g:i:s A' : 'M j, Y, g:i A', $f['time']);
 $oldFiles = array_values(array_filter($files, static fn($f) => strpos($f['type'], 'Old') === 0));
 $oldLocked = count(array_filter($oldFiles, static fn($f) => $f['type'] === 'Old (passphrase)'));
 $newestBackup = $files[0]['name'] ?? '';
 $lastBackup = local_backup_last_time($pdo);
 $time = app_setting($pdo, 'backup_time', '20:00');
 $driveSet = trim(app_setting($pdo, 'backup_drive_folder', '')) !== '';
-$driveStatus = app_setting($pdo, 'backup_drive_status', 'Not set up');
+$driveStatus = local_backup_drive_status($pdo);
+$unlistedRun = local_backup_unlisted_run($pdo);
 $cloudStatus = app_setting($pdo, 'backup_cloud_status', 'Not set up');
 $keep = local_backup_keep_daily($pdo);
 $missed = json_decode(app_setting($pdo, 'backup_last_missed', ''), true);
-$missed = is_array($missed) && ($missed['done'] ?? '') === app_setting($pdo, 'backup_last_run', '') ? $missed : null;
-$missed = json_decode(app_setting($pdo, 'backup_last_missed', ''), true);
-$missed = is_array($missed) && ($missed['done'] ?? '') === app_setting($pdo, 'backup_last_run', '') ? $missed : null;
+$missed = is_array($missed) && $lastBackup !== '' && abs(strtotime((string)($missed['done'] ?? '')) - strtotime($lastBackup)) <= 120 ? $missed : null;
 $driveClass = str_starts_with($driveStatus, 'Saved') ? 'pill-green' : ($driveStatus === 'Not set up' ? 'pill-grey' : 'pill-amber');
 $page_title = 'Backup and download'; $page_sub = 'System'; $active = 'backup';
 include __DIR__ . '/includes/layout_top.php';
@@ -119,6 +121,9 @@ include __DIR__ . '/includes/layout_top.php';
   </div>
 </div>
 
+<?php if ($unlistedRun !== ''): ?>
+<div class="notice notice-danger mt-3" role="alert"><?= notice_icon('danger') ?><div class="notice-body"><p class="notice-title">A backup was recorded at <?= e(date('M j, Y, g:i A', strtotime($unlistedRun))) ?>, but its file is not in the backup folder</p><p class="notice-text">Another copy of BrgyTrace on this computer may be using the same database. Use only one BrgyTrace folder, and remove the old copies.</p></div></div>
+<?php endif; ?>
 <?php if ($missed): ?>
 <div class="notice notice-warning mt-3" role="status"><?= notice_icon('warning') ?><div class="notice-body"><p class="notice-title">Missed backup at <?= e(date('g:i A', strtotime($missed['scheduled']))) ?> (<?= e(date('M j, Y', strtotime($missed['scheduled']))) ?>), done at <?= e(date('M j, Y, g:i A', strtotime($missed['done']))) ?></p><p class="notice-text">The computer was off or asleep at backup time, so the backup ran when BrgyTrace was next opened.</p></div></div>
 <?php endif; ?>
@@ -154,7 +159,7 @@ include __DIR__ . '/includes/layout_top.php';
       <tbody>
       <?php foreach ($sealedFiles as $file): ?>
         <tr>
-          <td style="text-align:left"><?= e(date('M j, Y, g:i A', $file['time'])) ?></td>
+          <td style="text-align:left" title="<?= e($file['name']) ?>"><?= e($backupWhen($file)) ?></td>
           <td style="text-align:left"><span class="pill pill-grey"><?= e($file['type']) ?></span></td>
           <td style="text-align:left"><?= $driveSet ? 'Computer and drive' : 'Computer' ?><span class="d-block small text-secondary">Sealed: database, logos and templates</span></td>
           <td>
@@ -185,7 +190,7 @@ include __DIR__ . '/includes/layout_top.php';
     <div>
       <label class="form-label" for="restore-file">Backup from the list</label>
       <select class="form-select" id="restore-file" name="file">
-        <?php foreach ($sealedFiles as $file): ?><option value="<?= e($file['name']) ?>"><?= e(date('M j, Y, g:i A', $file['time']) . ' · ' . $file['type']) ?></option><?php endforeach; ?>
+        <?php foreach ($sealedFiles as $file): ?><option value="<?= e($file['name']) ?>"><?= e($backupWhen($file) . ' · ' . $file['type']) ?></option><?php endforeach; ?>
       </select>
     </div>
     <div>
