@@ -55,7 +55,7 @@ include __DIR__ . '/includes/layout_top.php';
 
     <div class="resident-detail-item">
         <span>Birthdate</span>
-        <strong><?= e(date('F j, Y', strtotime($r['birthdate']))) ?></strong>
+        <strong><?= e(date('M j, Y', strtotime($r['birthdate']))) ?></strong>
     </div>
 
     <div class="resident-detail-item">

@@ -128,8 +128,11 @@ include __DIR__ . '/includes/layout_top.php';
 <div class="card-box mb-3" id="stub-in-use">
   <h2>Cash-ticket stub in use<?= help_link('ticket-stub', 'Stub in use') ?></h2>
   <?php if ($isTreasurer): ?>
-  <p class="small text-secondary mb-1">Cash tickets have no printed number. Write the stub number on each stub's cover and tear tickets in order; the piece number counts tickets from the start of the stub (1 to <?= (int)ticket_stub_size($pdo) ?>).</p>
-  <p class="small text-secondary">Set this when you start a new stub, or when tickets were used for other fees. The secretary’s next cash-ticket receipt starts here.</p>
+  <ul class="hint-list">
+    <li>Cash tickets have no printed number: write the stub number on each cover and tear tickets in order.</li>
+    <li>Set this when you start a new stub or used tickets for other fees.</li>
+    <li><a href="help.php#ticket-stub">(?) More</a>: how pieces are counted (1 to <?= (int)ticket_stub_size($pdo) ?>).</li>
+  </ul>
   <form method="post" class="t-filter" id="stub-form">
     <?= csrf_field() ?><input type="hidden" name="action" value="set_stub">
     <div><label class="form-label small mb-1" for="stub">Stub in use: number</label>
@@ -173,11 +176,11 @@ include __DIR__ . '/includes/layout_top.php';
           <?php endforeach; if (empty($certs[(int)$p['id']])): ?><span class="text-secondary">—</span><?php endif; ?>
         </td>
         <td class="text-end fw-semibold"><?= peso($p['amount']) ?></td>
-        <td class="small"><?= e($p['recorded_by_name'] ?? '—') ?><div class="text-secondary"><?= e(date('M j, g:i A', strtotime($p['recorded_at']))) ?></div></td>
+        <td class="small"><?= e($p['recorded_by_name'] ?? '—') ?><div class="text-secondary"><?= e(date('M j, Y, g:i A', strtotime($p['recorded_at']))) ?></div></td>
         <td class="small">
           <?= treasurer_status_pill($p['treasurer_status']) ?>
           <?php if ($p['treasurer_note']): ?><div class="t-note"><?= e($p['treasurer_note']) ?></div><?php endif; ?>
-          <?php if ($p['treasurer_status'] !== 'Pending' && $p['confirmed_at']): ?><div class="text-secondary"><?= e(($p['confirmed_by_name'] ?? '') . ' · ' . date('M j', strtotime($p['confirmed_at']))) ?></div><?php endif; ?>
+          <?php if ($p['treasurer_status'] !== 'Pending' && $p['confirmed_at']): ?><div class="text-secondary"><?= e(($p['confirmed_by_name'] ?? '') . ' · ' . date('M j, Y', strtotime($p['confirmed_at']))) ?></div><?php endif; ?>
         </td>
         <?php if ($isTreasurer): ?><td class="text-end">
           <form method="post" class="t-action">
@@ -269,7 +272,7 @@ document.querySelectorAll('[data-flag-toggle]').forEach(btn => btn.addEventListe
     <?php if ($receipts): ?><tfoot><tr><th colspan="4">Total &middot; <?= $byType['OR'][0] ?> OR, <?= $byType['Cash ticket'][0] ?> cash-ticket pieces</th><th class="text-end"><?= peso($byType['OR'][1] + $byType['Cash ticket'][1]) ?></th><th class="small"><?= $tot['Confirmed'][0] ?> confirmed, <?= $tot['Pending'][0] ?> waiting, <?= $tot['Flagged'][0] ?> flagged</th></tr></tfoot><?php endif; ?>
   </table>
   </div>
-  <div class="rp-foot"><span></span><span class="rp-printed">Date printed: <?= e(date('F j, Y, g:i A')) ?></span></div>
+  <div class="rp-foot"><span></span><span class="rp-printed">Date printed: <?= e(date('M j, Y, g:i A')) ?></span></div>
   <?php render_print_signatures($printInfo); ?>
 </div>
 <?php endif; ?>

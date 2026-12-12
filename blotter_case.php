@@ -86,7 +86,7 @@ foreach ($parties as $p) { $byRole[$p['party_role']][] = $p; }
       <span class="pill <?= $open ? 'pill-red' : 'pill-grey' ?>"><?= e(blotter_stage_label($b['stage'])) ?></span>
     </div>
     <dl class="bc-facts">
-      <div><dt>Date of incident</dt><dd><?= e(date('F j, Y', strtotime($b['incident_date']))) ?><?= !empty($b['incident_time']) ? ' · ' . e(date('g:i A', strtotime($b['incident_time']))) : '' ?></dd></div>
+      <div><dt>Date of incident</dt><dd><?= e(date('M j, Y', strtotime($b['incident_date']))) ?><?= !empty($b['incident_time']) ? ' · ' . e(date('g:i A', strtotime($b['incident_time']))) : '' ?></dd></div>
       <div class="bc-summary"><dt>Summary</dt><dd><?= nl2br(e($b['summary'])) ?></dd></div>
     </dl>
   </div>

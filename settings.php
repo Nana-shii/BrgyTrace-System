@@ -986,7 +986,7 @@ $lastBackup = local_backup_last_time($pdo);
 
   <!-- 5 -->
   <section class="card-box settings-card" id="backups">
-    <div class="settings-head"><span class="settings-num">5</span><div><h2>Backup<?= help_link('set-backup', 'Backup') ?></h2><p>A copy of all records is saved every day.<?= $lastBackup !== '' ? ' Last backup: ' . e(date('M j, Y g:i A', strtotime($lastBackup))) . '.' : '' ?></p></div></div>
+    <div class="settings-head"><span class="settings-num">5</span><div><h2>Backup<?= help_link('set-backup', 'Backup') ?></h2><p>A copy of all records is saved every day.<?= $lastBackup !== '' ? ' Last backup: ' . e(date('M j, Y, g:i A', strtotime($lastBackup))) . '.' : '' ?></p></div></div>
     <?php if ($error && $errorSection === 'backups'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
     <form method="post" data-confirm-builder="backup-settings">
       <?= csrf_field() ?>

@@ -78,7 +78,7 @@ include __DIR__ . '/includes/layout_top.php';
   <section class="ap-verify">
     <h2>Verification</h2>
     <p class="mb-1"><strong>Hash chain: <?= !$verify['broken'] ? 'INTACT' : 'BROKEN' ?>.</strong>
-      <?= !$verify['broken'] ? number_format($verify['checked']) . ' entries checked as of ' . e(date('F j, Y, g:i A')) . '; no entry was changed or removed.'
+      <?= !$verify['broken'] ? number_format($verify['checked']) . ' entries checked as of ' . e(date('M j, Y, g:i A')) . '; no entry was changed or removed.'
         : count($verify['broken']) . ' entr' . (count($verify['broken']) === 1 ? 'y does' : 'ies do') . ' not match the chain: no. ' . e(implode(', ', array_slice($verify['broken'], 0, 30))) . (count($verify['broken']) > 30 ? '…' : '') . '. An entry was edited or deleted outside the application.' ?></p>
     <p class="mb-1">Latest entry no. <strong><?= (int)$verify['last_id'] ?></strong> &middot; hash <code class="text-break"><?= e($verify['last_hash']) ?></code></p>
     <?php if ($anchors): ?>
@@ -114,7 +114,7 @@ include __DIR__ . '/includes/layout_top.php';
       Hash chain: <?php if (!$verify['broken']): ?><strong>intact</strong> (<?= number_format($verify['checked']) ?> entries checked)<?php else: ?><strong>BROKEN</strong> at entr<?= count($verify['broken']) === 1 ? 'y' : 'ies' ?> no. <?= e(implode(', ', array_slice($verify['broken'], 0, 20))) ?><?= count($verify['broken']) > 20 ? '…' : '' ?><?php endif; ?>.
       Latest entry no. <?= (int)$verify['last_id'] ?>.
     </p>
-    <span class="rp-printed">Date printed: <?= e(date('F j, Y, g:i A')) ?></span>
+    <span class="rp-printed">Date printed: <?= e(date('M j, Y, g:i A')) ?></span>
   </div>
 
   <?php render_print_signatures($printInfo); ?>

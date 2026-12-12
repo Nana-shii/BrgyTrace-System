@@ -165,7 +165,7 @@ include __DIR__ . '/includes/layout_top.php';
           <td class="fw-semibold"><?= e($account['full_name']) ?><?= $isSelf ? ' <span class="text-secondary small fw-normal">(you)</span>' : '' ?></td>
           <td><?= e($account['username']) ?></td>
           <td><?= e(['admin' => 'Administrator', 'secretary' => 'Secretary', 'treasurer' => 'Treasurer'][$account['role']] ?? ucfirst($account['role'])) ?></td>
-          <td><?= $account['last_login'] ? e(date('M j, Y g:i A', strtotime($account['last_login']))) : 'Never' ?></td>
+          <td><?= $account['last_login'] ? e(date('M j, Y, g:i A', strtotime($account['last_login']))) : 'Never' ?></td>
           <td><?php if (!(int)$account['is_active']): ?><span class="pill pill-grey">Disabled</span>
               <?php elseif ($isLocked): ?><span class="pill pill-red">Locked</span>
               <?php else: ?><span class="pill pill-green">Active</span><?php endif; ?></td>

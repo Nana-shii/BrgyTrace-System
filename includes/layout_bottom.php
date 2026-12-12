@@ -157,5 +157,32 @@ window.BrgyConfirm = (() => {
 </script>
 <!-- Print pages load here and print themselves, so the user stays on the same page. -->
 <iframe name="print-frame" class="print-frame no-print" title="Print" tabindex="-1" aria-hidden="true"></iframe>
+<script>
+// Number boxes: the mouse wheel never changes a value. Date boxes: show the date in words.
+(() => {
+  document.addEventListener('wheel', ev => {
+    const el = document.activeElement;
+    if (el && el.matches && el.matches('input[type=number]') && ev.target === el) { ev.preventDefault(); el.blur(); }
+  }, { passive: false });
+  const words = v => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v || '')) return '';
+    return new Date(v + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' });
+  };
+  const shown = [];
+  document.querySelectorAll('input[type=date]').forEach(input => {
+    const out = document.createElement('span');
+    out.className = 'date-words';
+    out.setAttribute('aria-live', 'polite');
+    const show = () => { out.textContent = words(input.value); };
+    const parent = input.parentElement;
+    const inRow = parent && getComputedStyle(parent).display.includes('flex') && !getComputedStyle(parent).flexDirection.startsWith('column');
+    (inRow ? parent : input).insertAdjacentElement('afterend', out);
+    input.addEventListener('input', show); input.addEventListener('change', show);
+    shown.push(show); show();
+  });
+  // Some buttons fill a date box by script (e.g. "Use a month"); refresh the words after any click.
+  document.addEventListener('click', () => setTimeout(() => shown.forEach(f => f()), 0));
+})();
+</script>
 </body>
 </html>

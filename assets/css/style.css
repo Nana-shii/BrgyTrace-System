@@ -5,7 +5,7 @@
   --amber: #f4a300;
   --bg: #fafcfc;
   --ink: #1c2b29;
-  --muted: #5c6b69;
+  --muted: #4B5563;
   --line: #ece6d8;
   --cream: #faf4e6;
 }
@@ -2946,7 +2946,7 @@ button[onclick*="print"] {
 .users-table .user-actions form { margin: 0; }
 .users-table .user-actions .btn { min-width: 78px; }
 .users-table tr.row-editing td { background: #e8f3f1; }
-.users-table tr.row-disabled td { color: #8a8f8d; }
+.users-table tr.row-disabled td { color: #4B5563; }
 
 /* ---------- Treasurer pages ---------- */
 .t-table th, .t-table td { text-align: left; vertical-align: middle; }
@@ -3003,7 +3003,7 @@ button[onclick*="print"] {
 .confirm-summary tr + tr th, .confirm-summary tr + tr td { border-top: 1px solid #edf2f1; }
 .confirm-warn { margin-top: 10px; padding: 8px 12px; border-radius: 10px; background: #fff4e0; color: #7a5200; font-size: .9rem; }
 .confirm-danger { margin-top: 10px; padding: 8px 12px; border-radius: 10px; background: #fdeaea; color: #8a1f1f; font-size: .9rem; }
-.confirm-change-old { color: #8a8f8d; text-decoration: line-through; }
+.confirm-change-old { color: #4B5563; text-decoration: line-through; }
 .help-toc { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 20px; }
 .help-step-card:target { outline: 3px solid var(--teal); outline-offset: 2px; scroll-margin-top: 20px; }
 .help-guide-section { scroll-margin-top: 20px; }
@@ -3447,3 +3447,17 @@ a.desk-flag-row:hover { background: #fff8ef; color: inherit; }
 /* Receipt refused (OR already used, overlapping cash tickets): plain red, not the orange attention tone. */
 .alert.alert-refused { --bs-alert-color: #b42318; --bs-alert-bg: #fdecea; --bs-alert-border-color: #f1b7b0;
   color: #b42318; background: #fdecea; border-color: #f1b7b0; font-weight: 600; }
+
+/* Number boxes: no spinner arrows */
+input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+input[type=number]::-webkit-inner-spin-button,
+input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* Date shown in words under a date box */
+.date-words { display: block; margin-top: 4px; font-size: 14px; color: #4B5563; }
+
+/* Helper text: dark grey (WCAG AA on white), at least 14px */
+.form-text, .text-secondary, .text-muted { color: #4B5563 !important; }
+.form-text, p.small.text-secondary, div.small.text-secondary, .hint-list { font-size: 14px; }
+.hint-list { margin: 0 0 12px; padding-left: 1.2rem; color: #4B5563; }
+.hint-list li { margin-bottom: 2px; }

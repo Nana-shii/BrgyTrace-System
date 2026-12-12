@@ -105,7 +105,7 @@ include __DIR__ . '/includes/layout_top.php';
 <div class="bk-chips">
   <div class="bk-chip" title="The most recent backup that finished">
     <?= icon('backup') ?>
-    <span><span class="bk-label">Last backup:</span> <span class="bk-value"><?= $lastBackup !== '' ? e(date('M j, g:i A', strtotime($lastBackup))) : 'None yet' ?></span></span>
+    <span><span class="bk-label">Last backup:</span> <span class="bk-value"><?= $lastBackup !== '' ? e(date('M j, Y, g:i A', strtotime($lastBackup))) : 'None yet' ?></span></span>
     <span class="pill <?= $lastBackup !== '' ? 'pill-green' : 'pill-amber' ?>"><?= $lastBackup !== '' ? 'Saved' : 'No backup yet' ?></span>
   </div>
   <div class="bk-chip" title="USB drive or synced folder. Works with no internet.">

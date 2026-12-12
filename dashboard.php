@@ -175,7 +175,7 @@ if ($isAdmin) {
 }
 
 $page_title = $isAdmin ? 'System overview' : 'Certificate desk';
-$page_sub = $isAdmin ? 'Barangay ' . app_setting($pdo, 'barangay_name', BRGY_NAME) . '  ›  ' . date('l, F j, Y') : null;
+$page_sub = $isAdmin ? 'Barangay ' . app_setting($pdo, 'barangay_name', BRGY_NAME) . '  ›  ' . date('l, M j, Y') : null;
 $active = 'dashboard';
 include __DIR__ . '/includes/layout_top.php';
 ?>
@@ -224,7 +224,7 @@ include __DIR__ . '/includes/layout_top.php';
 <section class="desk-stats" aria-label="System at a glance">
   <a class="desk-stat <?= $backupStale ? 'is-alert' : '' ?>" href="backup.php">
     <span class="desk-stat-dot <?= $backupStale ? 'is-red' : 'is-green' ?>"></span><span class="desk-stat-label">Last backup</span>
-    <strong><?= $lastBackupTs ? e(date('M j', $lastBackupTs)) : 'None' ?></strong>
+    <strong><?= $lastBackupTs ? e(date('M j, Y', $lastBackupTs)) : 'None' ?></strong>
     <small><?= $lastBackupTs ? ($backupAgeDays === 0 ? 'Today, ' . e(date('g:i A', $lastBackupTs)) : $backupAgeDays . ' day' . ($backupAgeDays === 1 ? '' : 's') . ' ago') : 'Run the first backup' ?></small>
   </a>
   <a class="desk-stat" href="users.php">
@@ -264,7 +264,7 @@ include __DIR__ . '/includes/layout_top.php';
             <td class="text-end text-nowrap"><?= peso($p['amount']) ?></td>
             <td><?= treasurer_status_pill($p['treasurer_status']) ?></td>
             <td class="desk-note"><?= $p['treasurer_note'] ? e($p['treasurer_note']) : '<span class="text-secondary">—</span>' ?></td>
-            <td class="text-secondary text-nowrap"><?= $p['confirmed_at'] ? e(date('M j, g:i A', strtotime($p['confirmed_at']))) : '—' ?></td>
+            <td class="text-secondary text-nowrap"><?= $p['confirmed_at'] ? e(date('M j, Y, g:i A', strtotime($p['confirmed_at']))) : '—' ?></td>
           </tr>
         <?php endforeach; if (!$receiptChecks): ?>
           <tr><td colspan="6" class="desk-empty">The treasurer has not confirmed or flagged any receipt yet.</td></tr>
@@ -299,7 +299,7 @@ include __DIR__ . '/includes/layout_top.php';
       <div class="desk-panel-head"><h2>Recent sign-ins</h2><a href="audit.php">Audit log</a></div>
       <ul class="desk-checks">
         <?php foreach ($recentSignIns as $signIn): ?>
-          <li><span><?= e($signIn['actor']) ?></span><b class="text-secondary fw-normal"><?= e(date('M j, g:i A', strtotime($signIn['created_at']))) ?></b></li>
+          <li><span><?= e($signIn['actor']) ?></span><b class="text-secondary fw-normal"><?= e(date('M j, Y, g:i A', strtotime($signIn['created_at']))) ?></b></li>
         <?php endforeach; if (!$recentSignIns): ?>
           <li><span class="text-secondary">No sign-in recorded yet.</span></li>
         <?php endif; ?>

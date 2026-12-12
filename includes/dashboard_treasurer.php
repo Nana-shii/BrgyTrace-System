@@ -42,7 +42,7 @@ $weekMax = max(1.0, ...array_column($weekDays, 'total'));
 $weekTotal = array_sum(array_column($weekDays, 'total'));
 
 $page_title = 'Collections desk';
-$page_sub = 'Barangay ' . app_setting($pdo, 'barangay_name', BRGY_NAME) . '  ›  ' . date('l, F j, Y');
+$page_sub = 'Barangay ' . app_setting($pdo, 'barangay_name', BRGY_NAME) . '  ›  ' . date('l, M j, Y');
 $active = 'dashboard';
 include __DIR__ . '/layout_top.php';
 ?>
@@ -79,7 +79,7 @@ include __DIR__ . '/layout_top.php';
         <tbody>
         <?php foreach ($latest as $p): ?>
           <tr>
-            <td><div class="fw-semibold"><?= e(payment_label($p)) ?></div><div class="small text-secondary">Recorded <?= e(date('M j, g:i A', strtotime($p['recorded_at']))) ?><?= !empty($p['recorded_by_name']) ? ' by ' . e($p['recorded_by_name']) : '' ?></div></td>
+            <td><div class="fw-semibold"><?= e(payment_label($p)) ?></div><div class="small text-secondary">Recorded <?= e(date('M j, Y, g:i A', strtotime($p['recorded_at']))) ?><?= !empty($p['recorded_by_name']) ? ' by ' . e($p['recorded_by_name']) : '' ?></div></td>
             <td><?= e($p['first_name'] . ' ' . $p['last_name']) ?></td>
             <td class="text-end fw-semibold"><?= peso($p['amount']) ?></td>
             <td><?= treasurer_status_pill($p['treasurer_status']) ?></td>
@@ -97,7 +97,7 @@ include __DIR__ . '/layout_top.php';
       <div class="d-flex justify-content-between"><h2>Collections this week</h2><span class="small text-secondary"><?= peso($weekTotal) ?> &middot; by date paid</span></div>
       <div class="chart td-chart">
         <?php foreach ($weekDays as $d): ?>
-          <div class="<?= $d['date'] === $today ? 'today' : '' ?>" title="<?= e(date('M j', strtotime($d['date'])) . ': ' . peso($d['total'])) ?>"><?= $d['total'] > 0 ? e(number_format($d['total'])) : '0' ?><i style="height:<?= max(3, round($d['total'] / $weekMax * 100)) ?>px"></i><span><?= e($d['label']) ?></span></div>
+          <div class="<?= $d['date'] === $today ? 'today' : '' ?>" title="<?= e(date('M j, Y', strtotime($d['date'])) . ': ' . peso($d['total'])) ?>"><?= $d['total'] > 0 ? e(number_format($d['total'])) : '0' ?><i style="height:<?= max(3, round($d['total'] / $weekMax * 100)) ?>px"></i><span><?= e($d['label']) ?></span></div>
         <?php endforeach; ?>
       </div>
     </div>
@@ -111,7 +111,7 @@ include __DIR__ . '/layout_top.php';
         <?php foreach ($flaggedList as $p): ?>
           <li>
             <div class="d-flex justify-content-between gap-2"><strong><?= e(payment_label($p)) ?></strong><span class="fw-semibold"><?= peso($p['amount']) ?></span></div>
-            <div class="small text-secondary"><?= e($p['first_name'] . ' ' . $p['last_name']) ?><?= $p['confirmed_at'] ? ' &middot; flagged ' . e(date('M j', strtotime($p['confirmed_at']))) : '' ?></div>
+            <div class="small text-secondary"><?= e($p['first_name'] . ' ' . $p['last_name']) ?><?= $p['confirmed_at'] ? ' &middot; flagged ' . e(date('M j, Y', strtotime($p['confirmed_at']))) : '' ?></div>
             <?php if ($p['treasurer_note']): ?><div class="t-note"><?= e($p['treasurer_note']) ?></div><?php endif; ?>
           </li>
         <?php endforeach; ?>

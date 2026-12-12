@@ -69,7 +69,7 @@ $page_print = ['label' => 'Print log', 'form' => 'audit-print-form'];
 include __DIR__ . '/includes/layout_top.php';
 ?>
 <div class="card-box mb-3 audit-verify-card">
-  <?php render_print_header($printInfo, 'OFFICIAL REPORT', 'AUDIT VERIFICATION REPORT', ['As of ' . date('F j, Y, g:i A')]); ?>
+  <?php render_print_header($printInfo, 'OFFICIAL REPORT', 'AUDIT VERIFICATION REPORT', ['As of ' . date('M j, Y, g:i A')]); ?>
   <div class="d-flex justify-content-between flex-wrap gap-2 audit-verify-title">
     <h2 class="m-0">Audit verification report</h2>
   </div>
@@ -105,7 +105,7 @@ include __DIR__ . '/includes/layout_top.php';
     </div>
   </details>
   <div class="audit-chain-print"><?= $hashBlock ?></div>
-  <div class="rp-foot"><span></span><span class="rp-printed">Date printed: <?= e(date('F j, Y, g:i A')) ?></span></div>
+  <div class="rp-foot"><span></span><span class="rp-printed">Date printed: <?= e(date('M j, Y, g:i A')) ?></span></div>
   <?php render_print_signatures($printInfo); ?>
 </div>
 <div class="card-box audit-log-card">

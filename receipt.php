@@ -149,7 +149,10 @@ include __DIR__ . '/includes/layout_top.php';
   <?= csrf_field() ?>
   <h2>Record receipt<?= help_link('receipt', 'Recording a receipt') ?></h2>
   <?php if ($err): ?><div class="alert alert-danger alert-refused py-2 small" role="alert"><?= e($err) ?></div><?php endif; ?>
-  <p class="small text-secondary">Copy the details from the receipt the treasurer gave the resident. Each certificate has its own OR or cash tickets.</p>
+  <ul class="hint-list">
+    <li>Copy the details from the treasurer's receipt.</li>
+    <li>One OR or one set of cash tickets per certificate.</li>
+  </ul>
 
   <div class="mb-3">
     <label class="form-label">Receipt type</label>
@@ -178,7 +181,11 @@ include __DIR__ . '/includes/layout_top.php';
     <?php if (!$next['stub']): ?>
     <div class="form-text fw-semibold" style="color:var(--attn)">Stub <?= (int)$next['used_up'] ?> is used up and the treasurer has not set a new stub. Enter the number of the new stub the treasurer is using.</div>
     <?php endif; ?>
-    <div class="form-text">Check the tickets the resident is holding; tickets may have been used for other fees. One stub has <?= $stubSize ?> pieces; <?= $pieces ?: '—' ?> pieces are needed, and the last piece is counted for you. If the pieces pass piece <?= $stubSize ?>, the rest continue at piece 1 of the next stub.</div>
+    <ul class="hint-list mt-2 mb-0">
+      <li>Check the tickets the resident is holding.</li>
+      <li>The last piece is counted for you (<?= $pieces ?: '—' ?> pieces).</li>
+      <li><a href="help.php#receipt">(?) More</a>: tickets used for other fees, crossing to the next stub.</li>
+    </ul>
   </div>
   <div class="mb-3">
     <label class="form-label" for="date-paid">Date paid</label>

@@ -39,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $label = cert_number($c) . ' · ' . $c['cert_type'] . ' · ' . full_name($c);
     audit($pdo, $printNo > 1 ? 'Certificate reprinted' : 'Certificate printed',
         $label . ($printNo > 1 ? ' · print no. ' . $printNo . ' · reason: ' . $reason : ''));
-    $json(200, ['ok' => true, 'print_no' => $printNo, 'reprint' => $printNo > 1, 'printed_at' => date('M j, Y g:i A', strtotime($printedAt))]);
+    $json(200, ['ok' => true, 'print_no' => $printNo, 'reprint' => $printNo > 1, 'printed_at' => date('M j, Y, g:i A', strtotime($printedAt))]);
 }
 
 redirect('template.php?id=' . (int)($_GET['id'] ?? 0));

@@ -162,7 +162,7 @@ include __DIR__ . '/includes/layout_top.php';
 <div class="row g-3">
   <div class="col-lg-6"><div class="card-box h-100">
     <h2>1. Import an updated list</h2>
-    <p class="small text-secondary">This barangay keeps its own resident list (Settings: Resident list). When you have an updated Excel list, for example after a census or an RBI update, save it as CSV UTF-8 and import it here. Last import: <strong><?= $lastImport !== '' ? e(date('M j, Y g:i A', strtotime($lastImport))) : 'never' ?></strong>.</p>
+    <p class="small text-secondary">This barangay keeps its own resident list (Settings: Resident list). When you have an updated Excel list, for example after a census or an RBI update, save it as CSV UTF-8 and import it here. Last import: <strong><?= $lastImport !== '' ? e(date('M j, Y, g:i A', strtotime($lastImport))) : 'never' ?></strong>.</p>
     <?php if ($error): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
     <form method="post" enctype="multipart/form-data">
       <?= csrf_field() ?><input type="hidden" name="action" value="import">
@@ -186,7 +186,7 @@ include __DIR__ . '/includes/layout_top.php';
 <div class="row g-3">
   <div class="col-lg-6"><div class="card-box h-100">
     <h2>1. Re-import the BIMS export</h2>
-    <p class="small text-secondary">Export the resident list from BIMS (Barangay Inhabitants Monitoring System) to Excel, about every 6 months, save it as CSV UTF-8, and import it here. Last import: <strong><?= $lastImport !== '' ? e(date('M j, Y g:i A', strtotime($lastImport))) : 'never' ?></strong>.</p>
+    <p class="small text-secondary">Export the resident list from BIMS (Barangay Inhabitants Monitoring System) to Excel, about every 6 months, save it as CSV UTF-8, and import it here. Last import: <strong><?= $lastImport !== '' ? e(date('M j, Y, g:i A', strtotime($lastImport))) : 'never' ?></strong>.</p>
     <?php if ($error): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
     <form method="post" enctype="multipart/form-data">
       <?= csrf_field() ?><input type="hidden" name="action" value="import">
@@ -202,7 +202,7 @@ include __DIR__ . '/includes/layout_top.php';
   </div></div>
   <div class="col-lg-6"><div class="card-box h-100">
     <h2>2. Export new residents to BIMS</h2>
-    <p class="small text-secondary">Residents first registered in BrgyTrace are exported in the same columns as the BIMS export so you can encode them in BIMS. Last export: <strong><?= $lastExport !== '' ? e(date('M j, Y g:i A', strtotime($lastExport))) : 'never' ?></strong>.</p>
+    <p class="small text-secondary">Residents first registered in BrgyTrace are exported in the same columns as the BIMS export so you can encode them in BIMS. Last export: <strong><?= $lastExport !== '' ? e(date('M j, Y, g:i A', strtotime($lastExport))) : 'never' ?></strong>.</p>
     <p class="small"><strong><?= $toExport ?></strong> resident<?= $toExport === 1 ? '' : 's' ?> not yet exported.</p>
     <a class="btn btn-teal" href="residents_export.php?download=1">Download CSV</a>
     <a class="btn btn-outline-teal" href="residents_export.php?download=1&amp;all=1">Download all BrgyTrace-registered residents</a>

@@ -41,7 +41,7 @@ include __DIR__ . '/includes/layout_top.php';
         <td class="fw-semibold" style="text-align:left"><?= e(full_name($c)) ?></td>
         <td style="text-align:left"><?= $c['cert_type'] !== '' ? e($c['cert_type']) : '—' ?><?= $c['needs_official_review'] ? ' <span class="pill pill-red">Official decides</span>' : '' ?></td>
         <td style="text-align:left"><?= $c['fee'] > 0 ? peso($c['fee']) : ($c['waiver_reason'] ? 'Waived' : 'Free') ?></td>
-        <td style="text-align:left"><?= e(date('M j', strtotime($c['created_at']))) ?></td>
+        <td style="text-align:left"><?= e(date('M j, Y', strtotime($c['created_at']))) ?></td>
         <td style="text-align:left"><?= status_pill($c) ?><?= (int)$c['prints'] > 1 ? ' <span class="pill pill-grey">' . ((int)$c['prints'] - 1) . ' reprint' . ((int)$c['prints'] > 2 ? 's' : '') . '</span>' : '' ?></td>
         <td>
           <?php if ($isAdminView): ?>

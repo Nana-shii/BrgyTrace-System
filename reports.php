@@ -480,7 +480,7 @@ include __DIR__ . '/includes/layout_top.php';
             <?php if ($showBlotter): ?><span><i style="background:#F9AD0B"></i>Blotter entries</span><?php endif; ?>
           </div>
           <?php if ($peakDay !== null && count($days) <= 31): ?>
-            <div class="text-center"><span class="rp-chip">Busiest day: <?= e(date('M j', strtotime($peakDay['date']))) ?> · <?= (int)$peakDay['n'] ?> certificate<?= $peakDay['n'] === 1 ? '' : 's' ?></span></div>
+            <div class="text-center"><span class="rp-chip">Busiest day: <?= e(date('M j, Y', strtotime($peakDay['date']))) ?> · <?= (int)$peakDay['n'] ?> certificate<?= $peakDay['n'] === 1 ? '' : 's' ?></span></div>
           <?php endif; ?>
         <?php endif; ?>
       </div>
@@ -609,7 +609,7 @@ include __DIR__ . '/includes/layout_top.php';
             ?>
             <tr>
               <td style="text-align:left"><?= $i + 1 ?></td>
-              <td style="text-align:left"><?= e(date('M j, Y g:i A', strtotime($item['issued_at']))) ?></td>
+              <td style="text-align:left"><?= e(date('M j, Y, g:i A', strtotime($item['issued_at']))) ?></td>
               <td style="text-align:left"><?= e(ref_no((int)$item['id'])) ?></td>
               <td style="text-align:left"><?= e($item['cert_type']) ?></td>
               <td style="text-align:left"><?= e($receiptText) ?></td>
@@ -635,7 +635,7 @@ include __DIR__ . '/includes/layout_top.php';
         Counts use the date each certificate was issued. Shaded rows are weekends. No resident names are shown.
         <?php if ($hasTypeFilter): ?>Blotter entries and pending cases are left out because this report is filtered by certificate or receipt type.<?php endif; ?>
       </p>
-      <span class="rp-printed">Date printed: <?= e(date('F j, Y, g:i A')) ?></span>
+      <span class="rp-printed">Date printed: <?= e(date('M j, Y, g:i A')) ?></span>
     </div>
 
     <!-- SIGNATURES: PRINT ONLY -->
