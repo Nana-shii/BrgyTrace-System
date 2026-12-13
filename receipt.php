@@ -126,7 +126,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$page_title = 'Record receipt'; $page_sub = 'Daily work'; $active = 'issue';
+$page_title = 'Record receipt'; $page_sub = 'Daily work'; $active = 'issue'; $page_class = 'issue-flow issue-flow-card';
 include __DIR__ . '/includes/layout_top.php';
 ?>
 <?= issue_stepper(2, false) ?>

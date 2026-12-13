@@ -186,7 +186,7 @@ $typeOptions = [];
 foreach ($enabledTypes as $type => $row) {
     $typeOptions[$type] = ['regular' => (float)$row['regular'], 'pending' => (float)$row['pending'], 'conduct' => (bool)$row['conduct']];
 }
-$page_title = 'Issue certificate'; $page_sub = 'Daily work'; $active = 'issue';
+$page_title = 'Issue certificate'; $page_sub = 'Daily work'; $active = 'issue'; $page_class = 'issue-flow issue-flow-card';
 include __DIR__ . '/includes/layout_top.php';
 ?>
 <?= issue_stepper(1, false) ?>

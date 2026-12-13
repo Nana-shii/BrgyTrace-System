@@ -246,6 +246,7 @@ if ($issued) {
 
 $page_title = $issued ? 'Issued certificate' : 'Template and edit';
 $page_sub = 'Daily work';
+$page_class = 'issue-flow issue-flow-wide';
 $active = 'issue';
 include __DIR__ . '/includes/layout_top.php';
 ?>

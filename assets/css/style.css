@@ -3465,3 +3465,25 @@ input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin
 .step-title { font-size: 14px; font-weight: 700; color: #4B5563; }
 .certificate-progress li.is-current .step-title, .certificate-progress li.is-done .step-title { color: var(--teal); }
 .step-hint { font-size: 12.5px; color: #6b7280; }
+
+/* Issue certificate (request, receipt, template): the page header, the stepper
+   and the message boxes above the card share the card's column. Layout only. */
+.issue-flow { --flow-w: 780px; }
+.issue-flow.issue-flow-wide { --flow-w: 100%; }
+.issue-flow > .page-head { position: relative; display: block; }
+.issue-flow > .page-head > div:first-child { max-width: var(--flow-w); margin-inline: auto; }
+.issue-flow > .page-head > div:last-child { position: absolute; top: 50%; right: 0; transform: translateY(-50%); }
+.issue-flow > .certificate-progress,
+.issue-flow > .certificate-request-summary,
+.issue-flow > .alert { width: 100%; max-width: var(--flow-w); margin-inline: auto; }
+.issue-flow > .alert { margin-bottom: 12px; }
+/* Circle 01 sits above the card's left edge, circle 03 above its right edge */
+.issue-flow .certificate-progress li:first-child { align-items: flex-start; text-align: left; }
+.issue-flow .certificate-progress li:last-child { align-items: flex-end; text-align: right; }
+.issue-flow .certificate-progress li:first-child::before,
+.issue-flow .certificate-progress li:first-child::after { left: 36px; right: calc(-50% + 20px); }
+.issue-flow .certificate-progress li:nth-child(2)::before,
+.issue-flow .certificate-progress li:nth-child(2)::after { left: calc(50% + 20px); right: calc(-100% + 36px); }
+@media (max-width: 991px) {
+  .issue-flow > .page-head > div:last-child { position: static; transform: none; }
+}
