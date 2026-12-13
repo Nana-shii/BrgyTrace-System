@@ -186,7 +186,7 @@ $typeOptions = [];
 foreach ($enabledTypes as $type => $row) {
     $typeOptions[$type] = ['regular' => (float)$row['regular'], 'pending' => (float)$row['pending'], 'conduct' => (bool)$row['conduct']];
 }
-$page_title = 'Issue certificate'; $page_sub = 'Daily work'; $active = 'issue';
+$page_title = 'Issue certificate'; $page_sub = 'Daily work'; $active = 'issue'; $page_class = 'issue-flow';
 include __DIR__ . '/includes/layout_top.php';
 ?>
 <?= issue_stepper(1, false) ?>
@@ -202,8 +202,38 @@ include __DIR__ . '/includes/layout_top.php';
     <div class="resident-search-results" id="resident-search-results" role="listbox" aria-label="Resident search results" hidden></div>
     <div class="form-text">Not in the list? <a id="add-resident-link" href="resident_add.php?return_to_issue=1">Add the resident first.</a></div>
   </div>
+  <div class="issue-check-row mb-3">
+    <div class="certificate-blotter-check" id="certificate-blotter-check" hidden aria-live="polite"></div>
+    <div class="card-box p-3" id="fee-box" hidden>
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+          <h2 class="h5 m-0">Fee</h2>
+          <div class="small text-muted"><?= e(fee_ordinance_label($pdo)) ?></div>
+        </div>
+        <div class="fs-4 fw-bold" id="fee-amount">—</div>
+      </div>
+      <div class="small mt-1" id="fee-note"></div>
+      <div class="form-check mt-2">
+        <input class="form-check-input" type="checkbox" name="waive" value="1" id="waive" <?= !empty($_POST['waive']) ? 'checked' : '' ?>>
+        <label class="form-check-label" for="waive">Waive the fee (a reason is required and written to the audit log)</label>
+      </div>
+      <div class="row g-2 mt-1" id="waiver-fields" hidden>
+        <div class="col-md-6">
+          <select class="form-select" name="waiver_reason" id="waiver-reason">
+            <option value="">Reason…</option>
+            <?php foreach (FEE_WAIVER_REASONS as $reason): ?>
+              <option value="<?= e($reason) ?>" <?= ($_POST['waiver_reason'] ?? '') === $reason ? 'selected' : '' ?>><?= e($reason) ?></option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <div class="col-md-6">
+          <input class="form-control" name="waiver_note" maxlength="150" placeholder="Note (e.g., oath of undertaking no.)" value="<?= e($_POST['waiver_note'] ?? '') ?>">
+        </div>
+      </div>
+    </div>
+  </div>
   <div class="row g-3 mb-3">
-    <div class="col-md-5">
+    <div class="col-md-6">
       <label class="form-label" for="cert-type">Certificate type</label>
       <select class="form-select" id="cert-type" name="cert_type" required>
         <option value="">Choose…</option>
@@ -212,37 +242,9 @@ include __DIR__ . '/includes/layout_top.php';
         <?php endforeach; ?>
       </select>
     </div>
-    <div class="col-md-7">
+    <div class="col-md-6">
       <label class="form-label" for="certificate-purpose">Purpose</label>
       <input class="form-control" id="certificate-purpose" name="purpose" maxlength="120" value="<?= e($purpose) ?>" placeholder="Employment" required>
-    </div>
-  </div>
-  <div class="certificate-blotter-check" id="certificate-blotter-check" hidden aria-live="polite"></div>
-  <div class="card-box mt-3 mb-3 p-3" id="fee-box" hidden>
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <div>
-        <h2 class="h5 m-0">Fee</h2>
-        <div class="small text-muted"><?= e(fee_ordinance_label($pdo)) ?></div>
-      </div>
-      <div class="fs-4 fw-bold" id="fee-amount">—</div>
-    </div>
-    <div class="small mt-1" id="fee-note"></div>
-    <div class="form-check mt-2">
-      <input class="form-check-input" type="checkbox" name="waive" value="1" id="waive" <?= !empty($_POST['waive']) ? 'checked' : '' ?>>
-      <label class="form-check-label" for="waive">Waive the fee (a reason is required and written to the audit log)</label>
-    </div>
-    <div class="row g-2 mt-1" id="waiver-fields" hidden>
-      <div class="col-md-6">
-        <select class="form-select" name="waiver_reason" id="waiver-reason">
-          <option value="">Reason…</option>
-          <?php foreach (FEE_WAIVER_REASONS as $reason): ?>
-            <option value="<?= e($reason) ?>" <?= ($_POST['waiver_reason'] ?? '') === $reason ? 'selected' : '' ?>><?= e($reason) ?></option>
-          <?php endforeach; ?>
-        </select>
-      </div>
-      <div class="col-md-6">
-        <input class="form-control" name="waiver_note" maxlength="150" placeholder="Note (e.g., oath of undertaking no.)" value="<?= e($_POST['waiver_note'] ?? '') ?>">
-      </div>
     </div>
   </div>
   <div class="certificate-request-actions">

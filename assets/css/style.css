@@ -3465,3 +3465,14 @@ input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin
 .step-title { font-size: 14px; font-weight: 700; color: #4B5563; }
 .certificate-progress li.is-current .step-title, .certificate-progress li.is-done .step-title { color: var(--teal); }
 .step-hint { font-size: 12.5px; color: #6b7280; }
+
+/* ---------- Issue certificate: one centered column (request, receipt, template) ---------- */
+.content.issue-flow > *:not(.flash-toast) { width: 100%; max-width: 880px; margin-left: auto; margin-right: auto; }
+.content.issue-flow .certificate-request-card,
+.content.issue-flow .receipt-entry-card { max-width: 880px; margin: 16px auto 24px; }
+/* Blotter check and fee side by side; a lone box, or an amber blotter warning, takes the full width */
+.issue-check-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; align-items: start; }
+.issue-check-row > [hidden] { display: none; }
+.issue-check-row .certificate-blotter-check { margin: 0; }
+.issue-check-row .certificate-blotter-check.is-pending { grid-column: 1 / -1; }
+.issue-check-row:has(.certificate-blotter-check.is-pending:not([hidden])) > #fee-box { grid-column: 1 / -1; }
