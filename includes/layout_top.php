@@ -72,7 +72,7 @@ $flash = flash();
     </div>
   </aside>
 
-  <main class="content<?= $active === 'help' ? ' help-page' : '' ?><?= $active === 'account' ? ' account-page' : '' ?><?= !empty($page_class) ? ' ' . e($page_class) : '' ?>">
+  <main class="content<?= $active === 'help' ? ' help-page' : '' ?><?= $active === 'account' ? ' account-page' : '' ?>">
     <header class="page-head<?= $isAdminDashboard ? ' admin-dashboard-head' : '' ?>">
       <div>
         <?php if ($active === 'help'): ?>
