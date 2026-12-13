@@ -3462,3 +3462,24 @@ input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin
 @media (max-width: 991px) {
   .issue-flow > .page-head > div:last-child { position: static; transform: none; }
 }
+
+/* Login page: subtle motion. Plays once; nothing blocks typing or clicking. */
+@keyframes bt-login-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes bt-login-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes bt-login-drift {
+  0%, 100% { transform: translate(-60%, -60%); }
+  50%      { transform: translate(-57%, -62%); }
+}
+.login-left > img { animation: bt-login-fade .25s ease-out both; }
+.login-card { animation: bt-login-rise .3s ease-out .25s both; }
+.login-card .form-control { transition: border-color .15s ease, box-shadow .15s ease; }
+.login-card .btn-amber { transition: background-color .15s ease, border-color .15s ease, transform .15s ease, box-shadow .15s ease; }
+.login-card .btn-amber:hover { filter: brightness(.94); transform: translateY(-2px); box-shadow: 0 6px 14px rgba(180, 120, 0, .25); }
+.login-card .btn-amber:active { transform: translateY(0); box-shadow: none; }
+.login-card .alert { animation: bt-login-fade .2s ease-out both; }
+.login-left::before { animation: bt-login-drift 24s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .login-left > img, .login-card, .login-card .alert, .login-left::before { animation: none !important; }
+  .login-card .form-control, .login-card .btn-amber { transition: none !important; }
+  .login-card .btn-amber:hover, .login-card .btn-amber:active { transform: none !important; }
+}
