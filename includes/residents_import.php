@@ -294,7 +294,7 @@ function residents_import_temp_path(string $token): string {
     return rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'brgytrace-import-' . preg_replace('/[^a-f0-9]/', '', $token) . '.csv';
 }
 
-/** CSV in the same columns as the BIMS export, for residents first registered in BrgyTrace. */
+/** CSV in the resident template columns, for residents first registered in BrgyTrace (export for BIMS). */
 function residents_export_csv(array $rows): string {
     $handle = fopen('php://temp', 'r+');
     fputcsv($handle, residents_import_columns(), ',', '"', '');

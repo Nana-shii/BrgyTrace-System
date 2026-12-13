@@ -154,7 +154,7 @@ if ($isAdmin) {
     $todayIdx = (int)date('N') - 1;
     $days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 
-    // Receipts the treasurer flagged, and reminders for the BIMS resident list exchange
+    // Receipts the treasurer flagged, and reminders for the resident template and the export for BIMS
     $flagged = $pdo->query('SELECT p.*, r.first_name, r.last_name, c.id AS cert_id, c.cert_type, c.control_no AS cert_control_no
                             FROM payments p JOIN residents r ON r.id = p.resident_id LEFT JOIN certificates c ON c.payment_id = p.id
                             WHERE p.treasurer_status = "Flagged" ORDER BY p.confirmed_at DESC LIMIT 10')->fetchAll();
@@ -357,18 +357,18 @@ include __DIR__ . '/includes/layout_top.php';
   <?php endif; ?>
   <?php if ($importDue || $toExport): ?>
   <div class="desk-panel" role="status">
-    <div class="desk-panel-head"><h2><?= notice_icon('info') ?>BIMS resident list</h2>
+    <div class="desk-panel-head"><h2><?= notice_icon('info') ?>Resident list and BIMS</h2>
       <div class="desk-actions">
-      <?php if ($importDue): ?><a class="btn btn-sm btn-outline-teal" href="residents_export.php">Import</a><?php endif; ?>
+      <?php if ($importDue): ?><a class="btn btn-sm btn-outline-teal" href="residents_export.php">Upload template</a><?php endif; ?>
       <?php if ($toExport): ?><a class="btn btn-sm btn-teal" href="residents_export.php">Export for BIMS</a><?php endif; ?>
     </div>
     </div>
     <dl class="desk-kv">
-      <div><dt>Last import</dt><dd><?= $lastImport !== '' ? e(date('M j, Y', strtotime($lastImport))) : 'Never' ?></dd></div>
-      <div><dt>Last export</dt><dd><?= $lastExport !== '' ? e(date('M j, Y', strtotime($lastExport))) : 'Never' ?></dd></div>
-      <div><dt>Not yet exported</dt><dd><?= $toExport ?> resident<?= $toExport === 1 ? '' : 's' ?></dd></div>
+      <div><dt>Last template upload</dt><dd><?= $lastImport !== '' ? e(date('M j, Y', strtotime($lastImport))) : 'Never' ?></dd></div>
+      <div><dt>Last export for BIMS</dt><dd><?= $lastExport !== '' ? e(date('M j, Y', strtotime($lastExport))) : 'Never' ?></dd></div>
+      <div><dt>Not yet exported to BIMS</dt><dd><?= $toExport ?> resident<?= $toExport === 1 ? '' : 's' ?></dd></div>
     </dl>
-    <?php if ($importDue): ?><p class="desk-panel-text">A re-import of the BIMS export is due (every <?= $syncDays ?> days).</p><?php endif; ?>
+    <?php if ($importDue): ?><p class="desk-panel-text"><?= $syncDays ?> days since the last template upload. Upload the updated resident template (new and changed residents from RBI Form B).</p><?php endif; ?>
   </div>
   <?php endif; ?>
 </section>

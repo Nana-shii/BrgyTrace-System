@@ -443,12 +443,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $mode = $postString('resident_source') === 'bims' ? 'bims' : 'own';
         $days = filter_var($postString('dilg_sync_days'), FILTER_VALIDATE_INT);
         if ($mode === 'bims' && ($days === false || $days < 30 || $days > 730)) {
-            $error = 'Enter how often to import the BIMS export again: 30 to 730 days.';
+            $error = 'Enter how often to upload the resident template again: 30 to 730 days.';
         } else {
             $settingsToSave = ['resident_source' => $mode];
             if ($mode === 'bims') { $settingsToSave['dilg_sync_days'] = (string)$days; }
             $auditAction = 'Resident list source changed';
-            $auditDetail = $mode === 'bims' ? 'BIMS · import again every ' . $days . ' days' : 'Own list (Excel / RBI), no BIMS';
+            $auditDetail = $mode === 'bims' ? 'BIMS · upload the resident template again every ' . $days . ' days' : 'Own list (Excel / RBI), no BIMS';
         }
     } elseif ($section === 'templates') {
         $templateAction = $postString('template_action');
@@ -961,7 +961,7 @@ $lastBackup = local_backup_last_time($pdo);
   <section class="card-box settings-card" id="resident-import">
     <div class="settings-head"><span class="settings-num">4</span><div><h2>Resident list<?= help_link('set-residents', 'Resident list') ?></h2><p>Residents now in BrgyTrace: <strong><?= number_format($residentCount) ?></strong></p></div></div>
     <?php $rsMode = resident_source_mode($pdo); ?>
-    <form method="post" class="resident-source-form" data-confirm-title="Change where the resident list comes from?" data-confirm="With BIMS, the secretary is reminded to import the BIMS export and to export new residents. With its own list, there are no BIMS reminders: residents are imported from Excel and added in BrgyTrace." data-confirm-ok="Save">
+    <form method="post" class="resident-source-form" data-confirm-title="Change where the resident list comes from?" data-confirm="With BIMS, the secretary is reminded to upload the resident template again and to export new residents for BIMS. With its own list, there are no BIMS reminders: residents are imported from Excel and added in BrgyTrace." data-confirm-ok="Save">
       <?= csrf_field() ?>
       <input type="hidden" name="section" value="resident_source">
       <fieldset class="ordinance-box">
@@ -972,8 +972,8 @@ $lastBackup = local_backup_last_time($pdo);
         </div>
         <div class="form-check">
           <input class="form-check-input" type="radio" name="resident_source" id="rs-bims" value="bims" <?= $rsMode === 'bims' ? 'checked' : '' ?>>
-          <label class="form-check-label" for="rs-bims"><strong>BIMS</strong> &middot; import the BIMS export again every
-            <input class="form-control form-control-sm d-inline-block mx-1" style="width:80px" type="number" min="30" max="730" step="1" name="dilg_sync_days" value="<?= bims_sync_days($pdo) ?>" aria-label="Days between BIMS imports"> days, and export new residents to BIMS.</label>
+          <label class="form-check-label" for="rs-bims"><strong>BIMS</strong> &middot; upload the resident template again every
+            <input class="form-control form-control-sm d-inline-block mx-1" style="width:80px" type="number" min="30" max="730" step="1" name="dilg_sync_days" value="<?= bims_sync_days($pdo) ?>" aria-label="Days between template uploads"> days, and export new residents to BIMS.</label>
         </div>
         <p class="form-text mb-0">With <em>Own list</em>, the secretary sees no BIMS reminders, and residents imported from a file are labelled &ldquo;Excel import&rdquo;.</p>
       </fieldset>

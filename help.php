@@ -93,9 +93,9 @@ include __DIR__ . '/includes/layout_top.php';
       </article>
       <article class="card-box help-step-card" id="set-residents">
         <h3>Residents list</h3>
-        <p><b>Where does the resident list come from?</b> Choose <em>Own list</em> if the barangay keeps its residents in Excel or an RBI and has no BIMS: there are no BIMS reminders, and residents imported from a file are labelled &ldquo;Excel import&rdquo;. Choose <em>BIMS</em> if the barangay uses the Barangay Inhabitants Monitoring System: the secretary is reminded to import its export again (every 180 days unless you change it) and to export the residents first registered in BrgyTrace.</p>
+        <p><b>Where does the resident list come from?</b> Choose <em>Own list</em> if the barangay keeps its residents in Excel or an RBI and has no BIMS: there are no BIMS reminders, and residents imported from a file are labelled &ldquo;Excel import&rdquo;. Choose <em>BIMS</em> if the barangay uses the Barangay Inhabitants Monitoring System: the secretary is reminded to upload the resident template again (every 180 days unless you change it) and to export the residents first registered in BrgyTrace for BIMS.</p>
         <ol>
-          <li>Press <b>Download a blank template</b>, or use the barangay&rsquo;s own Excel list or the Excel export of its BIMS list.</li>
+          <li>Press <b>Download a blank template</b>, or use the barangay&rsquo;s own Excel list.</li>
           <li>Columns: <?= e(implode(', ', residents_import_columns())) ?>. Required: last_name, first_name, birthdate, sex, civil_status and purok. Birthdate as mm/dd/yyyy, for example 01/31/1990 (older files in yyyy-mm-dd still work).</li>
           <li>In Excel: File &rarr; Save As &rarr; <b>CSV UTF-8 (Comma delimited)</b>. The secretary opens <b>Residents &rarr; Resident list file</b>, chooses the file and presses <b>Upload and preview</b> (up to 5 MB).</li>
           <li>Every row is shown first, and nothing is saved yet: <b>Error</b> (missing field, bad date, bad sex or civil status; skipped), <b>Same person</b> (same last name, first name and birthdate: empty fields are filled, and the secretary chooses for fields that differ), <b>Possible match</b> (same birthdate and a similar name: the secretary chooses Merge or Keep both) and <b>New</b>.</li>
@@ -286,10 +286,10 @@ include __DIR__ . '/includes/layout_top.php';
       <article class="card-box help-step-card" id="residents">
         <h3>Residents and the resident list file</h3>
         <?php if (resident_uses_bims($pdo)): ?>
-        <p class="small">BIMS is the Barangay Inhabitants Monitoring System the barangay uses for its resident list. BrgyTrace reminds you to import its export again every <?= bims_sync_days($pdo) ?> days.</p>
+        <p class="small">BIMS is the Barangay Inhabitants Monitoring System the barangay uses for its resident list. BIMS has no export of its resident list, so BrgyTrace uses its own resident template. BrgyTrace reminds you to upload the updated template (new and changed residents from RBI Form B) every <?= bims_sync_days($pdo) ?> days.</p>
         <ol>
           <li>Search before adding a resident, to avoid duplicates.</li>
-          <li>On Residents, press <b>BIMS resident list</b>. That page lets you import a newer BIMS list, review the differences it finds, and export the residents first registered in BrgyTrace for encoding in BIMS.</li>
+          <li>On Residents, press <b>BIMS resident list</b>. That page lets you upload the updated resident template, review the differences it finds, and export the residents first registered in BrgyTrace for encoding in BIMS.</li>
         </ol>
         <?php else: ?>
         <p class="small">The barangay keeps its own resident list in BrgyTrace (no BIMS).</p>

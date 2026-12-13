@@ -1,5 +1,5 @@
 <?php
-// The resident list file. With BIMS (Section 5.7.1): re-import its export with match-and-merge rules,
+// The resident list file. With BIMS (Section 5.7.1): upload the resident template with match-and-merge rules,
 // review differences and possible matches, and export residents first registered in BrgyTrace.
 // Without BIMS (Settings, Resident list): import an updated Excel list with the same rules, review, and download the list.
 require_once __DIR__ . '/includes/auth.php';
@@ -59,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Step 1: upload and preview. Nothing is saved until the secretary presses Confirm.
         $upload = $_FILES['residents_csv'] ?? null;
         if (!is_array($upload) || (int)$upload['error'] !== UPLOAD_ERR_OK || !is_uploaded_file((string)$upload['tmp_name'])) {
-            $error = $bims ? 'Choose the CSV saved from the BIMS Excel export.' : 'Choose the resident list saved from Excel as CSV.';
+            $error = $bims ? 'Choose the resident template saved as CSV UTF-8.' : 'Choose the resident list saved from Excel as CSV.';
         } elseif ((int)$upload['size'] > RESIDENT_IMPORT_MAX_BYTES || !preg_match('/\.(?:csv|txt)\z/i', (string)$upload['name'])) {
             $error = 'Upload a .csv file of at most 5 MB.';
         } else {
@@ -91,7 +91,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect('residents_export.php?preview=1');
         }
         residents_import_discard();
-        $summary = ($bims ? 'BIMS import: ' : 'Resident list import: ') . $done['added'] . ' new, ' . $done['filled'] . ' same person updated, '
+        $summary = ($bims ? 'Resident template upload: ' : 'Resident list import: ') . $done['added'] . ' new, ' . $done['filled'] . ' same person updated, '
             . $done['unchanged'] . ' same person unchanged, ' . $done['merged'] . ' merged, ' . $done['kept_both'] . ' kept as separate residents, '
             . $done['skipped'] . ' rows with errors skipped.';
         audit($pdo, $bims ? 'Residents re-imported' : 'Residents imported', $summary . ' File: ' . $pending['name']);
@@ -185,8 +185,8 @@ include __DIR__ . '/includes/layout_top.php';
 <?php else: ?>
 <div class="row g-3">
   <div class="col-lg-6"><div class="card-box h-100">
-    <h2>1. Re-import the BIMS export</h2>
-    <p class="small text-secondary">Export the resident list from BIMS (Barangay Inhabitants Monitoring System) to Excel, about every 6 months, save it as CSV UTF-8, and import it here. Last import: <strong><?= $lastImport !== '' ? e(date('M j, Y, g:i A', strtotime($lastImport))) : 'never' ?></strong>.</p>
+    <h2>1. Upload the resident template</h2>
+    <p class="small text-secondary">BIMS has no export of its resident list. About every 6 months, fill in the resident template with new and changed residents from RBI Form B, save it as CSV UTF-8, and upload it here. Last template upload: <strong><?= $lastImport !== '' ? e(date('M j, Y, g:i A', strtotime($lastImport))) : 'never' ?></strong>.</p>
     <?php if ($error): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
     <form method="post" enctype="multipart/form-data">
       <?= csrf_field() ?><input type="hidden" name="action" value="import">
@@ -202,8 +202,8 @@ include __DIR__ . '/includes/layout_top.php';
   </div></div>
   <div class="col-lg-6"><div class="card-box h-100">
     <h2>2. Export new residents to BIMS</h2>
-    <p class="small text-secondary">Residents first registered in BrgyTrace are exported in the same columns as the BIMS export so you can encode them in BIMS. Last export: <strong><?= $lastExport !== '' ? e(date('M j, Y, g:i A', strtotime($lastExport))) : 'never' ?></strong>.</p>
-    <p class="small"><strong><?= $toExport ?></strong> resident<?= $toExport === 1 ? '' : 's' ?> not yet exported.</p>
+    <p class="small text-secondary">Residents first registered in BrgyTrace are exported in the resident template columns so you can encode them in BIMS. Last export for BIMS: <strong><?= $lastExport !== '' ? e(date('M j, Y, g:i A', strtotime($lastExport))) : 'never' ?></strong>.</p>
+    <p class="small"><strong><?= $toExport ?></strong> resident<?= $toExport === 1 ? '' : 's' ?> not yet exported to BIMS.</p>
     <a class="btn btn-teal" href="residents_export.php?download=1">Download CSV</a>
     <a class="btn btn-outline-teal" href="residents_export.php?download=1&amp;all=1">Download all BrgyTrace-registered residents</a>
   </div></div>
@@ -218,8 +218,8 @@ include __DIR__ . '/includes/layout_top.php';
     <form method="post" class="border rounded p-2 mb-2">
       <?= csrf_field() ?><input type="hidden" name="action" value="resolve"><input type="hidden" name="item" value="<?= $i ?>">
       <?php if ($item['kind'] === 'differs'): ?>
-        <strong><?= e($item['name']) ?></strong> — <?= $bims ? 'the BIMS export' : 'the imported file' ?> has different values. Choose which to keep:
-        <table class="table table-sm small mt-1 mb-1"><thead><tr><th>Field</th><th>BrgyTrace</th><th><?= $bims ? 'BIMS' : 'File' ?></th></tr></thead><tbody>
+        <strong><?= e($item['name']) ?></strong> — <?= $bims ? 'the uploaded template' : 'the imported file' ?> has different values. Choose which to keep:
+        <table class="table table-sm small mt-1 mb-1"><thead><tr><th>Field</th><th>BrgyTrace</th><th><?= $bims ? 'Template' : 'File' ?></th></tr></thead><tbody>
         <?php foreach ($item['fields'] as $f => $pair): ?>
           <tr><td><?= e($f) ?></td>
             <td><label><input type="radio" name="use[<?= e($f) ?>]" value="brgytrace" checked> <?= e($pair['brgytrace']) ?></label></td>
@@ -228,9 +228,9 @@ include __DIR__ . '/includes/layout_top.php';
         </tbody></table>
         <button class="btn btn-sm btn-teal">Save choice</button>
       <?php else: $row = $item['row']; ?>
-        <strong>Possible match:</strong> <?= $bims ? 'BIMS' : 'File' ?> row “<?= e(trim($row['first_name'] . ' ' . $row['middle_name'] . ' ' . $row['last_name'])) ?>, born <?= e($row['birthdate']) ?>, <?= e($row['purok']) ?>”
+        <strong>Possible match:</strong> <?= $bims ? 'Template' : 'File' ?> row “<?= e(trim($row['first_name'] . ' ' . $row['middle_name'] . ' ' . $row['last_name'])) ?>, born <?= e($row['birthdate']) ?>, <?= e($row['purok']) ?>”
         looks like BrgyTrace resident <a href="resident_view.php?id=<?= (int)$item['resident_id'] ?>"><?= e($item['name']) ?></a>.
-        <div class="mt-1"><button class="btn btn-sm btn-teal" name="choice" value="merge">Same person — merge (use <?= $bims ? 'BIMS' : 'the file&rsquo;s' ?> spelling)</button>
+        <div class="mt-1"><button class="btn btn-sm btn-teal" name="choice" value="merge">Same person — merge (use <?= $bims ? 'the template&rsquo;s' : 'the file&rsquo;s' ?> spelling)</button>
         <button class="btn btn-sm btn-outline-teal" name="choice" value="keep_both">Different people — keep both</button></div>
       <?php endif; ?>
     </form>

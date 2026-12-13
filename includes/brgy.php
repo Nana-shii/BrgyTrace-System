@@ -102,7 +102,7 @@ function resident_uses_bims(PDO $pdo): bool {
     return resident_source_mode($pdo) === 'bims';
 }
 
-/** How often the BIMS export is imported again, in days. */
+/** How often the resident template is uploaded again, in days. */
 function bims_sync_days(PDO $pdo): int {
     return max(1, min(730, (int)app_setting($pdo, 'dilg_sync_days', '180')));
 }

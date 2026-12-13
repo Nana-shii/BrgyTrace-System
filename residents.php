@@ -21,7 +21,7 @@ include __DIR__ . '/includes/layout_top.php';
   <?= notice_icon('warning') ?>
   <div class="notice-body">
     <p class="notice-title"><?= $reviewCount ?> resident<?= $reviewCount === 1 ? '' : 's' ?> from the last import to review</p>
-    <p class="notice-text">They may already be in the list, or <?= $usesBims ? 'BIMS' : 'the file' ?> has different details. Decide each one so the list has no doubles.</p>
+    <p class="notice-text">They may already be in the list, or <?= $usesBims ? 'the uploaded template' : 'the file' ?> has different details. Decide each one so the list has no doubles.</p>
   </div>
   <div class="notice-actions"><a class="notice-action" href="residents_export.php#review">Review</a></div>
 </div>
