@@ -87,10 +87,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   </section>
 
   <section class="login-right">
-    <div class="login-panel-mark" aria-hidden="true">
-      <span>BrgyTrace</span>
-      <i></i>
-    </div>
     <div class="login-card">
     <?php if ($forgot): ?>
       <h1>Forgot <span>password?</span></h1>
