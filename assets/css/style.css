@@ -3476,8 +3476,3 @@ input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin
 .issue-check-row .certificate-blotter-check { margin: 0; }
 .issue-check-row .certificate-blotter-check.is-pending { grid-column: 1 / -1; }
 .issue-check-row:has(.certificate-blotter-check.is-pending:not([hidden])) > #fee-box { grid-column: 1 / -1; }
-
-.req { color: #b42318; font-weight: 700; }
-.resident-summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 6px; min-height: 22px; }
-.resident-new-link { margin-left: auto; font-size: 14px; font-weight: 600; white-space: nowrap; }
-.blotter-passed { color: #0f5a54; }

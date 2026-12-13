@@ -37,7 +37,7 @@ if (isset($_GET['check'])) {
 }
 
 $residents = $pdo->query(
-    'SELECT id, first_name, middle_name, last_name, suffix, purok, birthdate, civil_status
+    'SELECT id, first_name, middle_name, last_name, suffix, purok, birthdate
      FROM residents ORDER BY last_name, first_name'
 )->fetchAll();
 
@@ -179,8 +179,6 @@ foreach ($residents as $resident) {
         'name' => $name,
         'purok' => (string)$resident['purok'],
         'birth' => date('M j, Y', strtotime($resident['birthdate'])),
-        'age' => (int)date_diff(date_create($resident['birthdate']), date_create('today'))->y,
-        'civil' => (string)($resident['civil_status'] ?? ''),
         'search' => strtolower($name . ' ' . $resident['last_name'] . ' ' . $resident['purok']),
     ];
 }
@@ -188,7 +186,7 @@ $typeOptions = [];
 foreach ($enabledTypes as $type => $row) {
     $typeOptions[$type] = ['regular' => (float)$row['regular'], 'pending' => (float)$row['pending'], 'conduct' => (bool)$row['conduct']];
 }
-$page_title = 'Issue certificate'; $page_sub = 'Certificates › New'; $active = 'issue'; $page_class = 'issue-flow';
+$page_title = 'Issue certificate'; $page_sub = 'Daily work'; $active = 'issue'; $page_class = 'issue-flow';
 include __DIR__ . '/includes/layout_top.php';
 ?>
 <?= issue_stepper(1, false) ?>
@@ -198,18 +196,15 @@ include __DIR__ . '/includes/layout_top.php';
   <?php if ($err): ?><div class="alert alert-warning py-2 small"><?= e($err) ?></div><?php endif; ?>
   <h2>Request</h2>
   <div class="mb-3">
-    <label class="form-label" for="resident-search">Resident <span class="req" aria-hidden="true">*</span></label>
+    <label class="form-label" for="resident-search">Resident</label>
     <input class="form-control" type="search" id="resident-search" autocomplete="off" placeholder="Search resident by name or purok">
     <input type="hidden" name="resident_id" id="resident-id">
     <div class="resident-search-results" id="resident-search-results" role="listbox" aria-label="Resident search results" hidden></div>
-    <div class="resident-summary">
-      <span id="resident-summary" class="form-text m-0"></span>
-      <a id="add-resident-link" class="resident-new-link" href="resident_add.php?return_to_issue=1">+ New resident</a>
-    </div>
+    <div class="form-text">Not in the list? <a id="add-resident-link" href="resident_add.php?return_to_issue=1">Add the resident first.</a></div>
   </div>
   <div class="issue-check-row mb-3">
     <div class="certificate-blotter-check" id="certificate-blotter-check" hidden aria-live="polite"></div>
-    <div class="card-box p-3" id="fee-box">
+    <div class="card-box p-3" id="fee-box" hidden>
       <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
         <div>
           <h2 class="h5 m-0">Fee</h2>
@@ -218,7 +213,7 @@ include __DIR__ . '/includes/layout_top.php';
         <div class="fs-4 fw-bold" id="fee-amount">—</div>
       </div>
       <div class="small mt-1" id="fee-note"></div>
-      <div class="form-check mt-2" id="waive-row" hidden>
+      <div class="form-check mt-2">
         <input class="form-check-input" type="checkbox" name="waive" value="1" id="waive" <?= !empty($_POST['waive']) ? 'checked' : '' ?>>
         <label class="form-check-label" for="waive">Waive the fee (a reason is required and written to the audit log)</label>
       </div>
@@ -239,7 +234,7 @@ include __DIR__ . '/includes/layout_top.php';
   </div>
   <div class="row g-3 mb-3">
     <div class="col-md-6">
-      <label class="form-label" for="cert-type">Certificate type <span class="req" aria-hidden="true">*</span></label>
+      <label class="form-label" for="cert-type">Certificate type</label>
       <select class="form-select" id="cert-type" name="cert_type" required>
         <option value="">Choose…</option>
         <?php foreach ($typeOptions as $type => $row): ?>
@@ -248,13 +243,13 @@ include __DIR__ . '/includes/layout_top.php';
       </select>
     </div>
     <div class="col-md-6">
-      <label class="form-label" for="certificate-purpose">Purpose <span class="req" aria-hidden="true">*</span></label>
-      <input class="form-control" id="certificate-purpose" name="purpose" maxlength="120" value="<?= e($purpose) ?>" placeholder="e.g. Employment, scholarship" required>
+      <label class="form-label" for="certificate-purpose">Purpose</label>
+      <input class="form-control" id="certificate-purpose" name="purpose" maxlength="120" value="<?= e($purpose) ?>" placeholder="Employment" required>
     </div>
   </div>
   <div class="certificate-request-actions">
     <a class="btn btn-outline-teal" href="dashboard.php">Cancel</a>
-    <button class="btn btn-teal px-4" id="continue-request" type="submit">Continue to receipt &rarr;</button>
+    <button class="btn btn-teal px-4" id="continue-request" type="submit">Continue</button>
   </div>
 </form>
 <script>
@@ -277,7 +272,6 @@ include __DIR__ . '/includes/layout_top.php';
   const feeNote = document.getElementById('fee-note');
   const waive = document.getElementById('waive');
   const waiverFields = document.getElementById('waiver-fields');
-  const residentSummary = document.getElementById('resident-summary');
   let check = null;
 
   const peso = n => '₱' + Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -301,15 +295,9 @@ include __DIR__ . '/includes/layout_top.php';
 
   function updateFee() {
     const row = types[certType.value];
-    // Before a type (and resident) is chosen the box only says what to choose.
-    const ready = row && residentId.value && check;
-    document.getElementById('waive-row').hidden = !ready;
-    waiverFields.hidden = !ready || !waive.checked;
-    if (!ready) {
-      feeAmount.textContent = '';
-      feeNote.textContent = !row ? 'Choose a certificate type' : 'Choose a resident';
-      return;
-    }
+    waiverFields.hidden = !waive.checked;
+    if (!row || !residentId.value || !check) { feeBox.hidden = true; return; }
+    feeBox.hidden = false;
     const pending = hasPendingCase();
     const fee = waive.checked ? 0 : (pending ? row.pending : row.regular);
     // Brief highlight when the amount changes because of a pending case or a waiver.
@@ -326,7 +314,7 @@ include __DIR__ . '/includes/layout_top.php';
     if (pending && row.conduct) notes.push('This certificate speaks of the resident\'s conduct: it will be flagged for the signing official to decide.');
     if (missedSummon()) notes.push('The resident did not appear to a summons: the certificate will be flagged for the signing official to decide.');
     feeNote.textContent = notes.join(' ');
-    continueButton.textContent = (fee > 0 ? 'Continue to receipt' : 'Continue to template') + ' \u2192';
+    continueButton.textContent = fee > 0 ? 'Continue to receipt' : 'Continue to template';
   }
 
   function caseLine(c) {
@@ -344,14 +332,6 @@ include __DIR__ . '/includes/layout_top.php';
     title.append(el('h2', 'h5 m-0', 'Blotter check'),
       el('span', 'pill ' + (pending ? 'pill-red' : (unsure ? 'pill-amber' : (openOnly ? 'pill-grey' : 'pill-green'))),
         pending ? 'Pending case' : (unsure ? 'Possible match — confirm' : (openOnly ? 'Complainant in an open case' : 'No pending case'))));
-    if (!pending && !unsure && !openOnly && !check.linked.length) {
-      // Clear: one short green line.
-      const line = el('div', 'blotter-passed');
-      line.append(el('strong', '', 'Blotter check passed'), document.createTextNode(' \u00b7 No open cases on record'));
-      blotterCheck.replaceChildren(line);
-      updateFee();
-      return;
-    }
     const parts = [title];
     if (pending) {
       parts.push(el('strong', '', 'Pending case found for ' + selected.name + '.'));
@@ -399,7 +379,6 @@ include __DIR__ . '/includes/layout_top.php';
   function selectResident(resident) {
     residentId.value = String(resident.id);
     search.value = resident.name + ' · ' + resident.purok;
-    residentSummary.textContent = [resident.purok, resident.birth + ' (' + resident.age + ')', resident.civil].filter(Boolean).join(' · ');
     search.setCustomValidity('');
     results.replaceChildren();
     results.hidden = true;
@@ -408,7 +387,7 @@ include __DIR__ . '/includes/layout_top.php';
 
   function renderResults(clearSelection) {
     const query = search.value.trim().toLowerCase();
-    if (clearSelection) { residentId.value = ''; check = null; blotterCheck.hidden = true; residentSummary.textContent = ''; updateFee(); }
+    if (clearSelection) { residentId.value = ''; check = null; feeBox.hidden = true; blotterCheck.hidden = true; }
     results.replaceChildren();
     const matches = residents.filter(r => !query || r.search.includes(query)).slice(0, 8);
     if (!matches.length) {
