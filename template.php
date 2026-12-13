@@ -250,9 +250,9 @@ $active = 'issue';
 include __DIR__ . '/includes/layout_top.php';
 ?>
 <ol class="certificate-progress list-unstyled d-flex gap-2 mb-0 small fw-semibold no-print">
-  <li class="is-done">1 Request, blotter check and fee</li>
-  <li class="is-done">2 Receipt</li>
-  <li class="<?= $issued ? 'is-done' : 'is-current' ?>">3 Template, edit and print</li>
+  <li class="is-done"><span class="step-dot" aria-hidden="true">1</span><span class="step-text">Request, blotter check and fee</span></li>
+  <li class="is-done"><span class="step-dot" aria-hidden="true">2</span><span class="step-text">Receipt</span></li>
+  <li class="<?= $issued ? 'is-done' : 'is-current' ?>"><span class="step-dot" aria-hidden="true">3</span><span class="step-text">Template, edit and print</span></li>
 </ol>
 
 <div class="certificate-request-summary no-print <?= $certificate['has_pending_case'] ? 'has-pending-case' : '' ?>">

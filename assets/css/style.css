@@ -3453,3 +3453,36 @@ input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin
   width: 210px; min-width: 0; max-width: none; height: 44px; min-height: 44px;
   padding: 0 14px; white-space: nowrap; font-size: 13px;
 }
+
+/* ---------- Subtle motion (all under 250 ms; never blocks a click) ---------- */
+.certificate-progress li { position: relative; display: flex; align-items: center; gap: 8px; }
+.certificate-progress li.is-done, .certificate-progress li.is-current { border-bottom-color: var(--line); }
+.certificate-progress li::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -4px; height: 4px;
+  background: var(--teal); transform: scaleX(0); transform-origin: left; pointer-events: none;
+}
+.certificate-progress li.is-current::after { transform: scaleX(1); }
+.certificate-progress li.is-done::after { transform: scaleX(1); animation: bt-line-fill .2s ease-out; }
+.step-dot {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--line);
+  background: #fff; color: var(--muted); font-size: 12px; font-weight: 700; line-height: 1;
+}
+.certificate-progress li.is-current .step-dot { border-color: var(--teal); color: var(--teal); }
+.certificate-progress li.is-done .step-dot {
+  border-color: var(--teal); background: var(--teal); color: transparent; position: relative;
+  animation: bt-dot-pop .2s ease-out;
+}
+.certificate-progress li.is-done .step-dot::before {
+  content: "\2713"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 13px;
+}
+.certificate-blotter-check:not([hidden]) { animation: bt-fade-in .2s ease-out; }
+#fee-amount.fee-flash { animation: bt-fee-flash .24s ease-out; border-radius: 6px; }
+@keyframes bt-line-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes bt-dot-pop { from { transform: scale(.8); opacity: .6; } to { transform: scale(1); opacity: 1; } }
+@keyframes bt-fade-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes bt-fee-flash { from { background: #fde9b8; } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

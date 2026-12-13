@@ -190,9 +190,9 @@ $page_title = 'Issue certificate'; $page_sub = 'Daily work'; $active = 'issue';
 include __DIR__ . '/includes/layout_top.php';
 ?>
 <ol class="certificate-progress list-unstyled d-flex gap-2 mb-0 small fw-semibold">
-  <li class="is-current">1 Request, blotter check and fee</li>
-  <li>2 Receipt</li>
-  <li>3 Template, edit and print</li>
+  <li class="is-current"><span class="step-dot" aria-hidden="true">1</span><span class="step-text">Request, blotter check and fee</span></li>
+  <li><span class="step-dot" aria-hidden="true">2</span><span class="step-text">Receipt</span></li>
+  <li><span class="step-dot" aria-hidden="true">3</span><span class="step-text">Template, edit and print</span></li>
 </ol>
 <form method="post" class="card-box certificate-request-card" id="certificate-request-form">
   <?= csrf_field() ?>
@@ -302,6 +302,12 @@ include __DIR__ . '/includes/layout_top.php';
     feeBox.hidden = false;
     const pending = hasPendingCase();
     const fee = waive.checked ? 0 : (pending ? row.pending : row.regular);
+    // Brief highlight when the amount changes because of a pending case or a waiver.
+    const feeState = certType.value + '|' + residentId.value;
+    if (feeAmount.dataset.state === feeState && feeAmount.textContent !== peso(fee)) {
+      feeAmount.classList.remove('fee-flash'); void feeAmount.offsetWidth; feeAmount.classList.add('fee-flash');
+    }
+    feeAmount.dataset.state = feeState;
     feeAmount.textContent = peso(fee);
     const notes = [];
     if (waive.checked) notes.push('Fee waived. No receipt is needed.');
