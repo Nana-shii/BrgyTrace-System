@@ -3483,3 +3483,36 @@ input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin
   .login-card .form-control, .login-card .btn-amber { transition: none !important; }
   .login-card .btn-amber:hover, .login-card .btn-amber:active { transform: none !important; }
 }
+
+/* In-system subtle motion. Under 250 ms; nothing blocks clicking, typing or reading. */
+@keyframes bt-sys-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes bt-toast-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+/* 1. Main content fades in (opacity only, so fixed and sticky items keep their place) */
+main.content { animation: bt-sys-fade .15s ease-out; }
+/* 2. Sidebar: soft hover highlight; the active pill changes smoothly */
+.side-nav a { transition: background-color .18s ease, color .18s ease; }
+.side-nav a:not(.on):hover { background-color: rgba(255, 255, 255, .08); border-radius: 999px 0 0 999px; }
+/* 3. Buttons: same hover lift and press as the login button */
+.btn { transition: color .15s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease, transform .15s ease, filter .15s ease; }
+.btn:not(:disabled):not(.disabled):hover { transform: translateY(-1px); filter: brightness(.97); }
+.btn:not(:disabled):not(.disabled):active { transform: translateY(0); filter: none; }
+/* 4. Dialogs: fade with a slight scale; backdrop fades */
+.modal.fade { transition: opacity .2s linear; }
+.modal.fade .modal-dialog { transform: scale(.95); transition: transform .2s ease-out; }
+.modal.show .modal-dialog { transform: none; }
+.modal-backdrop.fade { transition: opacity .2s linear; }
+/* 5. Toasts: slide in from the right, fade out */
+.flash-toast { animation: bt-toast-in .2s ease-out; }
+.flash-hide { opacity: 0; transform: translateX(24px); transition: opacity .2s, transform .2s; }
+/* 6. Table rows: soft hover highlight */
+.table > tbody > tr > * { transition: box-shadow .1s ease, background-color .1s ease; }
+.table > tbody > tr:hover > * { --bs-table-bg-state: rgba(15, 90, 84, .045); }
+/* 7. Dashboard summary cards fade in once */
+.desk-stat { animation: bt-sys-fade .2s ease-out both; }
+/* 8. Status badges change colour smoothly */
+.pill, .badge { transition: background-color .2s ease, color .2s ease, border-color .2s ease; }
+@media (prefers-reduced-motion: reduce) {
+  .btn:not(:disabled):not(.disabled):hover, .btn:not(:disabled):not(.disabled):active { transform: none !important; filter: none !important; }
+  .tile:hover { transform: none !important; }
+  .modal.fade .modal-dialog { transform: none !important; }
+}
