@@ -660,3 +660,19 @@ function treasurer_status_pill(string $status): string {
     $class = $status === 'Confirmed' ? 'pill-green' : ($status === 'Flagged' ? 'pill-red' : 'pill-amber');
     return '<span class="pill ' . $class . '">' . e($status === 'Pending' ? 'Waiting for treasurer' : $status) . '</span>';
 }
+
+
+/** The Issue certificate stepper. $current = 1, 2 or 3; $allDone marks every step done (certificate issued). */
+function issue_stepper(int $current, bool $allDone = false): string {
+    $steps = [['Request', 'Blotter check and fee'], ['Receipt', 'OR or cash tickets'], ['Print', 'Template, edit and print']];
+    $html = '<ol class="certificate-progress no-print" aria-label="Steps to issue a certificate">';
+    foreach ($steps as $i => [$title, $hint]) {
+        $n = $i + 1;
+        $state = ($allDone || $n < $current) ? 'is-done' : ($n === $current ? 'is-current' : 'is-todo');
+        $html .= '<li class="' . $state . '"' . ($state === 'is-current' ? ' aria-current="step"' : '') . '>'
+            . '<span class="step-dot" aria-hidden="true">' . ($state === 'is-done' ? '&#10003;' : sprintf('%02d', $n)) . '</span>'
+            . '<span class="step-title">' . $title . '</span><span class="step-hint">' . $hint . '</span>'
+            . '<span class="visually-hidden">' . ($state === 'is-done' ? ' (done)' : ($state === 'is-current' ? ' (current step)' : '')) . '</span></li>';
+    }
+    return $html . '</ol>';
+}

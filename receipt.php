@@ -129,11 +129,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $page_title = 'Record receipt'; $page_sub = 'Daily work'; $active = 'issue';
 include __DIR__ . '/includes/layout_top.php';
 ?>
-<ol class="certificate-progress list-unstyled d-flex gap-2 mb-0 small fw-semibold">
-  <li class="is-done"><span class="step-dot" aria-hidden="true">1</span><span class="step-text">Request, blotter check and fee</span></li>
-  <li class="is-current"><span class="step-dot" aria-hidden="true">2</span><span class="step-text">Receipt</span></li>
-  <li><span class="step-dot" aria-hidden="true">3</span><span class="step-text">Template, edit and print</span></li>
-</ol>
+<?= issue_stepper(2, false) ?>
 
 <div class="certificate-request-summary <?= $c['has_pending_case'] ? 'has-pending-case' : '' ?>">
   <span>Request for</span> <strong><?= e(full_name($c)) ?></strong>

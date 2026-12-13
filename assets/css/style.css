@@ -1496,34 +1496,6 @@ a.admin-overview-card.active { border-color: var(--teal); box-shadow: inset 0 0 
 }
 
 /* ---------- Certificate Print ---------- */
-.certificate-progress {
-  display: flex !important;
-  width: 100%;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.certificate-progress li {
-  flex: 1 1 0 !important;
-  width: 0;
-  min-width: 0;
-  padding-bottom: 7px;
-  border-bottom: 4px solid var(--line);
-  color: var(--muted);
-  line-height: 1.35;
-}
-
-.certificate-progress li.is-done,
-.certificate-progress li.is-current {
-  border-color: var(--teal);
-  color: var(--teal);
-}
-
-.certificate-progress li.is-current {
-  font-weight: 700;
-}
 .certificate-request-card {
   width: 100%;
   max-width: 780px;
@@ -2114,10 +2086,6 @@ img.docx-settings-watermark { position: absolute; left: 50%; top: 50%; width: 11
 }
 
 @media (max-width: 575px) {
-  .certificate-progress {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .certificate-template-fields {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -3455,34 +3423,45 @@ input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin
 }
 
 /* ---------- Subtle motion (all under 250 ms; never blocks a click) ---------- */
-.certificate-progress li { position: relative; display: flex; align-items: center; gap: 8px; }
-.certificate-progress li.is-done, .certificate-progress li.is-current { border-bottom-color: var(--line); }
-.certificate-progress li::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: -4px; height: 4px;
-  background: var(--teal); transform: scaleX(0); transform-origin: left; pointer-events: none;
-}
-.certificate-progress li.is-current::after { transform: scaleX(1); }
-.certificate-progress li.is-done::after { transform: scaleX(1); animation: bt-line-fill .2s ease-out; }
-.step-dot {
-  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
-  width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--line);
-  background: #fff; color: var(--muted); font-size: 12px; font-weight: 700; line-height: 1;
-}
-.certificate-progress li.is-current .step-dot { border-color: var(--teal); color: var(--teal); }
-.certificate-progress li.is-done .step-dot {
-  border-color: var(--teal); background: var(--teal); color: transparent; position: relative;
-  animation: bt-dot-pop .2s ease-out;
-}
-.certificate-progress li.is-done .step-dot::before {
-  content: "\2713"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-  color: #fff; font-size: 13px;
-}
 .certificate-blotter-check:not([hidden]) { animation: bt-fade-in .2s ease-out; }
 #fee-amount.fee-flash { animation: bt-fee-flash .24s ease-out; border-radius: 6px; }
 @keyframes bt-line-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+/* bt-dot-pop: completed circle */
 @keyframes bt-dot-pop { from { transform: scale(.8); opacity: .6; } to { transform: scale(1); opacity: 1; } }
 @keyframes bt-fade-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes bt-fee-flash { from { background: #fde9b8; } to { background: transparent; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* ---------- Issue certificate stepper: circles on a line ---------- */
+.certificate-progress { display: flex; width: 100%; margin: 0 0 4px; padding: 6px 0 0; list-style: none; }
+.certificate-progress li {
+  position: relative; flex: 1 1 0; min-width: 0;
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px;
+}
+/* The line from this circle to the next one: grey, filled teal once this step is done */
+.certificate-progress li:not(:last-child)::before,
+.certificate-progress li:not(:last-child)::after {
+  content: ""; position: absolute; top: 15px; left: calc(50% + 20px); right: calc(-50% + 20px);
+  height: 2px; border-radius: 2px; pointer-events: none;
+}
+.certificate-progress li:not(:last-child)::before { background: #dfe5e3; }
+.certificate-progress li:not(:last-child)::after { background: var(--teal); transform: scaleX(0); transform-origin: left; }
+.certificate-progress li.is-done:not(:last-child)::after { transform: scaleX(1); animation: bt-line-fill .2s ease-out; }
+.step-dot {
+  position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; margin-bottom: 4px; border-radius: 50%;
+  border: 2px solid #d5dcda; background: #fff; color: #8a9799;
+  font-size: 12px; font-weight: 700; line-height: 1;
+}
+.certificate-progress li.is-current .step-dot {
+  border-color: var(--teal); color: var(--teal); box-shadow: 0 0 0 4px #dcebe8;
+}
+.certificate-progress li.is-done .step-dot {
+  border-color: var(--teal); background: var(--teal); color: #fff; font-size: 15px;
+  animation: bt-dot-pop .2s ease-out;
+}
+.step-title { font-size: 14px; font-weight: 700; color: #4B5563; }
+.certificate-progress li.is-current .step-title, .certificate-progress li.is-done .step-title { color: var(--teal); }
+.step-hint { font-size: 12.5px; color: #6b7280; }

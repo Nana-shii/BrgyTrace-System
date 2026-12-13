@@ -189,11 +189,7 @@ foreach ($enabledTypes as $type => $row) {
 $page_title = 'Issue certificate'; $page_sub = 'Daily work'; $active = 'issue';
 include __DIR__ . '/includes/layout_top.php';
 ?>
-<ol class="certificate-progress list-unstyled d-flex gap-2 mb-0 small fw-semibold">
-  <li class="is-current"><span class="step-dot" aria-hidden="true">1</span><span class="step-text">Request, blotter check and fee</span></li>
-  <li><span class="step-dot" aria-hidden="true">2</span><span class="step-text">Receipt</span></li>
-  <li><span class="step-dot" aria-hidden="true">3</span><span class="step-text">Template, edit and print</span></li>
-</ol>
+<?= issue_stepper(1, false) ?>
 <form method="post" class="card-box certificate-request-card" id="certificate-request-form">
   <?= csrf_field() ?>
   <input type="hidden" name="draft_id" value="<?= (int)($_GET['draft_id'] ?? $_POST['draft_id'] ?? 0) ?>">

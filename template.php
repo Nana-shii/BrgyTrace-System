@@ -249,11 +249,7 @@ $page_sub = 'Daily work';
 $active = 'issue';
 include __DIR__ . '/includes/layout_top.php';
 ?>
-<ol class="certificate-progress list-unstyled d-flex gap-2 mb-0 small fw-semibold no-print">
-  <li class="is-done"><span class="step-dot" aria-hidden="true">1</span><span class="step-text">Request, blotter check and fee</span></li>
-  <li class="is-done"><span class="step-dot" aria-hidden="true">2</span><span class="step-text">Receipt</span></li>
-  <li class="<?= $issued ? 'is-done' : 'is-current' ?>"><span class="step-dot" aria-hidden="true">3</span><span class="step-text">Template, edit and print</span></li>
-</ol>
+<?= issue_stepper(3, $issued) ?>
 
 <div class="certificate-request-summary no-print <?= $certificate['has_pending_case'] ? 'has-pending-case' : '' ?>">
   <strong><?= e($certificate['control_no'] ?: ref_no($id)) ?></strong>
