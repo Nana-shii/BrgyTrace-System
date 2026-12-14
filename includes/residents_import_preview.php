@@ -13,7 +13,7 @@ $fmtDate = static function (string $d): string {
 ?>
 <div class="card-box mb-3" id="import-preview">
   <h2>Check the file before saving<?= help_link('set-residents', 'Resident list') ?></h2>
-  <p class="small text-secondary mb-2">File: <strong><?= e($fileName) ?></strong>. Nothing is saved yet. Check the rows, choose for each possible match, then press <b>Confirm and save</b>.</p>
+  <p class="small text-secondary mb-2">File: <strong><?= e($fileName) ?></strong> · <strong><?= count($preview['rows']) ?></strong> <?= count($preview['rows']) === 1 ? 'row' : 'rows' ?> found. Nothing is saved yet. Check the rows, choose for each possible match, then press <b>Confirm and save</b>.</p>
   <?php if (!empty($preview['converted'])): ?>
     <div class="alert alert-warning py-2 small">This file is not saved as CSV UTF-8, so letters like ñ may be wrong. Check the names below. If they are wrong, in Excel use File → Save As → <b>CSV UTF-8 (Comma delimited)</b> and upload again.</div>
   <?php endif; ?>

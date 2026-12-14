@@ -4,7 +4,8 @@
 // Without BIMS (Settings, Resident list): import an updated Excel list with the same rules, review, and download the list.
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/residents_import.php';
-require_secretary();
+// The secretary, and the admin from Settings → Residents, can upload the resident list.
+require_role('secretary', 'admin');
 $bims = resident_uses_bims($pdo);
 
 $review = json_decode(app_setting($pdo, 'dilg_review', '[]'), true) ?: [];
@@ -60,17 +61,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $upload = $_FILES['residents_csv'] ?? null;
         if (!is_array($upload) || (int)$upload['error'] !== UPLOAD_ERR_OK || !is_uploaded_file((string)$upload['tmp_name'])) {
             $error = $bims ? 'Choose the resident template saved as CSV UTF-8.' : 'Choose the resident list saved from Excel as CSV.';
-        } elseif ((int)$upload['size'] > RESIDENT_IMPORT_MAX_BYTES || !preg_match('/\.(?:csv|txt)\z/i', (string)$upload['name'])) {
-            $error = 'Upload a .csv file of at most 5 MB.';
+        } elseif (!preg_match('/\.csv\z/i', (string)$upload['name'])) {
+            $error = RESIDENT_IMPORT_NOT_TEMPLATE;
+        } elseif ((int)$upload['size'] > RESIDENT_IMPORT_MAX_BYTES) {
+            $error = 'The file is larger than 2 MB. Split the list into smaller CSV files.';
         } else {
             residents_import_discard();
             $token = bin2hex(random_bytes(16));
-            if (!move_uploaded_file((string)$upload['tmp_name'], residents_import_temp_path($token))) {
+            $path = residents_import_temp_path($token);
+            if (!move_uploaded_file((string)$upload['tmp_name'], $path)) {
                 $error = 'The CSV file could not be read. Please try again.';
             } else {
-                $_SESSION['resident_import'] = ['token' => $token, 'name' => mb_substr((string)$upload['name'], 0, 120)];
-                redirect('residents_export.php?preview=1');
+                // Check that it is a resident template (CSV text with the template's columns) before the preview.
+                $check = residents_import_preview($pdo, $path);
+                if (!empty($check['not_template'])) {
+                    unlink($path);
+                    $error = ($check['error'] === 'The CSV file is empty.' ? 'The file is empty. ' : '') . RESIDENT_IMPORT_NOT_TEMPLATE;
+                } else {
+                    $_SESSION['resident_import'] = ['token' => $token, 'name' => mb_substr((string)$upload['name'], 0, 120)];
+                    redirect('residents_export.php?preview=1');
+                }
             }
+        }
+        if ($error !== '' && ($_POST['from'] ?? '') === 'settings') {
+            // Uploaded from Settings → Resident list: show the message there.
+            $_SESSION['settings_csv_error'] = $error;
+            redirect('settings.php#resident-import');
         }
     } elseif ($action === 'cancel_import') {
         residents_import_discard();

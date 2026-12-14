@@ -1,5 +1,6 @@
 <?php
-const RESIDENT_IMPORT_MAX_BYTES = 5 * 1024 * 1024;
+const RESIDENT_IMPORT_MAX_BYTES = 2 * 1024 * 1024;
+const RESIDENT_IMPORT_NOT_TEMPLATE = 'This file is not a BrgyTrace resident template (.csv). Download the blank template and use its columns.';
 const RESIDENT_IMPORT_MAX_ROWS  = 20000;
 
 function residents_import_columns(): array {
@@ -58,10 +59,12 @@ function residents_import_preview(PDO $pdo, string $path): array {
     $content = file_get_contents($path);
     if ($content === false || trim($content) === '') {
         $result['error'] = 'The CSV file is empty.';
+        $result['not_template'] = true;
         return $result;
     }
     if (substr($content, 0, 2) === 'PK' || strpos($content, "\0") !== false) {
         $result['error'] = 'This looks like an Excel file, not a CSV. In Excel use File → Save As → CSV UTF-8 (Comma delimited), then upload that file.';
+        $result['not_template'] = true;
         return $result;
     }
     $converted = false;
@@ -104,6 +107,7 @@ function residents_import_preview(PDO $pdo, string $path): array {
     if ($header === null) {
         fclose($stream);
         $result['error'] = 'The CSV file is empty.';
+        $result['not_template'] = true;
         return $result;
     }
     $columnIndex = [];
@@ -116,6 +120,7 @@ function residents_import_preview(PDO $pdo, string $path): array {
     if ($missing) {
         fclose($stream);
         $result['error'] = 'Missing column(s): ' . implode(', ', $missing) . '. Use "Download CSV template" for the correct headings.';
+        $result['not_template'] = true;
         return $result;
     }
 
@@ -224,6 +229,7 @@ function residents_import_preview(PDO $pdo, string $path): array {
     fclose($stream);
     if (!$result['rows']) {
         $result['error'] = 'No resident rows were found below the header row.';
+        $result['not_template'] = true;
     }
     return $result;
 }

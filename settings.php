@@ -982,6 +982,16 @@ $lastBackup = local_backup_last_time($pdo);
     <?php if ($error && in_array($errorSection, ['residents', 'resident_source'], true)): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
     <p class="small mb-2">The secretary uploads the resident list CSV in <b>Residents → Resident list file</b>. Every row is shown first, and nothing is saved until the secretary presses Confirm.</p>
     <a class="btn btn-outline-teal" href="settings.php?download=residents_template">Download a blank template</a>
+    <form method="post" action="residents_export.php" enctype="multipart/form-data" class="settings-csv-upload mt-3">
+      <?= csrf_field() ?><input type="hidden" name="action" value="import"><input type="hidden" name="from" value="settings">
+      <label class="form-label fw-semibold mb-1" for="settings-residents-csv">Upload resident list (.csv)</label>
+      <div class="d-flex flex-wrap gap-2 align-items-center">
+        <input class="form-control" style="max-width:420px" id="settings-residents-csv" type="file" name="residents_csv" accept=".csv,text/csv" required>
+        <button class="btn btn-teal">Upload and preview</button>
+      </div>
+      <p class="form-text mb-0">Use the blank template&rsquo;s columns, saved as CSV, at most 2 MB. You see every row first; nothing is saved until you press Confirm.</p>
+      <?php if (!empty($_SESSION['settings_csv_error'])): ?><div class="alert alert-warning py-2 small mt-2 mb-0" role="alert"><?= e($_SESSION['settings_csv_error']) ?></div><?php unset($_SESSION['settings_csv_error']); endif; ?>
+    </form>
   </section>
 
   <!-- 5 -->
