@@ -4,8 +4,7 @@
 // Without BIMS (Settings, Resident list): import an updated Excel list with the same rules, review, and download the list.
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/residents_import.php';
-// The secretary, and the admin from Settings → Residents, can upload the resident list.
-require_role('secretary', 'admin');
+require_secretary();
 $bims = resident_uses_bims($pdo);
 
 $review = json_decode(app_setting($pdo, 'dilg_review', '[]'), true) ?: [];
