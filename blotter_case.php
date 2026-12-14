@@ -7,9 +7,7 @@ $st->execute([$id]);
 $b = $st->fetch();
 if (!$b) { http_response_code(404); exit('Case not found.'); }
 $caseNo = blotter_case_no($id);
-$residents = $pdo->query('SELECT id, first_name, middle_name, last_name, suffix, purok, birthdate FROM residents ORDER BY last_name, first_name')->fetchAll();
-$sameNameIds = residents_same_name_ids($residents);
-$residentLabel = static fn(array $r): string => resident_pick_label($r) . (isset($sameNameIds[(int)$r['id']]) ? ' · Same name' : '');
+$residents = $pdo->query('SELECT id, first_name, middle_name, last_name, suffix, purok FROM residents ORDER BY last_name, first_name')->fetchAll();
 $residentsById = [];
 foreach ($residents as $r) { $residentsById[(int)$r['id']] = $r; }
 
@@ -27,10 +25,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $rid = (int)($_POST['resident_id'] ?? 0);
         $name = $rid && isset($residentsById[$rid]) ? full_name($residentsById[$rid]) : trim((string)($_POST['party_name'] ?? ''));
         $role = ($_POST['party_role'] ?? '') === 'Complainant' ? 'Complainant' : 'Respondent';
-        $address = isset($residentsById[$rid]) ? '' : trim((string)preg_replace('/\s+/u', ' ', (string)($_POST['party_address'] ?? '')));
         if ($name !== '') {
-            $pdo->prepare('INSERT INTO blotter_parties (blotter_id, party_role, resident_id, party_name, party_address) VALUES (?,?,?,?,?)')
-                ->execute([$id, $role, isset($residentsById[$rid]) ? $rid : null, mb_substr($name, 0, 160), $address !== '' ? mb_substr($address, 0, 150) : null]);
+            $pdo->prepare('INSERT INTO blotter_parties (blotter_id, party_role, resident_id, party_name) VALUES (?,?,?,?)')
+                ->execute([$id, $role, isset($residentsById[$rid]) ? $rid : null, mb_substr($name, 0, 160)]);
             audit($pdo, 'Blotter party added', $caseNo . ' · ' . $role . ' · ' . $name);
             flash('Party added.');
         } else {
@@ -117,7 +114,7 @@ foreach ($parties as $p) { $byRole[$p['party_role']][] = $p; }
           <?php if ($p['resident_id']): ?>
             <span class="bc-linked"><?= icon('user') ?>Linked &middot; <?= e($p['purok']) ?> &middot; <a href="resident_view.php?id=<?= (int)$p['resident_id'] ?>">View</a></span>
           <?php else: ?>
-            <span class="bc-unlinked">Not linked yet &middot; <?= !empty($p['party_address']) ? e($p['party_address']) : 'No address written' ?></span>
+            <span class="bc-unlinked">Not linked yet</span>
           <?php endif; ?>
         </div>
         <?php if (!$p['resident_id']): ?>
@@ -125,7 +122,7 @@ foreach ($parties as $p) { $byRole[$p['party_role']][] = $p; }
             <?= csrf_field() ?><input type="hidden" name="action" value="link_party"><input type="hidden" name="party_id" value="<?= (int)$p['id'] ?>">
             <label class="form-label" for="link-<?= (int)$p['id'] ?>">Link to resident</label>
             <div class="d-flex gap-2">
-              <select class="form-select form-select-sm" id="link-<?= (int)$p['id'] ?>" name="resident_id" required><option value="">Choose…</option><?php foreach ($residents as $r): ?><option value="<?= (int)$r['id'] ?>"><?= e($residentLabel($r)) ?></option><?php endforeach; ?></select>
+              <select class="form-select form-select-sm" id="link-<?= (int)$p['id'] ?>" name="resident_id" required><option value="">Choose…</option><?php foreach ($residents as $r): ?><option value="<?= (int)$r['id'] ?>"><?= e($r['last_name'] . ', ' . $r['first_name'] . ' · ' . $r['purok']) ?></option><?php endforeach; ?></select>
               <button class="btn btn-sm btn-outline-teal">Link</button>
             </div>
           </form>
@@ -159,9 +156,8 @@ foreach ($parties as $p) { $byRole[$p['party_role']][] = $p; }
     <h3 class="bc-role">Add a party</h3>
     <div class="bc-add-fields">
       <select class="form-select" name="party_role" aria-label="Role"><option>Respondent</option><option>Complainant</option></select>
-      <select class="form-select" name="resident_id" aria-label="Resident record"><option value="">Not in the resident list</option><?php foreach ($residents as $r): ?><option value="<?= (int)$r['id'] ?>"><?= e($residentLabel($r)) ?></option><?php endforeach; ?></select>
+      <select class="form-select" name="resident_id" aria-label="Resident record"><option value="">Not in the resident list</option><?php foreach ($residents as $r): ?><option value="<?= (int)$r['id'] ?>"><?= e($r['last_name'] . ', ' . $r['first_name'] . ' · ' . $r['purok']) ?></option><?php endforeach; ?></select>
       <input class="form-control" name="party_name" maxlength="160" placeholder="Name as written (if not in the list)" aria-label="Name as written">
-      <input class="form-control" name="party_address" maxlength="150" placeholder="Address / Purok (optional)" aria-label="Address / Purok (optional)">
       <button class="btn btn-teal">Add party</button>
     </div>
   </form>

@@ -1,12 +1,11 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
 require_secretary();
-$residents = $pdo->query('SELECT id, first_name, middle_name, last_name, suffix, purok, birthdate FROM residents ORDER BY last_name, first_name')->fetchAll();
-$sameNameIds = residents_same_name_ids($residents);
+$residents = $pdo->query('SELECT id, first_name, middle_name, last_name, suffix, purok FROM residents ORDER BY last_name, first_name')->fetchAll();
 $residentsById = [];
 foreach ($residents as $r) { $residentsById[(int)$r['id']] = $r; }
 $err = '';
-$parties = [['role' => 'Complainant', 'resident_id' => 0, 'name' => '', 'address' => ''], ['role' => 'Respondent', 'resident_id' => 0, 'name' => '', 'address' => '']];
+$parties = [['role' => 'Complainant', 'resident_id' => 0, 'name' => ''], ['role' => 'Respondent', 'resident_id' => 0, 'name' => '']];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
@@ -19,15 +18,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     foreach ((array)($_POST['party_role'] ?? []) as $i => $role) {
         $rid = (int)($_POST['party_resident'][$i] ?? 0);
         $name = trim((string)($_POST['party_name'][$i] ?? ''));
-        $address = trim((string)preg_replace('/\s+/u', ' ', (string)($_POST['party_address'][$i] ?? '')));
         if ($rid && isset($residentsById[$rid])) {
             $name = full_name($residentsById[$rid]);
-            $address = '';   // the resident record has the address
         } else {
             $rid = 0;
         }
         if ($name === '') { continue; }
-        $parties[] = ['role' => $role === 'Complainant' ? 'Complainant' : 'Respondent', 'resident_id' => $rid, 'name' => mb_substr($name, 0, 160), 'address' => mb_substr($address, 0, 150)];
+        $parties[] = ['role' => $role === 'Complainant' ? 'Complainant' : 'Respondent', 'resident_id' => $rid, 'name' => mb_substr($name, 0, 160)];
     }
     $roles = array_column($parties, 'role');
     if (!preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $date) || $sum === '') {
@@ -43,9 +40,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo->prepare('INSERT INTO blotters (incident_date, incident_time, summary, stage, status, created_by, created_at) VALUES (?,?,?,?,?,?,?)')
             ->execute([$date, $time === '' ? null : $time, $sum, $stage, blotter_status_for_stage($stage), current_user()['id'], now()]);
         $id = (int)$pdo->lastInsertId();
-        $ins = $pdo->prepare('INSERT INTO blotter_parties (blotter_id, party_role, resident_id, party_name, party_address) VALUES (?,?,?,?,?)');
+        $ins = $pdo->prepare('INSERT INTO blotter_parties (blotter_id, party_role, resident_id, party_name) VALUES (?,?,?,?)');
         foreach ($parties as $p) {
-            $ins->execute([$id, $p['role'], $p['resident_id'] ?: null, $p['name'], $p['address'] !== '' ? $p['address'] : null]);
+            $ins->execute([$id, $p['role'], $p['resident_id'] ?: null, $p['name']]);
         }
         $pdo->commit();
         audit($pdo, 'Blotter entry added', blotter_case_no($id) . ' · ' . $stage . ' · ' . count($parties) . ' parties');
@@ -64,14 +61,13 @@ include __DIR__ . '/includes/layout_top.php';
   <div id="party-rows">
     <?php foreach ($parties as $p): ?>
       <div class="row g-2 mb-2 party-row">
-        <div class="col-md-2"><select class="form-select" name="party_role[]">
+        <div class="col-md-3"><select class="form-select" name="party_role[]">
           <?php foreach (['Complainant', 'Respondent'] as $role): ?><option <?= $p['role'] === $role ? 'selected' : '' ?>><?= $role ?></option><?php endforeach; ?></select></div>
         <div class="col-md-4"><select class="form-select" name="party_resident[]">
           <option value="">Not in the resident list</option>
-          <?php foreach ($residents as $r): ?><option value="<?= (int)$r['id'] ?>" <?= (int)$p['resident_id'] === (int)$r['id'] ? 'selected' : '' ?>><?= e(resident_pick_label($r) . (isset($sameNameIds[(int)$r['id']]) ? ' · Same name' : '')) ?></option><?php endforeach; ?>
+          <?php foreach ($residents as $r): ?><option value="<?= (int)$r['id'] ?>" <?= (int)$p['resident_id'] === (int)$r['id'] ? 'selected' : '' ?>><?= e($r['last_name'] . ', ' . $r['first_name'] . ' · ' . $r['purok']) ?></option><?php endforeach; ?>
         </select></div>
-        <div class="col-md-3"><input class="form-control" name="party_name[]" maxlength="160" placeholder="Name as written" value="<?= e($p['resident_id'] ? '' : $p['name']) ?>"></div>
-        <div class="col-md-2"><input class="form-control party-address" name="party_address[]" maxlength="150" placeholder="Address / Purok (optional)" aria-label="Address / Purok (optional)" value="<?= e($p['resident_id'] ? '' : ($p['address'] ?? '')) ?>" <?= $p['resident_id'] ? 'hidden' : '' ?>></div>
+        <div class="col-md-4"><input class="form-control" name="party_name[]" maxlength="160" placeholder="Name as written" value="<?= e($p['resident_id'] ? '' : $p['name']) ?>"></div>
         <div class="col-md-1"><button type="button" class="btn btn-outline-teal w-100 remove-party" aria-label="Remove party">×</button></div>
       </div>
     <?php endforeach; ?>
@@ -93,22 +89,15 @@ include __DIR__ . '/includes/layout_top.php';
 <script>
 (() => {
   const rows = document.getElementById('party-rows');
-  const bind = row => {
-    row.querySelector('.remove-party').addEventListener('click', () => {
-      if (rows.querySelectorAll('.party-row').length > 2) row.remove();
-    });
-    // Address / Purok is only for a party typed by name (a resident record already has the address).
-    const pick = row.querySelector('select[name="party_resident[]"]');
-    const address = row.querySelector('.party-address');
-    pick.addEventListener('change', () => { address.hidden = pick.value !== ''; if (pick.value !== '') address.value = ''; });
-  };
+  const bind = row => row.querySelector('.remove-party').addEventListener('click', () => {
+    if (rows.querySelectorAll('.party-row').length > 2) row.remove();
+  });
   rows.querySelectorAll('.party-row').forEach(bind);
   document.getElementById('add-party').addEventListener('click', () => {
     const row = rows.querySelector('.party-row').cloneNode(true);
     row.querySelectorAll('select').forEach(s => { s.selectedIndex = 0; });
     row.querySelector('select[name="party_role[]"]').value = 'Respondent';
-    row.querySelectorAll('input').forEach(i => { i.value = ''; });
-    row.querySelector('.party-address').hidden = false;
+    row.querySelector('input').value = '';
     rows.append(row);
     bind(row);
   });

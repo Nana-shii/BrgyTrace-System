@@ -2,7 +2,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/treasury.php';
 
-const BRGYTRACE_SCHEMA_VERSION = 14;
+const BRGYTRACE_SCHEMA_VERSION = 13;
 
 function db_connect(string $user, string $pass): PDO {
     return new PDO('mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4', $user, $pass, [
@@ -504,10 +504,6 @@ function db_migrate(PDO $db): void {
         if (!db_has_column($db, 'users', $column)) {
             $db->exec("ALTER TABLE users ADD COLUMN $column $type");
         }
-    }
-    // v14: address or purok of a party written by name only, to tell same-name people apart.
-    if (!db_has_column($db, 'blotter_parties', 'party_address')) {
-        $db->exec('ALTER TABLE blotter_parties ADD COLUMN party_address VARCHAR(150) NULL AFTER party_name');
     }
 
     $db->prepare("INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version', ?, NOW())

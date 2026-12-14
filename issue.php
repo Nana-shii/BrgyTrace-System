@@ -22,7 +22,6 @@ if (isset($_GET['check'])) {
             'case_no' => blotter_case_no($row['id']),
             'role' => $row['party_role'],
             'name' => $row['party_name'],
-            'address' => (string)($row['party_address'] ?? ''),
             'date' => date('M j, Y', strtotime($row['incident_date'])),
             'stage' => $row['stage'],
             'summary' => mb_strimwidth((string)$row['summary'], 0, 140, '…'),
@@ -175,19 +174,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $residentOptions = [];
-$sameNameIds = residents_same_name_ids($residents);
 foreach ($residents as $resident) {
     $name = full_name($resident);
-    $middle = name_part($resident['middle_name'] ?? '');
-    $suffix = name_part($resident['suffix'] ?? '');
     $residentOptions[] = [
         'id' => (int)$resident['id'],
         'name' => $name,
-        'listName' => $resident['last_name'] . ', ' . $resident['first_name'] . ($middle !== '' ? ' ' . mb_substr($middle, 0, 1) . '.' : '') . ($suffix !== '' ? ' ' . $suffix : ''),
-        'sameName' => isset($sameNameIds[(int)$resident['id']]),
         'purok' => (string)$resident['purok'],
-        'birth' => date('m/d/Y', strtotime($resident['birthdate'])),
-        'search' => strtolower($name . ' ' . $resident['last_name'] . ', ' . $resident['first_name'] . ' ' . $resident['purok']),
+        'birth' => date('M j, Y', strtotime($resident['birthdate'])),
+        'search' => strtolower($name . ' ' . $resident['last_name'] . ' ' . $resident['purok']),
     ];
 }
 $typeOptions = [];
@@ -324,7 +318,7 @@ include __DIR__ . '/includes/layout_top.php';
   }
 
   function caseLine(c) {
-    return c.case_no + ' · ' + (c.stage === 'Filed' ? 'Filed ' + c.date : c.stage + ' · filed ' + c.date) + ' · ' + c.role + ' "' + c.name + '"'
+    return c.case_no + ' · ' + c.stage + ' · filed ' + c.date + ' · ' + c.role + ' "' + c.name + '"'
       + (c.missed ? ' · did not appear to the summons of ' + c.missed : '') + ' · ' + c.summary;
   }
 
@@ -352,14 +346,6 @@ include __DIR__ . '/includes/layout_top.php';
       check.possible.forEach(c => {
         const box = el('div', 'border rounded p-2 mb-2 bg-white');
         box.append(el('div', 'small mb-1', caseLine(c)));
-        // Side by side: the party as written in the case, and the requester's record (compare with the valid ID).
-        const compare = el('div', 'blotter-compare small mb-1');
-        const party = el('div', 'blotter-compare-row');
-        party.append(el('span', 'blotter-compare-label', 'Case party'), el('span', '', '"' + c.name + '" · ' + (c.address || 'No address written')));
-        const requester = el('div', 'blotter-compare-row');
-        requester.append(el('span', 'blotter-compare-label', 'Requester'), el('span', '', '"' + selected.name + '" · ' + selected.purok + ' · born ' + selected.birth));
-        compare.append(party, requester);
-        box.append(compare, el('p', 'blotter-compare-hint small mb-1', 'Compare with the requester\'s valid ID, then read the case details before choosing.'));
         [['same', 'Same person'], ['different', 'Not the same person']].forEach(([value, label]) => {
           const wrap = el('div', 'form-check form-check-inline');
           const input = el('input', 'form-check-input');
@@ -392,7 +378,7 @@ include __DIR__ . '/includes/layout_top.php';
 
   function selectResident(resident) {
     residentId.value = String(resident.id);
-    search.value = resident.listName + ' · ' + resident.purok + ' · born ' + resident.birth;
+    search.value = resident.name + ' · ' + resident.purok;
     search.setCustomValidity('');
     results.replaceChildren();
     results.hidden = true;
@@ -413,9 +399,7 @@ include __DIR__ . '/includes/layout_top.php';
       const option = el('button', 'resident-search-option');
       option.type = 'button';
       option.setAttribute('role', 'option');
-      const label = el('strong', '', resident.listName);
-      if (resident.sameName) label.append(' ', el('span', 'pill pill-amber resident-same-name', 'Same name'));
-      option.append(label, el('span', '', resident.purok + ' · born ' + resident.birth));
+      option.append(el('strong', '', resident.name), el('span', '', resident.purok + ' · Born ' + resident.birth));
       option.addEventListener('click', () => selectResident(resident));
       results.append(option);
     });
