@@ -3571,3 +3571,45 @@ body.device-refused { min-height: 100vh; display: grid; place-items: center; bac
 .device-refused-card h1 { font-size: 22px; font-weight: 700; margin-bottom: 8px; }
 .device-refused-card .device-code { font-size: 18px; margin: 14px 0 4px; }
 .device-refused-card .device-code strong { letter-spacing: .08em; color: var(--teal); }
+
+/* ---------- Admin dashboard (AH): slim Needs attention row, aligned panels ---------- */
+.desk-admin-v2 { gap: 16px; }
+.admin-attn {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 10px 14px; border: 1px solid #f7d3a8; border-left: 4px solid #f4a300; border-radius: 14px; background: #fffaf2;
+}
+.admin-attn-head { display: inline-flex; align-items: center; gap: 8px; margin-right: 6px; color: #8a4300; font-size: 13.5px; font-weight: 700; }
+.admin-attn-icon {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  background: #e8740c; color: #fff; font-size: 13px; font-weight: 800;
+}
+.admin-attn-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 12px; border: 1px solid #f7d3a8; border-radius: 999px;
+  background: #fff1df; color: #8a4300; font-size: 12.5px; font-weight: 600; text-decoration: none; white-space: nowrap;
+}
+.admin-attn-chip i { font-style: normal; font-size: 15px; line-height: 1; }
+.admin-attn-chip:hover { border-color: #e8a25a; color: #6e3500; }
+.admin-attn-chip.is-red { border-color: #f1b0aa; background: #fdecea; color: #b42318; }
+.admin-attn-chip.is-red:hover { border-color: #e07a70; color: #8f1c13; }
+.desk-admin-v2 .desk-stat { height: 100%; }
+.desk-admin-v2 .desk-stat.is-failed strong { color: #b42318; }
+.admin-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.admin-pair > .desk-panel { height: 100%; margin: 0; }
+.desk-checks b.is-bad, .desk-checks li.is-failed span { color: #b42318; }
+.desk-checks b.is-bad { font-weight: 700; }
+.admin-blotter-total { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 10px; }
+.admin-blotter-total strong { color: #172a32; font-size: 30px; line-height: 1; }
+.admin-blotter-total span { color: var(--muted); font-size: 12.5px; }
+.admin-blotter-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.admin-blotter-bars li { display: grid; grid-template-columns: 82px minmax(0, 1fr) 72px; align-items: center; gap: 10px; font-size: 13px; }
+.admin-blotter-bars i { display: block; height: 8px; border-radius: 999px; background: #eef2f1; overflow: hidden; }
+.admin-blotter-bars i b { display: block; height: 100%; border-radius: 999px; background: var(--teal); }
+.admin-blotter-bars li.is-pending i b { background: #f4a300; }
+.admin-blotter-bars li.is-dismissed i b { background: #9aa8a6; }
+.admin-blotter-bars li.is-cfa i b { background: #3a9188; }
+.admin-blotter-bars em { color: #55656a; font-size: 12px; font-style: normal; text-align: right; white-space: nowrap; }
+.admin-panel-link { display: inline-block; margin-top: auto; padding-top: 12px; color: var(--teal); font-size: 12.5px; font-weight: 600; text-decoration: none; }
+.admin-panel-link:hover { text-decoration: underline; }
+@media (max-width: 900px) {
+  .desk-admin-v2 .desk-stats, .admin-pair { grid-template-columns: minmax(0, 1fr); }
+}
