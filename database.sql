@@ -1,4 +1,4 @@
--- BrgyTrace database (MySQL / MariaDB in XAMPP) — schema version 13
+-- BrgyTrace database (MySQL / MariaDB in XAMPP) — schema version 14
 -- Import this file in phpMyAdmin for a new installation. An older BrgyTrace database is
 -- upgraded automatically the first time the system is opened (see includes/db.php).
 SET NAMES utf8mb4;
@@ -89,6 +89,7 @@ CREATE TABLE blotter_parties (
   party_role ENUM('Complainant','Respondent') NOT NULL,
   resident_id INT NULL,                  -- NULL when the party is not (or not yet) a resident record
   party_name VARCHAR(160) NOT NULL,      -- name as written in the complaint
+  party_address VARCHAR(150) NULL,       -- address or purok as written, for a party not in the resident list
   missed_summon DATE NULL,               -- respondent did not appear to a summons (revenue code: ground for non-issuance)
   INDEX (resident_id),
   INDEX (party_name),
@@ -182,7 +183,7 @@ CREATE TRIGGER audit_log_no_update BEFORE UPDATE ON audit_log FOR EACH ROW
 CREATE TRIGGER audit_log_no_delete BEFORE DELETE ON audit_log FOR EACH ROW
   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_log is insert-only';
 
-INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version','13', NOW());
+INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version','14', NOW());
 INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('resident_source', 'bims', NOW());
 
 -- Accounts (change the passwords after the first sign-in):

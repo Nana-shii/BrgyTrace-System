@@ -247,10 +247,33 @@ function name_may_match(array $resident, string $partyName): bool {
  *  'linked'   = the resident is linked to a party of an open case (certain)
  *  'possible' = an open-case party written by name only looks like the resident (secretary confirms)
  */
+/** Resident as shown in pick lists: "Payan, Reynch J. Jr. · Purok 1 · born 05/14/2003". */
+function resident_pick_label(array $r): string {
+    $middle = name_part($r['middle_name'] ?? '');
+    $suffix = name_part($r['suffix'] ?? '');
+    $name = $r['last_name'] . ', ' . $r['first_name'] . ($middle !== '' ? ' ' . mb_substr($middle, 0, 1) . '.' : '') . ($suffix !== '' ? ' ' . $suffix : '');
+    $born = !empty($r['birthdate']) ? ' · born ' . date('m/d/Y', strtotime($r['birthdate'])) : '';
+    return $name . ' · ' . $r['purok'] . $born;
+}
+
+/** Ids of residents who share their first and last name with another resident. */
+function residents_same_name_ids(array $residents): array {
+    $groups = [];
+    foreach ($residents as $r) {
+        $key = mb_strtolower(trim((string)$r['first_name'])) . '|' . mb_strtolower(trim((string)$r['last_name']));
+        $groups[$key][] = (int)$r['id'];
+    }
+    $ids = [];
+    foreach ($groups as $members) {
+        if (count($members) > 1) { foreach ($members as $id) { $ids[$id] = true; } }
+    }
+    return $ids;
+}
+
 function blotter_open_matches(PDO $pdo, array $resident): array {
     $openList = "'" . implode("','", BLOTTER_OPEN_STAGES) . "'";
     $linked = $pdo->prepare(
-        "SELECT p.id AS party_id, p.party_role, p.party_name, p.missed_summon, b.id, b.incident_date, b.summary, b.stage
+        "SELECT p.id AS party_id, p.party_role, p.party_name, p.party_address, p.missed_summon, b.id, b.incident_date, b.summary, b.stage
          FROM blotter_parties p JOIN blotters b ON b.id = p.blotter_id
          WHERE p.resident_id = ? AND b.stage IN ($openList)
          ORDER BY b.incident_date DESC, b.id DESC"
@@ -270,7 +293,7 @@ function blotter_open_unlinked_parties(PDO $pdo): array {
     if ($cache === null) {
         $openList = "'" . implode("','", BLOTTER_OPEN_STAGES) . "'";
         $cache = $pdo->query(
-            "SELECT p.id AS party_id, p.party_role, p.party_name, p.missed_summon, b.id, b.incident_date, b.summary, b.stage
+            "SELECT p.id AS party_id, p.party_role, p.party_name, p.party_address, p.missed_summon, b.id, b.incident_date, b.summary, b.stage
              FROM blotter_parties p JOIN blotters b ON b.id = p.blotter_id
              WHERE p.resident_id IS NULL AND b.stage IN ($openList)
              ORDER BY b.incident_date DESC, b.id DESC"
