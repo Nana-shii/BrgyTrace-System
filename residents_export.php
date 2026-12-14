@@ -76,7 +76,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $check = residents_import_preview($pdo, $path);
                 if (!empty($check['not_template'])) {
                     unlink($path);
-                    $error = ($check['error'] === 'The CSV file is empty.' ? 'The file is empty. ' : '') . RESIDENT_IMPORT_NOT_TEMPLATE;
+                    if ($check['error'] === 'No resident rows were found below the header row.') {
+                        // The blank template itself: right columns, but nothing filled in.
+                        $error = 'The file has the template\'s columns but no residents. Fill in at least one resident below the headings, save it as CSV, then upload it again.';
+                    } else {
+                        $error = ($check['error'] === 'The CSV file is empty.' ? 'The file is empty. ' : '') . RESIDENT_IMPORT_NOT_TEMPLATE;
+                    }
                 } else {
                     $_SESSION['resident_import'] = ['token' => $token, 'name' => mb_substr((string)$upload['name'], 0, 120)];
                     redirect('residents_export.php?preview=1');
