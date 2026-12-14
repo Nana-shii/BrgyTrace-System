@@ -930,18 +930,22 @@ $lastBackup = local_backup_last_time($pdo);
           <div class="certificate-template-row">
             <div class="certificate-template-info">
               <strong><?= e($template['template_name']) ?></strong>
-              <span><?= e($template['cert_type']) ?> · Added <?= e(date('M j, Y', strtotime($template['created_at']))) ?>
-                <?= $template['is_default'] ? ' · <span class="pill pill-green">Default</span>' : '' ?>
-                <?= $template['is_active'] ? '' : ' · <span class="pill pill-grey">Inactive</span>' ?></span>
+              <span><?= e($template['cert_type']) ?> · Added <?= e(date('M j, Y', strtotime($template['created_at']))) ?></span>
             </div>
-            <div class="d-flex gap-1">
+            <div class="certificate-template-badges">
+              <?= $template['is_default'] ? '<span class="pill pill-green">Default</span>' : '' ?>
+              <?= $template['is_active'] ? '' : '<span class="pill pill-grey">Inactive</span>' ?>
+            </div>
+            <div class="certificate-template-actions">
+              <div class="certificate-template-slot certificate-template-slot-default">
               <?php if (!$template['is_default']): ?>
                 <form method="post"><?= csrf_field() ?><input type="hidden" name="section" value="templates"><input type="hidden" name="template_action" value="set_default"><input type="hidden" name="template_id" value="<?= (int)$template['id'] ?>"><button class="btn btn-sm btn-outline-teal">Make default</button></form>
               <?php endif; ?>
-              <form method="post"><?= csrf_field() ?><input type="hidden" name="section" value="templates"><input type="hidden" name="template_action" value="toggle_active"><input type="hidden" name="template_id" value="<?= (int)$template['id'] ?>"><button class="btn btn-sm btn-outline-teal"><?= $template['is_active'] ? 'Deactivate' : 'Activate' ?></button></form>
-            </div>
+              </div>
+              <form method="post" class="certificate-template-slot certificate-template-slot-active"><?= csrf_field() ?><input type="hidden" name="section" value="templates"><input type="hidden" name="template_action" value="toggle_active"><input type="hidden" name="template_id" value="<?= (int)$template['id'] ?>"><button class="btn btn-sm btn-outline-teal"><?= $template['is_active'] ? 'Deactivate' : 'Activate' ?></button></form>
+              <div class="certificate-template-slot certificate-template-slot-remove">
             <?php if ((int)$template['usage_count'] > 0): ?>
-              <span class="small text-secondary">Used by <?= (int)$template['usage_count'] ?> certificate<?= (int)$template['usage_count'] === 1 ? '' : 's' ?></span>
+              <span class="certificate-template-used">Used by <?= (int)$template['usage_count'] ?> certificate<?= (int)$template['usage_count'] === 1 ? '' : 's' ?></span>
             <?php else: ?>
               <form method="post" class="certificate-template-delete" data-confirm="Remove the template “<?= e($template['template_name']) ?>”? It has not been used by any certificate." data-confirm-title="Remove template?" data-confirm-ok="Remove" data-confirm-tone="danger">
                 <?= csrf_field() ?>
@@ -951,6 +955,8 @@ $lastBackup = local_backup_last_time($pdo);
                 <button class="btn btn-sm btn-outline-teal" type="submit">Remove</button>
               </form>
             <?php endif; ?>
+              </div>
+            </div>
           </div>
         <?php endforeach; ?>
       <?php endif; ?>

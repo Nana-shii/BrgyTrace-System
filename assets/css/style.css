@@ -1208,12 +1208,55 @@ a.admin-overview-card.active { border-color: var(--teal); box-shadow: inset 0 0 
 }
 
 .certificate-template-row {
-  display: flex;
+  /* Aligned columns: name | badge | actions (Make default · Deactivate · Remove or "Used by N"). */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 140px auto;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
+  min-height: 60px;
   padding: 10px 0;
   border-bottom: 1px solid #edf1f0;
+}
+
+.certificate-template-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.certificate-template-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.certificate-template-slot {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0;
+}
+
+.certificate-template-slot .btn,
+.certificate-template-slot form {
+  width: 100%;
+  margin: 0;
+}
+
+.certificate-template-slot-default { width: 112px; }
+.certificate-template-slot-active { width: 96px; }
+.certificate-template-slot-remove { width: 150px; }
+
+.certificate-template-used {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 31px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
 }
 
 .certificate-template-info {
@@ -2082,8 +2125,12 @@ img.docx-settings-watermark { position: absolute; left: 50%; top: 50%; width: 11
   }
 
   .certificate-template-row {
-    align-items: flex-start;
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .certificate-template-actions {
+    justify-content: flex-start;
   }
 
   .settings-form-grid {
