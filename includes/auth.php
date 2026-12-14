@@ -3,6 +3,8 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/local_backup.php';
 require_once __DIR__ . '/brgy.php';
 require_once __DIR__ . '/treasury.php';
+require_once __DIR__ . '/devices.php';
+if (PHP_SAPI !== 'cli') { header_register_callback('cookies_harden'); }
 
 function e($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 function now() { return date('Y-m-d H:i:s'); }
@@ -11,13 +13,20 @@ function current_user() { return $_SESSION['user'] ?? null; }
 function require_login() {
     if (!current_user()) { redirect('login.php'); }
     // Re-read the account on every page, so a disabled account or a changed role takes effect at once.
-    $st = $GLOBALS['pdo']->prepare('SELECT username, full_name, role, is_active FROM users WHERE id = ?');
+    $st = $GLOBALS['pdo']->prepare('SELECT username, full_name, role, is_active, session_token FROM users WHERE id = ?');
     $st->execute([(int)current_user()['id']]);
     $account = $st->fetch();
     if (!$account || !(int)$account['is_active']) {
         unset($_SESSION['user'], $_SESSION['last_activity']);
         session_regenerate_id(true);
         redirect('login.php?disabled=1');
+    }
+    // One active session per account: this browser must still hold the account's current session.
+    $tokenHash = session_token_hash();
+    if ($tokenHash === null || !hash_equals((string)$account['session_token'], $tokenHash)) {
+        unset($_SESSION['user'], $_SESSION['last_activity'], $_SESSION['session_token']);
+        session_regenerate_id(true);
+        redirect('login.php?ended=1');
     }
     $_SESSION['user'] = array_merge($_SESSION['user'], ['username' => $account['username'], 'full_name' => $account['full_name'], 'role' => $account['role']]);
     $timeoutMinutes = (int)app_setting($GLOBALS['pdo'], 'session_timeout_minutes', '10');
@@ -26,12 +35,15 @@ function require_login() {
     $lastActivity = $_SESSION['last_activity'] ?? $nowTimestamp;
     if (!is_numeric($lastActivity) || $nowTimestamp - (int)$lastActivity >= $timeoutMinutes * 60) {
         $expiredUser = current_user();
-        unset($_SESSION['user'], $_SESSION['last_activity']);
+        account_session_end($GLOBALS['pdo'], (int)$expiredUser['id'], $tokenHash);
+        unset($_SESSION['user'], $_SESSION['last_activity'], $_SESSION['session_token']);
         session_regenerate_id(true);
         audit($GLOBALS['pdo'], 'Signed out', 'Session expired after inactivity', (int)$expiredUser['id']);
         redirect('login.php?expired=1');
     }
     $_SESSION['last_activity'] = $nowTimestamp;
+    $GLOBALS['pdo']->prepare('UPDATE users SET session_seen_at = ?, session_active_at = ? WHERE id = ? AND session_token = ?')
+        ->execute([now(), now(), (int)current_user()['id'], $tokenHash]);
 }
 function require_admin() { require_login(); if (current_user()['role'] !== 'admin') { http_response_code(403); exit('Admins only.'); } }
 function require_secretary() { require_login(); if (current_user()['role'] !== 'secretary') { http_response_code(403); exit('Secretaries only.'); } }
@@ -150,6 +162,7 @@ function icon($name) {
      'receipt' => '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
      'print'   => '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
      'logout'  => '<path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/>',
+     'device'  => '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
     ];
     return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' . ($p[$name] ?? '') . '</svg>';
 }
@@ -164,3 +177,6 @@ function print_button(array $p): string {
     $attr = !empty($p['form']) ? 'type="submit" form="' . e($p['form']) . '"' : 'type="button" onclick="window.print()"';
     return '<button class="btn btn-outline-teal btn-print no-print" ' . $attr . '>' . $inner . '</button>';
 }
+
+// Only the server computer and devices the administrator approved may open BrgyTrace (Section 5.7.4).
+if (PHP_SAPI !== 'cli') { device_gate($pdo); }

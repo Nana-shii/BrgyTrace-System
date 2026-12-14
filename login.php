@@ -16,6 +16,7 @@ if (!in_array($sessionTimeout, [5, 10, 15, 30, 60], true)) { $sessionTimeout = 1
 if (isset($_GET['expired']) && $_SERVER['REQUEST_METHOD'] !== 'POST') {$info = 'You were signed out after ' . $sessionTimeout . ' minutes of inactivity.'; }
 $forgot = isset($_GET['forgot']);
 if (isset($_GET['disabled']) && $_SERVER['REQUEST_METHOD'] !== 'POST') { $info = 'Your account was disabled by the admin. You have been signed out.'; }
+if (isset($_GET['ended']) && $_SERVER['REQUEST_METHOD'] !== 'POST') { $info = 'Your session has ended: the administrator ended it, or the account is now signed in on another device. Sign in again.'; }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
@@ -32,12 +33,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         audit($pdo, 'Failed sign-in');
                $minutesLeft = max(1, (int)ceil((strtotime($u['locked_until']) - time()) / 60));
         $error = 'Too many wrong tries. This account is locked. Try again in ' . $minutesLeft . ' minute' . ($minutesLeft === 1 ? '' : 's') . '. If you cannot wait, ask the admin to reset your password.';
+    } elseif ($u && password_verify($password, $u['password_hash']) && ($inUse = account_session_refusal($pdo, $u)) !== null) {
+        // One active session per account: the first session is left as it is.
+        audit($pdo, 'Sign-in refused: account in use on ' . $u['session_device'], $u['username'] . ' · tried from ' . device_name($pdo), (int)$u['id']);
+        $error = $inUse;
     } elseif ($u && password_verify($password, $u['password_hash'])) {
         $pdo->prepare('UPDATE users SET failed_attempts = 0, failed_attempt_at = NULL, locked_until = NULL, last_login = ? WHERE id = ?')->execute([now(), $u['id']]);
         session_regenerate_id(true);
         $_SESSION['user'] = ['id' => $u['id'], 'username' => $u['username'], 'full_name' => $u['full_name'], 'role' => $u['role']];
         $_SESSION['last_activity'] = time();
-        audit($pdo, 'Signed in');
+        account_session_start($pdo, (int)$u['id']);
+        audit($pdo, 'Signed in', 'Device: ' . device_name($pdo));
         redirect('dashboard.php');
     } else {
         if ($u) {

@@ -1,4 +1,4 @@
--- BrgyTrace database (MySQL / MariaDB in XAMPP) — schema version 12
+-- BrgyTrace database (MySQL / MariaDB in XAMPP) — schema version 13
 -- Import this file in phpMyAdmin for a new installation. An older BrgyTrace database is
 -- upgraded automatically the first time the system is opened (see includes/db.php).
 SET NAMES utf8mb4;
@@ -22,7 +22,15 @@ CREATE TABLE users (
   failed_attempts INT NOT NULL DEFAULT 0,
   failed_attempt_at DATETIME NULL,
   locked_until DATETIME NULL,
-  last_login DATETIME NULL
+  last_login DATETIME NULL,
+  -- One active session per account: the signed-in device, and when the page last answered (heartbeat)
+  -- and when the user last did something. Empty when nobody is signed in.
+  session_token CHAR(64) NULL,
+  session_device_hash CHAR(64) NULL,
+  session_device VARCHAR(120) NULL,
+  session_started_at DATETIME NULL,
+  session_seen_at DATETIME NULL,
+  session_active_at DATETIME NULL
 ) ENGINE=InnoDB;
 
 CREATE TABLE app_settings (
@@ -174,7 +182,7 @@ CREATE TRIGGER audit_log_no_update BEFORE UPDATE ON audit_log FOR EACH ROW
 CREATE TRIGGER audit_log_no_delete BEFORE DELETE ON audit_log FOR EACH ROW
   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_log is insert-only';
 
-INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version','12', NOW());
+INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version','13', NOW());
 INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('resident_source', 'bims', NOW());
 
 -- Accounts (change the passwords after the first sign-in):

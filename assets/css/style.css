@@ -3516,3 +3516,11 @@ main.content { animation: bt-sys-fade .15s ease-out; }
   .tile:hover { transform: none !important; }
   .modal.fade .modal-dialog { transform: none !important; }
 }
+
+/* Refusal page for a device that is not approved, or a phone */
+body.device-refused { min-height: 100vh; display: grid; place-items: center; background: var(--bg, #f4f7f6); padding: 24px; }
+.device-refused-card { max-width: 460px; text-align: center; padding: 32px 30px; }
+.device-refused-logo { height: 44px; margin-bottom: 18px; filter: brightness(0) saturate(100%) invert(25%) sepia(40%) saturate(900%) hue-rotate(130deg); }
+.device-refused-card h1 { font-size: 22px; font-weight: 700; margin-bottom: 8px; }
+.device-refused-card .device-code { font-size: 18px; margin: 14px 0 4px; }
+.device-refused-card .device-code strong { letter-spacing: .08em; color: var(--teal); }

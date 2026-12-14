@@ -29,6 +29,14 @@
     .forEach(name => window.addEventListener(name, resetTimer, { passive: true }));
 
   resetTimer();
+
+  // Heartbeat: while this page is open the account stays marked as in use here (one session per account).
+  const beat = () => fetch('heartbeat.php', { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+    .then(r => r.json()).then(d => {
+      if (d.state === 'expired') { window.location.href = 'login.php?expired=1'; }
+      else if (d.state === 'ended' || d.state === 'signed-out') { window.location.href = 'login.php?ended=1'; }
+    }).catch(() => {});
+  setInterval(beat, <?= SESSION_HEARTBEAT_SECONDS ?> * 1000);
 })();
 </script>
 <?php endif; ?>

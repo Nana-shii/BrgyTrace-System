@@ -120,6 +120,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $reviewReason = $reasons ? mb_substr(implode(' ', $reasons), 0, 255) : null;
         $userId = (int)current_user()['id'];
 
+        app_lock($pdo, 'receipt');   // control numbers are given one at a time across all computers
         $pdo->beginTransaction();
         // A confirmed match counts for this request only. The case party stays written by name, so every later
         // request asks again; only linking the party on the case page makes the check find it directly.
@@ -151,6 +152,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $controlNo = $status === 'Ready to print' ? cert_assign_control_no($pdo, $certificateId) : '';
         $pdo->commit();
+        app_unlock($pdo, 'receipt');
 
         $label = ($controlNo !== '' ? $controlNo : ref_no($certificateId)) . ' · ' . $certType . ' · ' . full_name($resident);
         audit($pdo, $draftId > 0 ? 'Certificate request updated' : 'Certificate requested',

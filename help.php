@@ -157,6 +157,15 @@ include __DIR__ . '/includes/layout_top.php';
         </ul>
         <a href="users.php">Open Users &rarr;</a>
       </article>
+      <article class="card-box help-step-card" id="devices">
+        <h3>Other computers and sessions</h3>
+        <ul>
+          <li>Other barangay computers open BrgyTrace at the address shown in <b>Settings &rarr; Sign-in security</b> (https://&hellip;). Phones are not supported.</li>
+          <li>A new computer first shows &ldquo;This device is not approved&rdquo; and a device code. On <b>Devices</b>, approve the device with the same code and give it a name. <b>Revoke</b> signs out anyone using it and stops it at once.</li>
+          <li>Each account can be signed in on one device at a time. Another device is refused until that person signs out, closes the page (freed within about 3 minutes) or is idle past the sign-out time. On <b>Users</b>, <b>End session</b> frees an account that was left open.</li>
+        </ul>
+        <a href="devices.php">Open Devices &rarr;</a>
+      </article>
     </div>
   </section>
 

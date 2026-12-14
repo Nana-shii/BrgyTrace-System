@@ -22,6 +22,7 @@ if ($user['role'] === 'admin') {
     ['reports', 'Reports', 'audit', 'reports.php'],
     ['section', 'Management'],
     ['users', 'Users', 'users', 'users.php'],
+    ['devices', 'Devices', 'device', 'devices.php'],
     ['backup', 'Backup and download', 'backup', 'backup.php'],
     ['audit', 'Audit log', 'doc', 'audit.php'],
     ['settings', 'Settings', 'settings', 'settings.php']);

@@ -1060,6 +1060,16 @@ $lastBackup = local_backup_last_time($pdo);
   <section class="card-box settings-card" id="security">
     <div class="settings-head"><span class="settings-num">6</span><div><h2>Sign-in security<?= help_link('set-security', 'Security') ?></h2><p>Protects accounts when someone guesses passwords or leaves the computer.</p></div></div>
     <?php if ($error && $errorSection === 'security'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
+    <?php $serverAddresses = server_addresses(); ?>
+    <div class="card-box p-3 mb-3 settings-address">
+      <strong>Address to type on other barangay computers</strong>
+      <?php if ($serverAddresses): ?>
+        <?php foreach ($serverAddresses as $address): ?><div><code class="fs-6"><?= e($address) ?></code></div><?php endforeach; ?>
+      <?php else: ?>
+        <div class="text-secondary">This computer has no network address yet. Connect it to the barangay network.</div>
+      <?php endif; ?>
+      <div class="form-text">Desktop and laptop computers only. A new computer must be approved first on <a href="devices.php">Devices</a>.</div>
+    </div>
     <form method="post">
       <?= csrf_field() ?>
       <input type="hidden" name="section" value="security">

@@ -1,9 +1,20 @@
 # BrgyTrace: block direct browsing of internal files and folders (Apache 2.4, XAMPP)
 Options -Indexes
 
-# Only the barangay computer itself may open BrgyTrace: http://localhost/... and http://<this computer's IP>/...
-# Phones, laptops and other devices on the same Wi-Fi get 403 Forbidden.
-Require local
+# HTTPS only: http://... is sent to https://... (set up the certificate first, README "Other computers").
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{HTTPS} !=on
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+</IfModule>
+
+# Only the server computer and the barangay hall network may open BrgyTrace. Other networks get 403 Forbidden.
+# 192.168.1 = the hall router's range (addresses 192.168.1.1 to 192.168.1.254). If the router uses another
+# range, change it here, e.g. "Require ip 192.168.0". Each computer must also be approved on Devices.
+<RequireAny>
+    Require local
+    Require ip 192.168.1
+</RequireAny>
 <FilesMatch "\.(sql|enc|zip|docx|md|log|txt|bak)$">
     Require all denied
 </FilesMatch>

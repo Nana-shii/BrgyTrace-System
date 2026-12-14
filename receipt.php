@@ -38,6 +38,9 @@ function receipt_valid_date(string $d): bool {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
+    // Two computers saving receipts at the same moment take turns: the duplicate-OR and overlap checks below and
+    // the insert run while holding this lock, so both saves cannot pass the checks with the same numbers.
+    app_lock($pdo, 'receipt');
     $receiptType = ($_POST['receipt_type'] ?? 'OR') === 'Cash ticket' ? 'Cash ticket' : 'OR';
     // Spaces of any kind (also a non-breaking space pasted from a document) count as one space; ends are trimmed.
     $orNo = trim((string)preg_replace('/[\s\x{00A0}\x{2007}\x{202F}]+/u', ' ', (string)($_POST['or_no'] ?? '')));
@@ -124,6 +127,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect('template.php?id=' . $id);
         }
     }
+    app_unlock($pdo, 'receipt');
 }
 
 $page_title = 'Record receipt'; $page_sub = 'Daily work'; $active = 'issue'; $page_class = 'issue-flow issue-flow-card';

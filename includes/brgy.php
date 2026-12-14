@@ -297,6 +297,21 @@ function control_prefix(PDO $pdo): string {
     return $prefix === '' ? 'TWL' : substr($prefix, 0, 8);
 }
 
+/**
+ * Named database lock, so two computers saving at the same moment take turns (Section 5.7.4).
+ * Released by app_unlock(), or by MySQL when the request ends.
+ */
+function app_lock(PDO $pdo, string $name, int $waitSeconds = 15): void {
+    $st = $pdo->prepare('SELECT GET_LOCK(?, ?)');
+    $st->execute(['brgytrace_' . $name, $waitSeconds]);
+    if ((int)$st->fetchColumn() !== 1) {
+        throw new RuntimeException('Another computer is saving at the same moment. Wait a few seconds and try again.');
+    }
+}
+function app_unlock(PDO $pdo, string $name): void {
+    $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute(['brgytrace_' . $name]);
+}
+
 /** Gives the certificate its control number (once). Format: PREFIX-YYYY-NNNNNN. */
 function cert_assign_control_no(PDO $pdo, int $certificateId): string {
     $current = $pdo->prepare('SELECT control_no FROM certificates WHERE id = ?');
@@ -306,6 +321,8 @@ function cert_assign_control_no(PDO $pdo, int $certificateId): string {
         return $existing;
     }
     $base = control_prefix($pdo) . '-' . date('Y') . '-';
+    // Callers take app_lock($pdo, 'receipt') before their transaction, so numbers are given one at a time
+    // across all computers; the unique index on control_no is the last guard.
     for ($attempt = 0; $attempt < 5; $attempt++) {
         $st = $pdo->prepare('SELECT MAX(CAST(SUBSTRING(control_no, ?) AS UNSIGNED)) FROM certificates WHERE control_no LIKE ?');
         $st->execute([strlen($base) + 1, $base . '%']);

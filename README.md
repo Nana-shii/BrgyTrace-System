@@ -29,6 +29,55 @@
 7. Make `upload_max_filesize` and `post_max_size` in `C:\xampp\php\php.ini` at least 40M (the XAMPP default), so a
    backup file from the drive can be uploaded for a restore.
 
+## Other computers in the hall (HTTPS, Section 5.7.4)
+The hall computer stays the server (XAMPP, MySQL, backups). Other barangay-owned laptops and desktops open
+BrgyTrace at `https://<server IP>/brgytrace/brgytrace-new/` over the hall network only; it is never on the internet.
+Phones are not supported. Do the steps in order; check each one before the next.
+
+1. **Fixed address for the server.** Best: in the router, reserve an address for the server (DHCP reservation).
+   Otherwise, on the server: Settings → Network & internet → Wi-Fi (or Ethernet) → the network → *IP assignment* →
+   **Edit** → *Manual* → IPv4 **On**: IP address `192.168.1.50` (an address outside the router's DHCP range; `ping`
+   it first, no reply = free), Subnet mask `255.255.255.0`, Gateway `192.168.1.1`, Preferred DNS `192.168.1.1`.
+   Also set *Network profile type* to **Private**. Below, use your own address in place of `192.168.1.50`.
+2. **Certificate (mkcert), on the server only.** Download `mkcert-v1.4.4-windows-amd64.exe` from
+   github.com/FiloSottile/mkcert/releases, rename it `mkcert.exe` and put it in `C:\BrgyTrace\mkcert\`.
+   Open *Command Prompt as administrator*:
+   ```
+   cd C:\BrgyTrace\mkcert
+   mkcert -install
+   hostname
+   mkcert -cert-file C:\xampp\apache\conf\ssl.crt\brgytrace.crt -key-file C:\xampp\apache\conf\ssl.key\brgytrace.key 192.168.1.50 BARANGAY-PC localhost 127.0.0.1 ::1
+   mkcert -CAROOT
+   ```
+   (`BARANGAY-PC` = the name `hostname` printed.) `mkcert -CAROOT` shows the folder with `rootCA.pem` and
+   `rootCA-key.pem`. **`rootCA-key.pem` never leaves the server** and is never copied to a USB drive or another computer.
+3. **Apache HTTPS.** In `C:\xampp\apache\conf\extra\httpd-ssl.conf`, inside `<VirtualHost _default_:443>`, change
+   ```
+   SSLCertificateFile "conf/ssl.crt/server.crt"      →  SSLCertificateFile "conf/ssl.crt/brgytrace.crt"
+   SSLCertificateKeyFile "conf/ssl.key/server.key"   →  SSLCertificateKeyFile "conf/ssl.key/brgytrace.key"
+   ```
+   Stop and Start Apache. Check on the server: `https://localhost/brgytrace/brgytrace-new/` and
+   `https://192.168.1.50/brgytrace/brgytrace-new/` both show a padlock, no warning.
+4. **Copy the new `.htaccess`** into `C:\xampp\htdocs\brgytrace\brgytrace-new\` only after step 3 works. It sends
+   `http://` to `https://` and allows only the server and the `192.168.1` network (`Require ip 192.168.1`; if your
+   router uses another range, e.g. `192.168.0`, change that line). Check: `http://localhost/...` opens as `https://`.
+5. **phpMyAdmin stays on the server only.** In `C:\xampp\apache\conf\extra\httpd-xampp.conf`, the
+   `<Directory "C:/xampp/phpMyAdmin">` section must say `Require local` (not `Require all granted`).
+6. **Windows Firewall (server)**, Command Prompt as administrator:
+   ```
+   netsh advfirewall firewall add rule name="BrgyTrace HTTPS" dir=in action=allow protocol=TCP localport=443 profile=private
+   ```
+   Then in *Windows Defender Firewall → Advanced settings → Inbound Rules*, disable the rules named *Apache HTTP Server*
+   that XAMPP's first start may have added, so only port 443 on the Private profile is open.
+7. **Each other computer, once.** Copy only `rootCA.pem` (from the `mkcert -CAROOT` folder) to a USB drive. On the
+   other computer, Command Prompt as administrator: `certutil -addstore -f ROOT E:\rootCA.pem` (E: = the USB drive).
+   Close and open Chrome, then go to `https://192.168.1.50/brgytrace/brgytrace-new/`: padlock, no warning.
+   The page says *This device is not approved* with a device code. On the server, the admin opens **Devices**,
+   approves the device with the same code and names it (e.g. *Treasurer laptop*). Reload the page on the other computer.
+8. **Sessions.** Each account can be signed in on one device at a time. Another device is refused until that
+   person signs out, closes the page (about 3 minutes) or passes the inactivity timeout; the admin can press
+   **End session** on Users. Different accounts can work at the same time.
+
 ## Sign in (change these after the first login)
 | Role      | Username    | Password       |
 |-----------|-------------|----------------|

@@ -26,11 +26,12 @@ $pageUrl = fn(int $n) => 'audit.php?' . http_build_query($f['query'] + ['page' =
 
 /** Colour of the action tag: red = security problem, amber = a change to settings, users or records, grey = sign in/out. */
 function audit_action_tone(string $action, string $detail): string {
-    static $danger = ['Failed sign-in', 'Duplicate receipt rejected', 'Locked field change refused', 'Receipt flagged', 'Backup restored', 'User disabled'];
+    static $danger = ['Failed sign-in', 'Duplicate receipt rejected', 'Locked field change refused', 'Receipt flagged', 'Backup restored', 'User disabled',
+        'Device refused', 'Device revoked', 'Session ended by administrator'];
     static $warn = ['System settings updated', 'Fee table updated', 'Certificate types changed', 'Certificate template added', 'Certificate template deleted',
         'User created', 'User updated', 'User enabled', 'User unlocked', 'Password changed', 'Fee waived', 'Certificate reprinted', 'Certificate text edited',
-        'Residents imported', 'Residents re-imported', 'Blotter stage changed'];
-    if (in_array($action, $danger, true) || ($action === 'Audit anchor checked' && str_contains($detail, 'DOES NOT MATCH'))) { return 'danger'; }
+        'Residents imported', 'Residents re-imported', 'Blotter stage changed', 'Device approved', 'Device renamed', 'Device request dismissed'];
+    if (in_array($action, $danger, true) || str_starts_with($action, 'Sign-in refused') || ($action === 'Audit anchor checked' && str_contains($detail, 'DOES NOT MATCH'))) { return 'danger'; }
     if (in_array($action, $warn, true)) { return 'warn'; }
     if ($action === 'Signed in' || $action === 'Signed out') { return 'muted'; }
     return 'plain';

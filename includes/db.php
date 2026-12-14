@@ -2,7 +2,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/treasury.php';
 
-const BRGYTRACE_SCHEMA_VERSION = 12;
+const BRGYTRACE_SCHEMA_VERSION = 13;
 
 function db_connect(string $user, string $pass): PDO {
     return new PDO('mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4', $user, $pass, [
@@ -492,6 +492,19 @@ function db_migrate(PDO $db): void {
     db_add_or_number_norm($db);
     // v12: form_movements (stock of accountable forms, from the removed treasurer forms screen) is not used either.
     db_retire_table($db, 'form_movements', 12);
+    // v13: one active session per account (Section 5.7.4): which device holds the account, and when it was last seen.
+    foreach ([
+        'session_token'       => 'CHAR(64) NULL',
+        'session_device_hash' => 'CHAR(64) NULL',
+        'session_device'      => 'VARCHAR(120) NULL',
+        'session_started_at'  => 'DATETIME NULL',
+        'session_seen_at'     => 'DATETIME NULL',
+        'session_active_at'   => 'DATETIME NULL',
+    ] as $column => $type) {
+        if (!db_has_column($db, 'users', $column)) {
+            $db->exec("ALTER TABLE users ADD COLUMN $column $type");
+        }
+    }
 
     $db->prepare("INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES ('schema_version', ?, NOW())
                   ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = VALUES(updated_at)")
