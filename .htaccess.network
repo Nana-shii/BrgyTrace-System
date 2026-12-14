@@ -1,0 +1,24 @@
+# BrgyTrace: network version for the deployment trial (other barangay computers over HTTPS). To use it, copy it over
+# .htaccess in the app folder, then turn on "Allow other devices" in Settings → Sign-in security.
+Options -Indexes
+
+# HTTPS only: http://... is sent to https://... (set up the certificate first, README "Other computers").
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{HTTPS} !=on
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+</IfModule>
+
+# Only the server computer and the barangay hall network may open BrgyTrace. Other networks get 403 Forbidden.
+# 192.168.1 = the hall router's range (addresses 192.168.1.1 to 192.168.1.254). If the router uses another
+# range, change it here, e.g. "Require ip 192.168.0". Each computer must also be approved on Devices.
+<RequireAny>
+    Require local
+    Require ip 192.168.1
+</RequireAny>
+<FilesMatch "\.(sql|enc|zip|docx|md|log|txt|bak)$">
+    Require all denied
+</FilesMatch>
+<FilesMatch "^(database\.sql|README\.md|backup_cron\.php)$">
+    Require all denied
+</FilesMatch>

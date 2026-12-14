@@ -41,6 +41,9 @@ if ($user['role'] === 'admin') {
 array_push($nav, ['section', 'Support'],
   ['help', 'Help', 'help', 'help.php'],
   ['account', 'My account', 'account', 'account.php']);
+if (!devices_enabled($pdo)) {   // "Allow other devices" is off: no Devices page
+    $nav = array_values(array_filter($nav, static fn(array $item): bool => $item[0] !== 'devices'));
+}
 $flash = flash();
 ?>
 <!doctype html>

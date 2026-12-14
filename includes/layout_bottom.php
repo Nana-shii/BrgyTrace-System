@@ -30,6 +30,7 @@
 
   resetTimer();
 
+<?php if (devices_enabled($pdo)): ?>
   // Heartbeat: while this page is open the account stays marked as in use here (one session per account).
   const beat = () => fetch('heartbeat.php', { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
     .then(r => r.json()).then(d => {
@@ -37,6 +38,7 @@
       else if (d.state === 'ended' || d.state === 'signed-out') { window.location.href = 'login.php?ended=1'; }
     }).catch(() => {});
   setInterval(beat, <?= SESSION_HEARTBEAT_SECONDS ?> * 1000);
+<?php endif; ?>
 })();
 </script>
 <?php endif; ?>

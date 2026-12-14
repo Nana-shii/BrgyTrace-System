@@ -2,6 +2,7 @@
 // Approved devices (Section 5.7.4): other barangay computers that may open BrgyTrace over the hall network.
 require_once __DIR__ . '/includes/auth.php';
 require_admin();
+if (!devices_enabled($pdo)) { redirect('dashboard.php'); }   // "Allow other devices" is off
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();

@@ -58,9 +58,11 @@ Phones are not supported. Do the steps in order; check each one before the next.
    ```
    Stop and Start Apache. Check on the server: `https://localhost/brgytrace/brgytrace-new/` and
    `https://192.168.1.50/brgytrace/brgytrace-new/` both show a padlock, no warning.
-4. **Copy the new `.htaccess`** into `C:\xampp\htdocs\brgytrace\brgytrace-new\` only after step 3 works. It sends
+4. **Copy `.htaccess.network` over `.htaccess`** in `C:\xampp\htdocs\brgytrace\brgytrace-new\` only after step 3 works,
+   then turn on **Settings → Sign-in security → Allow other devices** (off by default). The network version sends
    `http://` to `https://` and allows only the server and the `192.168.1` network (`Require ip 192.168.1`; if your
    router uses another range, e.g. `192.168.0`, change that line). Check: `http://localhost/...` opens as `https://`.
+   To go back to this computer only: copy the `.htaccess` from the project back, and turn the switch off.
 5. **phpMyAdmin stays on the server only.** In `C:\xampp\apache\conf\extra\httpd-xampp.conf`, the
    `<Directory "C:/xampp/phpMyAdmin">` section must say `Require local` (not `Require all granted`).
 6. **Windows Firewall (server)**, Command Prompt as administrator:

@@ -136,6 +136,13 @@ function device_refuse_page(string $title, string $text, string $extra = ''): vo
  * Runs before every page: the server computer and approved devices may continue; phones and other
  * devices see a refusal. A device whose approval was revoked loses its session at once.
  */
+/** "Allow other devices" in Settings (default off): device approval, one session per account and the heartbeat. */
+function devices_enabled(PDO $pdo): bool {
+    static $on = null;
+    if ($on === null) { $on = app_setting($pdo, 'allow_other_devices', '0') === '1'; }
+    return $on;
+}
+
 function device_gate(PDO $pdo): void {
     if (device_is_phone()) {
         device_refuse_page('Phones are not supported', 'BrgyTrace works on desktop and laptop computers only.');

@@ -22,8 +22,9 @@ function require_login() {
         redirect('login.php?disabled=1');
     }
     // One active session per account: this browser must still hold the account's current session.
+    $devicesOn = devices_enabled($GLOBALS['pdo']);   // off: sign-in works as before item AB
     $tokenHash = session_token_hash();
-    if ($tokenHash === null || !hash_equals((string)$account['session_token'], $tokenHash)) {
+    if ($devicesOn && ($tokenHash === null || !hash_equals((string)$account['session_token'], $tokenHash))) {
         unset($_SESSION['user'], $_SESSION['last_activity'], $_SESSION['session_token']);
         session_regenerate_id(true);
         redirect('login.php?ended=1');
@@ -35,15 +36,17 @@ function require_login() {
     $lastActivity = $_SESSION['last_activity'] ?? $nowTimestamp;
     if (!is_numeric($lastActivity) || $nowTimestamp - (int)$lastActivity >= $timeoutMinutes * 60) {
         $expiredUser = current_user();
-        account_session_end($GLOBALS['pdo'], (int)$expiredUser['id'], $tokenHash);
+        if ($devicesOn) { account_session_end($GLOBALS['pdo'], (int)$expiredUser['id'], $tokenHash); }
         unset($_SESSION['user'], $_SESSION['last_activity'], $_SESSION['session_token']);
         session_regenerate_id(true);
         audit($GLOBALS['pdo'], 'Signed out', 'Session expired after inactivity', (int)$expiredUser['id']);
         redirect('login.php?expired=1');
     }
     $_SESSION['last_activity'] = $nowTimestamp;
-    $GLOBALS['pdo']->prepare('UPDATE users SET session_seen_at = ?, session_active_at = ? WHERE id = ? AND session_token = ?')
-        ->execute([now(), now(), (int)current_user()['id'], $tokenHash]);
+    if ($devicesOn) {
+        $GLOBALS['pdo']->prepare('UPDATE users SET session_seen_at = ?, session_active_at = ? WHERE id = ? AND session_token = ?')
+            ->execute([now(), now(), (int)current_user()['id'], $tokenHash]);
+    }
 }
 function require_admin() { require_login(); if (current_user()['role'] !== 'admin') { http_response_code(403); exit('Admins only.'); } }
 function require_secretary() { require_login(); if (current_user()['role'] !== 'secretary') { http_response_code(403); exit('Secretaries only.'); } }
@@ -179,4 +182,4 @@ function print_button(array $p): string {
 }
 
 // Only the server computer and devices the administrator approved may open BrgyTrace (Section 5.7.4).
-if (PHP_SAPI !== 'cli') { device_gate($pdo); }
+if (PHP_SAPI !== 'cli' && devices_enabled($pdo)) { device_gate($pdo); }

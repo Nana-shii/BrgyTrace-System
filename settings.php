@@ -72,6 +72,23 @@ $postString = static function (string $key): string {
     return is_string($value) ? trim($value) : '';
 };
 
+// "Allow other devices" (default off): device approval, one session per account and the heartbeat (item AB).
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['section'] ?? '') === 'other_devices') {
+    csrf_check();
+    $turnOn = ($_POST['allow_other_devices'] ?? '') === '1';
+    $wasOn = app_setting($pdo, 'allow_other_devices', '0') === '1';
+    if ($turnOn !== $wasOn) {
+        save_app_setting($pdo, 'allow_other_devices', $turnOn ? '1' : '0');
+        if ($turnOn) {
+            // This browser starts the account's session, so the admin is not signed out by the new check.
+            account_session_start($pdo, (int)current_user()['id']);
+        }
+        audit($pdo, 'Other devices ' . ($turnOn ? 'allowed' : 'turned off'), 'Allow other devices: ' . ($turnOn ? 'on' : 'off'));
+        flash($turnOn ? 'Other devices are allowed. Approve each computer on Devices.' : 'Other devices are turned off. BrgyTrace is used on this computer only.');
+    }
+    redirect('settings.php#security');
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['section'] ?? '') === 'backup_key') {
     csrf_check();
     // Backup key pair (Section 5.7.4 e): RSA-3072. Only the public key stays on this computer; the private key,
@@ -1076,7 +1093,13 @@ $lastBackup = local_backup_last_time($pdo);
   <section class="card-box settings-card" id="security">
     <div class="settings-head"><span class="settings-num">6</span><div><h2>Sign-in security<?= help_link('set-security', 'Security') ?></h2><p>Protects accounts when someone guesses passwords or leaves the computer.</p></div></div>
     <?php if ($error && $errorSection === 'security'): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
-    <?php $serverAddresses = server_addresses(); ?>
+    <form method="post" class="form-check form-switch mb-3">
+      <?= csrf_field() ?><input type="hidden" name="section" value="other_devices"><input type="hidden" name="allow_other_devices" value="0">
+      <input class="form-check-input" type="checkbox" role="switch" id="allow-other-devices" name="allow_other_devices" value="1" <?= devices_enabled($pdo) ? 'checked' : '' ?> onchange="this.form.submit()">
+      <label class="form-check-label fw-semibold" for="allow-other-devices">Allow other devices</label>
+      <div class="form-text">Off: BrgyTrace is used on this computer only. On: approved barangay computers may open it over the hall network, and each account can be signed in on one device at a time.</div>
+    </form>
+    <?php if (devices_enabled($pdo)): $serverAddresses = server_addresses(); ?>
     <div class="card-box p-3 mb-3 settings-address">
       <strong>Address to type on other barangay computers</strong>
       <?php if ($serverAddresses): ?>
@@ -1086,6 +1109,7 @@ $lastBackup = local_backup_last_time($pdo);
       <?php endif; ?>
       <div class="form-text">Desktop and laptop computers only. A new computer must be approved first on <a href="devices.php">Devices</a>.</div>
     </div>
+    <?php endif; ?>
     <form method="post">
       <?= csrf_field() ?>
       <input type="hidden" name="section" value="security">

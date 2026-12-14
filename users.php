@@ -19,7 +19,7 @@ if ($isEditing) {
 }
 
 // End an account's session on another device (one active session per account, Section 5.7.4).
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'end_session') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'end_session' && devices_enabled($pdo)) {
     csrf_check();
     $st = $pdo->prepare('SELECT id, username, session_device, session_token FROM users WHERE id = ?');
     $st->execute([(int)($_POST['id'] ?? 0)]);
@@ -158,6 +158,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $users = $pdo->query('SELECT id, username, full_name, role, is_active, failed_attempts, locked_until, last_login, session_token, session_device, session_started_at, session_seen_at, session_active_at FROM users ORDER BY is_active DESC, full_name, username')->fetchAll();
 $showForm = $isEditing || isset($_GET['add']) || $error !== '';
+$devicesOn = devices_enabled($pdo);   // "Signed in now" and End session only with "Allow other devices" on
 $page_title = 'Users'; $page_sub = 'Admin'; $active = 'users';
 include __DIR__ . '/includes/layout_top.php';
 ?>
@@ -171,7 +172,7 @@ include __DIR__ . '/includes/layout_top.php';
   <p class="text-secondary small mb-3">One account per person, under the person’s real name.</p>
   <div class="table-responsive">
     <table class="table-b users-table">
-      <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Last sign-in</th><th>Signed in now</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+      <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Last sign-in</th><?php if ($devicesOn): ?><th>Signed in now</th><?php endif; ?><th>Status</th><th class="text-end">Actions</th></tr></thead>
       <tbody>
       <?php foreach ($users as $account): ?>
         <?php
@@ -184,14 +185,14 @@ include __DIR__ . '/includes/layout_top.php';
           <td><?= e($account['username']) ?></td>
           <td><?= e(['admin' => 'Administrator', 'secretary' => 'Secretary', 'treasurer' => 'Treasurer'][$account['role']] ?? ucfirst($account['role'])) ?></td>
           <td><?= $account['last_login'] ? e(date('M j, Y, g:i A', strtotime($account['last_login']))) : 'Never' ?></td>
-          <td class="small"><?php if (account_session_active($pdo, $account)): ?>
+          <?php if ($devicesOn): ?><td class="small"><?php if (account_session_active($pdo, $account)): ?>
               <strong><?= e($account['session_device']) ?></strong><br>
               <span class="text-secondary">since <?= e(date('M j, g:i A', strtotime($account['session_started_at']))) ?> · last activity <?= e(date('g:i A', strtotime($account['session_active_at']))) ?></span>
               <?php if (!$isSelf): ?>
               <form method="post" class="mt-1" data-confirm-title="End this session?" data-confirm-ok="End session" data-confirm-tone="warning" data-confirm="<?= e($account['full_name']) ?> will be signed out on <?= e($account['session_device']) ?>. Anything not yet saved there is lost."><?= csrf_field() ?><input type="hidden" name="action" value="end_session"><input type="hidden" name="id" value="<?= (int)$account['id'] ?>">
                 <button class="btn btn-sm btn-outline-teal">End session</button></form>
               <?php endif; ?>
-            <?php else: ?><span class="text-secondary">—</span><?php endif; ?></td>
+            <?php else: ?><span class="text-secondary">—</span><?php endif; ?></td><?php endif; ?>
           <td><?php if (!(int)$account['is_active']): ?><span class="pill pill-grey">Disabled</span>
               <?php elseif ($isLocked): ?><span class="pill pill-red">Locked</span>
               <?php else: ?><span class="pill pill-green">Active</span><?php endif; ?></td>
@@ -215,7 +216,7 @@ include __DIR__ . '/includes/layout_top.php';
           </td>
         </tr>
       <?php endforeach; if (!$users): ?>
-        <tr><td colspan="7" class="text-center text-secondary py-4">No user accounts found.</td></tr>
+        <tr><td colspan="<?= $devicesOn ? 7 : 6 ?>" class="text-center text-secondary py-4">No user accounts found.</td></tr>
       <?php endif; ?>
       </tbody>
     </table>

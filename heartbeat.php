@@ -4,6 +4,10 @@
 require_once __DIR__ . '/includes/auth.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
+if (!devices_enabled($pdo)) {   // "Allow other devices" is off: nothing to keep open
+    echo json_encode(['state' => 'off']);
+    exit;
+}
 $u = current_user();
 $tokenHash = session_token_hash();
 if (!$u || $tokenHash === null) { echo json_encode(['state' => 'signed-out']); exit; }
