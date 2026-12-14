@@ -980,8 +980,14 @@ $lastBackup = local_backup_last_time($pdo);
       <button class="btn btn-teal px-4 mt-2 mb-3" type="submit">Save</button>
     </form>
     <?php if ($error && in_array($errorSection, ['residents', 'resident_source'], true)): ?><div class="alert alert-warning py-2 small"><?= e($error) ?></div><?php endif; ?>
-    <p class="small mb-2">The secretary uploads the resident list CSV in <b>Residents → Resident list file</b>. Every row is shown first, and nothing is saved until the secretary presses Confirm.</p>
-    <a class="btn btn-outline-teal" href="settings.php?download=residents_template">Download a blank template</a>
+    <h3 class="h6 mb-1">Upload a resident list (CSV)</h3>
+    <p class="small mb-2">Every row is shown first, and nothing is saved until you press Confirm. The secretary can also do this in <b>Residents → Resident list file</b>.</p>
+    <form method="post" action="residents_export.php" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-center mb-2">
+      <?= csrf_field() ?><input type="hidden" name="action" value="import">
+      <input class="form-control" style="max-width:420px" type="file" name="residents_csv" accept=".csv,text/csv" required aria-label="Resident list CSV file">
+      <button class="btn btn-teal">Upload and preview</button>
+      <a class="btn btn-outline-teal" href="settings.php?download=residents_template">Download a blank template</a>
+    </form>
   </section>
 
   <!-- 5 -->
